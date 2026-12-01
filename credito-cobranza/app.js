@@ -647,14 +647,15 @@ document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;r
 document.addEventListener('change',e=>{if(e.target.id==='repd'){const v=e.target.value;S.rep=v&&v<=today()?v:today();render()}});
 
 function names(){S.names={};S.perfiles.forEach(p=>S.names[p.id]=p.nombre||p.id);}
+async function autoSeed(){if(!S.super||!S.loaded||S.importing||!S.seedJson)return;S.importing=true;try{if(!S.cred.length){await importar(new Blob([S.seedJson]))}await fs.collection(PFX+'config').doc('seed').delete()}catch(e){S.importing=false}}
 function startData(){
   started=true;
   const timer=setTimeout(()=>{if(!S.loaded)$('main').innerHTML='<div class="empty"><b>Sin conexión todavía</b>No se pudo conectar con la base de datos. La app sigue intentando; revisa tu internet.</div>'},10000);
   let got=0;const N=S.super?9:8;const done=()=>{if(++got>=N&&!S.loaded){S.loaded=true;clearTimeout(timer)}};
-  let rt=0;const sched=()=>{cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{names();render()})};
+  let rt=0;const sched=()=>{cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{names();render();autoSeed()})};
   const sub=(col,fn)=>{let first=true;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));if(first){first=false;done()}sched()},err=>{if(first){first=false;done()}console.error(col,err);toast('Sin permiso para leer '+col+'.')})};
   sub('creditos',a=>S.cred=a);sub('pagos',a=>S.pagos=a);sub('validaciones',a=>{S.val={};a.forEach(v=>S.val[v.id]=v)});sub('gestiones',a=>S.gest=a);sub('reportes',a=>{S.reps={};a.forEach(v=>S.reps[v.id]=v)});sub('scores',a=>{S.scores={};a.forEach(v=>S.scores[v.id]=v)});
-  sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0)});if(S.super)sub('solicitudes',a=>S.solicitudes=a);
+  sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.find(x=>x.id==='seed');S.seedJson=sd&&sd.json||null});if(S.super)sub('solicitudes',a=>S.solicitudes=a);
   render();
 }
 
