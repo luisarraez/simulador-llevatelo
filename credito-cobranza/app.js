@@ -152,6 +152,34 @@ function repData(d){
   const ges=S.gest.filter(g=>(g.fecha||'')===d);
   return {val,rech,pend,ges};
 }
+const COLS=[
+ ['Cliente',[['cliente','Nombre',c=>c.cliente],['cedula','CI / RIF',c=>c.cedula||''],['correo','Correo',c=>c.correo||''],['telefono','Teléfono',c=>c.telefono||''],['direccion','Dirección',c=>c.direccion||'']]],
+ ['Vehículo',[['vehiculo','Vehículo',c=>c.vehiculo||''],['anio','Año',c=>c.anio||''],['placa','Placa',c=>c.placa||''],['fechaVenta','Fecha de venta',c=>c.fechaVenta?dmy(c.fechaVenta):'']]],
+ ['Crédito',[['origen','Cartera',c=>c.origen||''],['ce','Cobro especial',c=>c.ce?'Sí':'No'],['precio','Precio de venta',c=>+c.precio||''],['financiado','Monto financiado',c=>+c.financiado||''],['cuota','Cuota mensual',c=>+c.cuota||0],['dia','Día de cobro',c=>c.dia||''],['cuotasRest','Cuotas por pagar',c=>c.cuotasRest||0]]],
+ ['Saldos y cobro',[['saldo','Saldo al corte',c=>+c.saldo||0],['pagado','Cobrado desde el corte',(c,k)=>k.pagado],['saldoAct','Saldo actual estimado',(c,k)=>Math.max(0,(+c.saldo||0)-k.pagado)],['venc','Vencido hoy',(c,k)=>k.venc],['dias','Días de atraso',(c,k)=>k.venc>0.005&&k.desde?-daysTo(k.desde):0],['prox','Próximo cobro',(c,k)=>k.prox?dmy(k.prox):''],['mprox','Monto próximo cobro',(c,k)=>k.mprox],['estado','Estado',(c,k)=>k.est]]],
+ ['Score y notas',[['score','Score crediticio',c=>S.scores[c.id]&&S.scores[c.id].score!=null?+S.scores[c.id].score:''],['banda','Banda del score',c=>{const x=S.scores[c.id];return x&&x.score!=null?banda(+x.score)[0]:''}],['semaforo','Semáforo de pago',(c,k)=>semaforo(c,k)[0]],['obs','Observaciones',c=>c.obs||'']]]
+];
+const ALLC=COLS.flatMap(g=>g[1]);
+const PRESETS=[['contacto','Contacto',['cliente','cedula','correo','telefono']],['saldos','Saldos',['cliente','cedula','vehiculo','placa','financiado','saldoAct','venc','prox','mprox']],['venta','Ventas',['cliente','cedula','correo','vehiculo','anio','placa','fechaVenta','precio','financiado','origen']],['todo','Todo',ALLC.map(c=>c[0])]];
+function selCols(){if(!S.xc){let v=null;try{v=JSON.parse(localStorage.getItem('cyc_xc')||'null')}catch{}S.xc=Array.isArray(v)&&v.length?v:['cliente','cedula','correo','vehiculo','placa','financiado','saldoAct']}return S.xc}
+function filasCartera(){const f=S.xf||'todas';return S.cred.filter(c=>{const k=calc(c);return f==='todas'||(f==='vegas'&&c.origen==='Vegas')||(f==='llev'&&c.origen==='Llévatelo')||(f==='venc'&&k.venc>0.005)||(f==='aldia'&&k.venc<=0.005)||(f==='ce'&&c.ce)}).sort((a,b)=>a.cliente.localeCompare(b.cliente))}
+function bloqueCartera(){
+  const sel=selCols(),n=filasCartera().length;
+  return `<section class="card xc" aria-labelledby="xc-t"><div class="wkh"><div><h3 id="xc-t">Descargar cartera</h3><p class="meta">Elige qué columnas quieres en el archivo. La selección se queda guardada para la próxima vez.</p></div></div>
+   <div class="bar" role="group" aria-label="Selecciones rápidas">${PRESETS.map(([k,l])=>`<button class="chip" data-xp="${k}">${l}</button>`).join('')}<button class="chip" data-xp="ninguna">Ninguna</button></div>
+   <div class="xg">${COLS.map(([g,cols])=>`<fieldset><legend>${g}</legend>${cols.map(([k,l])=>`<label class="xk"><input type="checkbox" data-xk="${k}" ${sel.includes(k)?'checked':''}><span>${l}</span></label>`).join('')}</fieldset>`).join('')}</div>
+   <div class="xf"><div class="f"><label for="xf">Clientes</label><select id="xf">${[['todas','Toda la cartera'],['vegas','Solo cartera Vegas'],['llev','Solo Llévatelo'],['venc','Solo vencidos'],['aldia','Solo al día'],['ce','Solo cobro especial']].map(([v,l])=>`<option value="${v}" ${(S.xf||'todas')===v?'selected':''}>${l}</option>`).join('')}</select></div>
+    <button class="btn" id="xdl" ${sel.length?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Descargar ${n} ${n===1?'cliente':'clientes'} · ${sel.length} ${sel.length===1?'columna':'columnas'}</button></div>
+  </section>`;
+}
+async function descargarCartera(){
+  const sel=selCols(),cols=ALLC.filter(c=>sel.includes(c[0]));if(!cols.length){toast('Elige al menos una columna.');return}
+  if(!window.XLSX){toast('No cargó el generador de Excel. Recarga la página.');return}
+  const rows=[cols.map(c=>c[1]),...filasCartera().map(c=>{const k=calc(c);return cols.map(col=>{const v=col[2](c,k);return typeof v==='number'?Math.round(v*100)/100:v})})];
+  const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=cols.map((c,i)=>({wch:Math.min(42,Math.max(10,...rows.map(r=>String(r[i]??'').length+2)))}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Cartera');
+  await downloads.save({filename:'Cartera_Llevatelo_'+today()+'.xlsx',data:new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})])});toast('Cartera descargada: '+(rows.length-1)+' clientes.')
+}
 function reporte(){
   const d=S.rep,r=repData(d),sum=a=>a.reduce((s,p)=>s+(+p.monto||0),0),env=S.reps[d],isT=d===today();
   const s1=!r.pend.length,s3=!!env;
@@ -169,7 +197,7 @@ function reporte(){
    ${r.val.length?r.val.map(p=>{const c=cn(p.creditoId);const rv=S.val[p.id];return `<tr><td class="num">${rv&&rv.recibo?'<button class="btn o sm" data-rec="'+esc(p.id)+'">'+fmtN(rv.recibo.numero)+'</button>':'—'}</td><td>${esc(c.cliente)}<br><span class="meta">${esc(c.placa)}</span></td><td class="r num">${esc(usd(p.monto))}</td><td>${esc(p.metodo)}${p.referencia?' · '+esc(p.referencia):''}</td></tr>`}).join(''):'<tr><td colspan="4" class="meta">Ningún pago validado en esta fecha.</td></tr>'}
    </tbody></table></div>
    ${r.ges.length?`<div class="tbl" style="margin-top:14px"><table><caption>Gestiones de cobro</caption><thead><tr><th scope="col">Cliente</th><th scope="col">Resultado</th><th scope="col">Promesa</th></tr></thead><tbody>${r.ges.map(g=>`<tr><td>${esc(cn(g.creditoId).cliente)}</td><td>${esc(g.tipo)}: ${esc(g.resultado)}${g.nota?'<br><span class="meta">'+esc(g.nota)+'</span>':''}</td><td class="num">${g.promesaFecha?esc(usd(g.promesaMonto))+' · '+esc(dm(g.promesaFecha)):'—'}</td></tr>`).join('')}</tbody></table></div>`:''}
-  </div></div>`;
+  </div></div>${bloqueCartera()}`;
 }
 
 function render(){
@@ -264,7 +292,7 @@ function formGestion(id){
     try{await db.collection('gestiones').add({creditoId:id,tipo:document.querySelector('input[name=g_t]:checked').value,resultado:res,promesaFecha:res==='Promesa de pago'?pf:'',promesaMonto:res==='Promesa de pago'?(parseMonto($('g_m').value)||0):0,nota:$('g_n').value.trim(),fecha:today(),por:S.uid,en:nowIso()});close();toast('Gestión guardada.')}
     catch(er){$('g_s').disabled=false;toast('No se pudo guardar la gestión. Inténtalo de nuevo.')}};
 }
-const FIELDS=[['cliente','Cliente','text',1],['cedula','CI / RIF','text'],['telefono','Teléfono','tel'],['direccion','Dirección','text'],['vehiculo','Vehículo','text'],['anio','Año','number'],['placa','Placa','text'],['origen','Cartera','sel'],['cuota','Cuota mensual (US$)','number'],['dia','Día de cobro','number'],['proximo','Fecha de la próxima cuota','date'],['cuotasRest','Cuotas que faltan','number'],['vencido','Vencido al corte (US$)','number'],['vencidoDesde','Vencido desde','date'],['ajuste','Ajuste a la próxima cuota (US$)','number'],['saldo','Saldo al corte (US$)','number'],['corte','Fecha de corte','date']];
+const FIELDS=[['cliente','Cliente','text',1],['cedula','CI / RIF','text'],['correo','Correo','email'],['telefono','Teléfono','tel'],['direccion','Dirección','text'],['fechaVenta','Fecha de venta','date'],['precio','Precio de venta (US$)','number'],['financiado','Monto financiado (US$)','number'],['vehiculo','Vehículo','text'],['anio','Año','number'],['placa','Placa','text'],['origen','Cartera','sel'],['cuota','Cuota mensual (US$)','number'],['dia','Día de cobro','number'],['proximo','Fecha de la próxima cuota','date'],['cuotasRest','Cuotas que faltan','number'],['vencido','Vencido al corte (US$)','number'],['vencidoDesde','Vencido desde','date'],['ajuste','Ajuste a la próxima cuota (US$)','number'],['saldo','Saldo al corte (US$)','number'],['corte','Fecha de corte','date']];
 function formCredito(id){
   const c=id?S.cred.find(x=>x.id===id):{origen:'Llévatelo',corte:today(),proximo:today(),cuotasRest:0,vencido:0,ajuste:0};
   const body=`<p class="meta" style="margin:-6px 0 14px">Los pagos validados desde la fecha de corte se descuentan solos. Un ajuste negativo es un adelanto; uno positivo, un faltante que se suma a la próxima cuota.</p><form class="form" id="fc" novalidate><div class="two">${FIELDS.map(([k,l,t,req])=>`<div class="f"><label for="c_${k}">${l}</label>${t==='sel'?`<select id="c_${k}"><option ${c[k]==='Llévatelo'?'selected':''}>Llévatelo</option><option ${c[k]==='Vegas'?'selected':''}>Vegas</option></select>`:`<input id="c_${k}" type="${t}" ${t==='number'?'step="0.01" inputmode="decimal"':''} ${req?'required':''} value="${esc(c[k]??'')}">`}</div>`).join('')}
@@ -633,6 +661,8 @@ document.addEventListener('click',async e=>{
   if(t.id==='dl'){descargar(t);return}
   if(t.id==='cp'){copiar();return}
   if(t.id==='finxl'){finExcel();return}
+  if(t.dataset.xp){const pr=PRESETS.find(p=>p[0]===t.dataset.xp);S.xc=pr?[...pr[2]]:[];try{localStorage.setItem('cyc_xc',JSON.stringify(S.xc))}catch{}render();return}
+  if(t.id==='xdl'){descargarCartera();return}
   if(t.dataset.sc){fichaCredito(t.dataset.sc);return}
   if(t.dataset.scf){formScore(t.dataset.scf);return}
   if(t.dataset.wk!==undefined){const v=+t.dataset.wk;S.wk=v===0?0:(S.wk||0)+v;render();return}
@@ -644,10 +674,10 @@ document.addEventListener('click',async e=>{
   if(t.dataset.del){const id=t.dataset.del,p=S.pagos.find(x=>x.id===id);if(!p)return;const {id:_,...data}=p;try{await db.doc('pagos/'+id).delete();toast('Pago eliminado.','Deshacer',()=>db.doc('pagos/'+id).set(data))}catch(er){toast('No se pudo eliminar el pago.')}return}
 });
 document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;render()}});
-document.addEventListener('change',e=>{if(e.target.id==='repd'){const v=e.target.value;S.rep=v&&v<=today()?v:today();render()}});
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.xk){const k=e.target.dataset.xk,sel=selCols();S.xc=e.target.checked?[...new Set([...sel,k])]:sel.filter(x=>x!==k);try{localStorage.setItem('cyc_xc',JSON.stringify(S.xc))}catch{}render();return}if(e.target.id==='xf'){S.xf=e.target.value;render();return}if(e.target.id==='repd'){const v=e.target.value;S.rep=v&&v<=today()?v:today();render()}});
 
 function names(){S.names={};S.perfiles.forEach(p=>S.names[p.id]=p.nombre||p.id);}
-async function autoSeed(){if(!S.super||!S.loaded||S.importing||!S.seedJson)return;S.importing=true;try{if(!S.cred.length){await importar(new Blob([S.seedJson]))}await fs.collection(PFX+'config').doc('seed').delete()}catch(e){S.importing=false}}
+async function autoSeed(){if(!S.super||!S.loaded||S.importing||!S.seedJson)return;S.importing=true;try{await importar(new Blob([S.seedJson]),true);await fs.collection(PFX+'config').doc('seed').delete()}catch(e){S.importing=false}}
 function startData(){
   started=true;
   const timer=setTimeout(()=>{if(!S.loaded)$('main').innerHTML='<div class="empty"><b>Sin conexión todavía</b>No se pudo conectar con la base de datos. La app sigue intentando; revisa tu internet.</div>'},10000);
@@ -816,10 +846,10 @@ function formPerfil(id,nombre){
     catch(x){$('pf_ok').disabled=false;toast('No se pudo guardar el perfil.')}};
   if($('pf_del'))$('pf_del').onclick=async()=>{const b=$('pf_del');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Seguro? Toca otra vez';return}try{await fs.collection(PFX+'perfiles').doc(id).delete();close();toast('Perfil eliminado.')}catch(x){toast('No se pudo eliminar.')}};
 }
-async function importar(file){
+async function importar(file,silent){
   try{const arr=JSON.parse(await file.text());if(!Array.isArray(arr)||!arr.length)throw 0;
     let n=0;for(let i=0;i<arr.length;i+=8){const b=fs.batch();arr.slice(i,i+8).forEach(o=>{const id=String(o.id||'').trim();if(!/^[A-Za-z0-9_-]{1,40}$/.test(id)||!o.data)return;b.set(fs.collection(PFX+'creditos').doc(id),o.data,{merge:true});n++});await b.commit()}
-    toast(n+' créditos importados.')}catch(x){toast('El archivo no tiene el formato esperado.')}
+    if(!silent)toast(n+' créditos importados.')}catch(x){if(!silent)toast('El archivo no tiene el formato esperado.')}
 }
 document.addEventListener('change',e=>{if(e.target.id==='imp'&&e.target.files[0]){importar(e.target.files[0]);e.target.value=''}});
 document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
