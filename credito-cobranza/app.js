@@ -48,7 +48,7 @@ function calc(c){
   const sinPlan=!n&&!base&&!cu;
   let est,cls,av,grp;
   if(venc>0.005){est='Vencido';cls='t-v';av='v';grp='venc'}
-  else if(sinPlan){est='Sin plan de cuotas';cls='t-n';av='';grp='sin'}
+  else if(sinPlan){est=c.dia?'Cuota por definir':'Sin plan de cuotas';cls='t-n';av='';grp='sin'}
   else if(prox&&daysTo(prox)<=7){est='Vence '+rel(prox);cls='t-p';av='p';grp='semana'}
   else{est='Al día';cls='t-ok';av='ok';grp=prox?'luego':'pagado'}
   const total=venc+(prox&&daysTo(prox)<=31?mprox:0);
@@ -677,7 +677,7 @@ document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;r
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.xk){const k=e.target.dataset.xk,sel=selCols();S.xc=e.target.checked?[...new Set([...sel,k])]:sel.filter(x=>x!==k);try{localStorage.setItem('cyc_xc',JSON.stringify(S.xc))}catch{}render();return}if(e.target.id==='xf'){S.xf=e.target.value;render();return}if(e.target.id==='repd'){const v=e.target.value;S.rep=v&&v<=today()?v:today();render()}});
 
 function names(){S.names={};S.perfiles.forEach(p=>S.names[p.id]=p.nombre||p.id);}
-async function autoSeed(){if(!S.super||!S.loaded||S.importing||!S.seedJson)return;S.importing=true;try{await importar(new Blob([S.seedJson]),true);await fs.collection(PFX+'config').doc('seed').delete()}catch(e){S.importing=false}}
+async function autoSeed(){if(!S.super||!S.loaded||S.importing||!S.seedJson)return;S.importing=true;try{const sid=S.seedId;await importar(new Blob([S.seedJson]),true);await fs.collection(PFX+'config').doc(sid).delete();S.importing=false}catch(e){S.importing=false}}
 function startData(){
   started=true;
   const timer=setTimeout(()=>{if(!S.loaded)$('main').innerHTML='<div class="empty"><b>Sin conexión todavía</b>No se pudo conectar con la base de datos. La app sigue intentando; revisa tu internet.</div>'},10000);
@@ -685,7 +685,7 @@ function startData(){
   let rt=0;const sched=()=>{cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{names();render();autoSeed()})};
   const sub=(col,fn)=>{let first=true;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));if(first){first=false;done()}sched()},err=>{if(first){first=false;done()}console.error(col,err);toast('Sin permiso para leer '+col+'.')})};
   sub('creditos',a=>S.cred=a);sub('pagos',a=>S.pagos=a);sub('validaciones',a=>{S.val={};a.forEach(v=>S.val[v.id]=v)});sub('gestiones',a=>S.gest=a);sub('reportes',a=>{S.reps={};a.forEach(v=>S.reps[v.id]=v)});sub('scores',a=>{S.scores={};a.forEach(v=>S.scores[v.id]=v)});
-  sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.find(x=>x.id==='seed');S.seedJson=sd&&sd.json||null});if(S.super){sub('solicitudes',a=>S.solicitudes=a);sub('dispositivos',a=>S.devs=a)}
+  sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.find(x=>x.id==='patch')||a.find(x=>x.id==='seed');S.seedJson=sd&&sd.json||null;S.seedId=sd&&sd.id});if(S.super){sub('solicitudes',a=>S.solicitudes=a);sub('dispositivos',a=>S.devs=a)}
   render();
 }
 
