@@ -84,6 +84,75 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+
+    // =====================================================================
+    // ---------- Crédito y Cobranza (colecciones cyc_) ----------
+    // Solo correos @llevatelo.com.ve verificados, con perfil activo y módulo asignado.
+    function cycCorp() { return signedIn() && verified() && email().matches('^[^@]+@llevatelo[.]com[.]ve$'); }
+    function cycPath() { return /databases/$(database)/documents/cyc_perfiles/$(email()); }
+    function cycHas() { return cycCorp() && exists(cycPath()); }
+    function cycP() { return get(cycPath()).data; }
+    function cycSuper() { return cycCorp() && (email() == 'luis@llevatelo.com.ve' || (cycHas() && cycP().activo == true && cycP().superadmin == true)); }
+    function cycActivo() { return cycSuper() || (cycHas() && cycP().activo == true); }
+    function cycMod(m) { return cycSuper() || (cycActivo() && cycP().modulos is list && m in cycP().modulos); }
+    function cycCob() { return cycMod('cobranza') || cycMod('admin'); }
+    function cycModsOk(l) { return l is list && l.size() <= 4 && l.toSet().difference(['cobranza', 'credito', 'admin', 'finanzas'].toSet()).size() == 0; }
+
+    match /cyc_perfiles/{e} {
+      allow read: if cycActivo() || (cycCorp() && e == email());
+      allow create, update: if cycSuper() && e == e.lower() && e.matches('^[^@/]+@llevatelo[.]com[.]ve$')
+        && onlyKeys(request.resource.data, ['email', 'nombre', 'modulos', 'superadmin', 'activo', 'actualizadoPor', 'actualizado'])
+        && request.resource.data.email == e && str(request.resource.data.nombre, 120) && cycModsOk(request.resource.data.modulos)
+        && request.resource.data.superadmin is bool && request.resource.data.activo is bool && request.resource.data.actualizadoPor == email()
+        && (e != 'luis@llevatelo.com.ve' || (request.resource.data.superadmin == true && request.resource.data.activo == true));
+      allow delete: if cycSuper() && e != 'luis@llevatelo.com.ve';
+    }
+    match /cyc_solicitudes/{e} {
+      allow read: if cycSuper() || (cycCorp() && e == email());
+      allow create, update: if cycCorp() && e == email() && onlyKeys(request.resource.data, ['email', 'nombre', 'creado'])
+        && request.resource.data.email == email() && str(request.resource.data.nombre, 120) && str(request.resource.data.creado, 40);
+      allow delete: if cycSuper();
+    }
+    match /cyc_creditos/{id} {
+      allow read: if cycActivo();
+      allow write: if cycMod('admin');
+    }
+    match /cyc_pagos/{id} {
+      allow read: if cycActivo();
+      allow create: if cycCob() && request.resource.data.por == email() && money(request.resource.data.monto) && request.resource.data.monto > 0;
+      allow update: if cycCob();
+      allow delete: if cycMod('admin') || (cycMod('cobranza') && resource.data.por == email()
+        && !exists(/databases/$(database)/documents/cyc_validaciones/$(id)));
+    }
+    match /cyc_validaciones/{id} {
+      allow read: if cycActivo();
+      allow write: if cycMod('admin');
+    }
+    match /cyc_gestiones/{id} {
+      allow read: if cycActivo();
+      allow create: if cycCob() && request.resource.data.por == email();
+      allow update, delete: if cycCob();
+    }
+    match /cyc_reportes/{id} {
+      allow read: if cycActivo();
+      allow write: if cycCob();
+    }
+    match /cyc_scores/{id} {
+      allow read: if cycActivo();
+      allow write: if cycMod('credito') || cycMod('admin');
+    }
+    match /cyc_capturas/{id} {
+      allow read: if cycActivo();
+      allow create: if cycCob() && request.resource.data.por == email() && request.resource.data.data is string
+        && request.resource.data.data.size() < 1000000 && request.resource.data.tipo in ['img', 'pdf'];
+      allow delete: if cycMod('admin');
+      allow update: if false;
+    }
+    match /cyc_config/{id} {
+      allow read: if cycActivo();
+      allow write: if cycMod('admin');
+    }
+
     // Todo lo demás, cerrado
     match /{document=**} { allow read, write: if false; }
   }
