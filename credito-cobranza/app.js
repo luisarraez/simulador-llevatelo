@@ -84,6 +84,11 @@ const INICIO={cobranza:'cartera',credito:'credito',admin:'cartera',finanzas:'fin
 const canScore=()=>(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const GRUPOS=[['venc','Vencidos','var(--red)'],['semana','Vencen en los próximos 7 días','#e0a100'],['luego','Al día','var(--green)'],['pagado','Sin cuotas pendientes','var(--green)'],['sin','Sin plan de cuotas','#9aa0b8']];
 const FILTROS=[['todos','Todos',()=>true],['venc','Vencidos',r=>r.k.grp==='venc'],['semana','Esta semana',r=>r.k.grp==='semana'],['prom','Con promesa',r=>!!r.k.prom],['val','Con pago por validar',r=>r.k.porVal>0],['ce','Cobro especial',r=>r.c.ce],['vegas','Cartera Vegas',r=>r.c.origen==='Vegas'],['llev','Llévatelo',r=>r.c.origen==='Llévatelo']];
+const ICM='<svg class="ci" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
+const ICT='<svg class="ci" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>';
+function contacto(c){if(c.ce&&c.ceGestor){const g=c.ceGestor;return {gestor:g,tel:(S.gestores||{})[g]||'',correo:''}}return {gestor:'',tel:c.telefono||'',correo:c.correo||''}}
+function lineaContacto(c){const k=contacto(c);if(k.gestor)return `<span class="ct">${ICT}<span>Cobro especial ${esc(k.gestor)}: ${k.tel?esc(k.tel):'teléfono por cargar'}</span></span>`;
+  const p=[];if(k.correo)p.push(`<span class="ct">${ICM}<span>${esc(k.correo)}</span></span>`);if(k.tel)p.push(`<span class="ct">${ICT}<span>${esc(k.tel)}</span></span>`);return p.length?p.join(''):'<span class="ct meta">Sin correo ni teléfono cargados</span>'}
 function rowHtml({c,k}){
   const right=k.venc>0.005?`<div class="amt v"><b class="num">${esc(usd(k.venc))}</b><span>${k.desde?'vencido '+esc(rel(k.desde)):'vencido'}</span></div>`
     :k.prox?`<div class="amt"><b class="num">${esc(usd(k.mprox))}</b><span>${esc(dm(k.prox))} · ${esc(rel(k.prox))}</span></div>`
@@ -91,16 +96,16 @@ function rowHtml({c,k}){
   const tags=[k.venc>0.005&&k.prox?`<span class="tag t-n">Próxima ${esc(usd(k.mprox))} el ${esc(dm(k.prox))}</span>`:'',k.prom?`<span class="tag t-b">Promete ${k.prom.promesaMonto?esc(usd(k.prom.promesaMonto))+' ':''}el ${esc(dm(k.prom.promesaFecha))}</span>`:'',k.porVal>0?`<span class="tag t-p">${esc(usd(k.porVal))} por validar</span>`:''].join('');
   return `<li><button class="row" data-c="${esc(c.id)}" aria-label="${esc(c.cliente)}, ${esc(k.est)}">
    <span class="av ${k.av}" aria-hidden="true">${esc(initials(c.cliente))}</span>
-   <span class="info"><span class="nm">${esc(c.cliente)}${c.ce?' <span class="tag ce" title="Cobro especial">C.E</span>':''}</span><span class="meta">${esc(c.vehiculo)} ${esc(c.anio||'')} · ${esc(c.placa||'sin placa')}<span class="dd">${c.dia?' · día '+esc(c.dia):''}</span></span></span>
+   <span class="info"><span class="nm">${esc(c.cliente)}${c.ce?` <span class="tag ce" title="Cobro especial">C.E${c.ceGestor?' · '+esc(c.ceGestor):''}</span>`:''}</span><span class="meta">${esc(c.vehiculo)} ${esc(c.anio||'')} · ${esc(c.placa||'sin placa')}${c.cedula?' · CI '+esc(c.cedula):''}<span class="dd">${c.dia?' · día '+esc(c.dia):''}</span></span><span class="cts">${lineaContacto(c)}</span></span>
    ${right}<span class="tags">${tags}</span></button></li>`;
 }
 function cartera(){
   let rows=S.cred.map(c=>({c,k:calc(c)}));
   const q=S.q.trim().toLowerCase();
-  const base=q?rows.filter(({c})=>(c.cliente+' '+c.placa+' '+c.vehiculo).toLowerCase().includes(q)):rows;
+  const base=q?rows.filter(({c})=>((c.cliente||'')+' '+(c.placa||'')+' '+c.vehiculo+' '+(c.cedula||'')+' '+(c.correo||'')+' '+(c.telefono||'')+' '+(c.ceGestor||'')).toLowerCase().includes(q)):rows;
   const F=FILTROS.find(f=>f[0]===S.f)||FILTROS[0];
   const shown=base.filter(F[2]);
-  shown.sort((a,b)=>b.k.venc-a.k.venc||(a.k.prox||'9').localeCompare(b.k.prox||'9')||a.c.cliente.localeCompare(b.c.cliente));
+  shown.sort((a,b)=>b.k.venc-a.k.venc||(a.k.prox||'9').localeCompare(b.k.prox||'9')||(a.c.cliente||'').localeCompare(b.c.cliente||''));
   const groups=GRUPOS.map(([g,t,col])=>{const l=shown.filter(r=>r.k.grp===g);if(!l.length)return '';const tot=g==='venc'?l.reduce((s,r)=>s+r.k.venc,0):g==='sin'?0:l.reduce((s,r)=>s+r.k.mprox,0);
     return `<section class="grp" aria-labelledby="g-${g}"><div class="gh"><h2 id="g-${g}"><i style="background:${col}" aria-hidden="true"></i>${t}</h2><span>${l.length} · ${g==='sin'?'por definir':esc(usd(tot))}</span></div><ul class="list">${l.map(rowHtml).join('')}</ul></section>`}).join('');
   return `<div class="tool"><div class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><label class="vh" for="q">Buscar cliente o placa</label><input id="q" type="search" placeholder="Buscar cliente, placa o vehículo" value="${esc(S.q)}" autocomplete="off">${S.q?'<button class="clr" id="qclr" aria-label="Borrar búsqueda">×</button>':''}</div>
@@ -156,14 +161,14 @@ function repData(d){
 const COLS=[
  ['Cliente',[['cliente','Nombre',c=>c.cliente],['cedula','CI / RIF',c=>c.cedula||''],['correo','Correo',c=>c.correo||''],['telefono','Teléfono',c=>c.telefono||''],['direccion','Dirección',c=>c.direccion||'']]],
  ['Vehículo',[['vehiculo','Vehículo',c=>c.vehiculo||''],['anio','Año',c=>c.anio||''],['placa','Placa',c=>c.placa||''],['fechaVenta','Fecha de venta',c=>c.fechaVenta?dmy(c.fechaVenta):'']]],
- ['Crédito',[['origen','Cartera',c=>c.origen||''],['ce','Cobro especial',c=>c.ce?'Sí':'No'],['precio','Precio de venta',c=>+c.precio||''],['financiado','Monto financiado',c=>+c.financiado||''],['cuota','Cuota mensual',c=>+c.cuota||0],['dia','Día de cobro',c=>c.dia||''],['cuotasRest','Cuotas por pagar',c=>c.cuotasRest||0]]],
+ ['Crédito',[['origen','Cartera',c=>c.origen||''],['ce','Cobro especial',c=>c.ce?'Sí':'No'],['gestor','Responsable cobro especial',c=>c.ce?c.ceGestor||'':''],['contacto','Teléfono de contacto',c=>contacto(c).tel],['precio','Precio de venta',c=>+c.precio||''],['financiado','Monto financiado',c=>+c.financiado||''],['cuota','Cuota mensual',c=>+c.cuota||0],['dia','Día de cobro',c=>c.dia||''],['cuotasRest','Cuotas por pagar',c=>c.cuotasRest||0]]],
  ['Saldos y cobro',[['saldo','Saldo al corte',c=>+c.saldo||0],['pagado','Cobrado desde el corte',(c,k)=>k.pagado],['saldoAct','Saldo actual estimado',(c,k)=>Math.max(0,(+c.saldo||0)-k.pagado)],['venc','Vencido hoy',(c,k)=>k.venc],['dias','Días de atraso',(c,k)=>k.venc>0.005&&k.desde?-daysTo(k.desde):0],['prox','Próximo cobro',(c,k)=>k.prox?dmy(k.prox):''],['mprox','Monto próximo cobro',(c,k)=>k.mprox],['estado','Estado',(c,k)=>k.est]]],
  ['Score y notas',[['score','Score crediticio',c=>S.scores[c.id]&&S.scores[c.id].score!=null?+S.scores[c.id].score:''],['banda','Banda del score',c=>{const x=S.scores[c.id];return x&&x.score!=null?banda(+x.score)[0]:''}],['semaforo','Semáforo de pago',(c,k)=>semaforo(c,k)[0]],['obs','Observaciones',c=>c.obs||'']]]
 ];
 const ALLC=COLS.flatMap(g=>g[1]);
-const PRESETS=[['contacto','Contacto',['cliente','cedula','correo','telefono']],['saldos','Saldos',['cliente','cedula','vehiculo','placa','financiado','saldoAct','venc','prox','mprox']],['venta','Ventas',['cliente','cedula','correo','vehiculo','anio','placa','fechaVenta','precio','financiado','origen']],['todo','Todo',ALLC.map(c=>c[0])]];
+const PRESETS=[['contacto','Contacto',['cliente','cedula','correo','telefono','gestor','contacto']],['saldos','Saldos',['cliente','cedula','vehiculo','placa','financiado','saldoAct','venc','prox','mprox']],['venta','Ventas',['cliente','cedula','correo','vehiculo','anio','placa','fechaVenta','precio','financiado','origen']],['todo','Todo',ALLC.map(c=>c[0])]];
 function selCols(){if(!S.xc){let v=null;try{v=JSON.parse(localStorage.getItem('cyc_xc')||'null')}catch{}S.xc=Array.isArray(v)&&v.length?v:['cliente','cedula','correo','vehiculo','placa','financiado','saldoAct']}return S.xc}
-function filasCartera(){const f=S.xf||'todas';return S.cred.filter(c=>{const k=calc(c);return f==='todas'||(f==='vegas'&&c.origen==='Vegas')||(f==='llev'&&c.origen==='Llévatelo')||(f==='venc'&&k.venc>0.005)||(f==='aldia'&&k.venc<=0.005)||(f==='ce'&&c.ce)}).sort((a,b)=>a.cliente.localeCompare(b.cliente))}
+function filasCartera(){const f=S.xf||'todas';return S.cred.filter(c=>{const k=calc(c);return f==='todas'||(f==='vegas'&&c.origen==='Vegas')||(f==='llev'&&c.origen==='Llévatelo')||(f==='venc'&&k.venc>0.005)||(f==='aldia'&&k.venc<=0.005)||(f==='ce'&&c.ce)}).sort((a,b)=>(a.cliente||'').localeCompare(b.cliente||''))}
 function bloqueCartera(dlg){
   const sel=selCols(),n=filasCartera().length;
   return `<section class="${dlg?'':'card '}xc" aria-labelledby="xc-t" style="margin-top:0">${dlg?'<p class="meta" style="margin:-6px 0 12px">Elige qué columnas quieres en el archivo. La selección se queda guardada.</p>':'<div class="wkh"><div><h3 id="xc-t">Descargar cartera</h3><p class="meta">Elige qué columnas quieres en el archivo. La selección se queda guardada para la próxima vez.</p></div></div>'}
@@ -234,15 +239,15 @@ function detalle(id){
   const items=[...S.pagos.filter(p=>p.creditoId===id).map(p=>({t:'p',d:p.en||p.fecha,p})),...S.gest.filter(g=>g.creditoId===id).map(g=>({t:'g',d:g.en||g.fecha,g}))].sort((a,b)=>(b.d||'').localeCompare(a.d||''));
   const sched=[];if(k.venc>0.005)sched.push(`<li class="v"><span>Vencido${k.desde?' desde '+esc(dm(k.desde)):''}</span><b class="num">${esc(usd(k.venc))}</b></li>`);
   k.dues.forEach((d,i)=>{if(d<=today())return;if(sched.length>=6)return;const owe=k.cum(i)-Math.max(k.pagado,k.cum(i-1));const paid=k.cum(i)<=k.pagado+0.005;sched.push(`<li class="${paid?'ok':''}"><span>${esc(dmy(d))}</span><b class="num">${paid?'Pagada':esc(usd(Math.max(0,owe)))}</b></li>`)});
-  const tel=(c.telefono||'').replace(/[^\d+]/g,''),wa=tel.replace(/^\+/,'').replace(/^0/,'58');
+  const ctc=contacto(c),tel=(ctc.tel||'').replace(/[^\d+]/g,''),wa=tel.replace(/^\+/,'').replace(/^0/,'58');
   const body=`<div class="meta" style="margin:-6px 0 12px">${esc(c.vehiculo)} ${esc(c.anio||'')} · ${esc(c.placa||'sin placa')} · Cartera ${esc(c.origen)} <span class="tag ${k.cls}">${esc(k.est)}</span></div>
    <div class="sum"><div class="${k.venc>0.005?'v':''}"><span>Vencido hoy</span><b class="num">${esc(usd(k.venc))}</b></div><div><span>Próxima cuota</span><b class="num">${k.prox?esc(usd(k.mprox)):'—'}</b>${k.prox?`<div class="meta">${esc(dmy(k.prox))} · ${esc(rel(k.prox))}</div>`:''}</div></div>
    <div class="qa">${S.canWrite&&(S.role==='cobranza'||S.role==='admin')?`<button class="btn" data-np="${esc(id)}">Registrar pago</button><button class="btn o" data-ng="${esc(id)}">Anotar gestión</button>`:''}
-   ${tel?`<a class="btn o" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>
+   ${tel?`<a class="btn o" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp${ctc.gestor?' a '+esc(ctc.gestor):''}</a>`:''}${c.correo&&!ctc.gestor?`<a class="btn o" href="mailto:${esc(c.correo)}">Correo</a>`:''}</div>
    ${c.obs?`<div class="note">${esc(c.obs)}</div>`:''}
    <div class="kv"><div><span>Cuota mensual</span><b>${esc(usd(c.cuota))}</b></div><div><span>Día de cobro</span><b>${esc(c.dia||'—')}</b></div><div><span>Cuotas por pagar</span><b>${esc(c.cuotasRest||0)}</b></div>
    <div><span>Saldo al ${esc(dm(c.corte))}</span><b>${esc(usd(c.saldo))}</b></div><div><span>Cobrado desde entonces</span><b>${esc(usd(k.pagado))}</b></div><div><span>Por validar</span><b>${esc(usd(k.porVal))}</b></div>
-   <div><span>Teléfono</span><b>${tel?esc(c.telefono):'—'}</b></div><div><span>Score crediticio</span><b>${S.scores[id]&&S.scores[id].score!=null?esc(S.scores[id].score)+' · '+esc(banda(+S.scores[id].score)[0]):'Sin score'}</b></div></div>
+   <div><span>${ctc.gestor?'Contacto (cobro especial '+esc(ctc.gestor)+')':'Teléfono'}</span><b>${ctc.tel?esc(ctc.tel):'—'}</b></div><div><span>Correo</span><b style="overflow-wrap:anywhere">${c.correo?esc(c.correo):'—'}</b></div><div><span>CI / RIF</span><b>${esc(c.cedula||'—')}</b></div><div><span>Score crediticio</span><b>${S.scores[id]&&S.scores[id].score!=null?esc(S.scores[id].score)+' · '+esc(banda(+S.scores[id].score)[0]):'Sin score'}</b></div></div>
    ${sched.length?`<h3 class="sec">Próximos cobros</h3><ul class="sched">${sched.join('')}</ul>`:''}
    <h3 class="sec">Historial</h3>${items.length?`<ul class="tl">${items.map(x=>x.t==='p'?(()=>{const e=estadoPago(x.p);return `<li><span class="ic ${e==='validado'?'t-ok':e==='rechazado'?'t-v':'t-p'}" aria-hidden="true">$</span><div><b class="num">${esc(usd(x.p.monto))}</b> · ${esc(x.p.metodo)} · pagó el ${esc(dmy(x.p.fecha))} <span class="tag ${e==='validado'?'t-ok':e==='rechazado'?'t-v':'t-p'}">${e==='pendiente'?'Por validar':e==='validado'?'Validado':'Rechazado'}</span><div class="meta">Registró ${esc(nameOf(x.p.por))}${x.p.referencia?' · Ref. '+esc(x.p.referencia):''}</div>${e==='validado'&&S.val[x.p.id]&&S.val[x.p.id].recibo?`<button class="btn o sm" style="margin-top:6px" data-rec="${esc(x.p.id)}">Recibo N° ${fmtN(S.val[x.p.id].recibo.numero)}</button>`:''}</div></li>`})():`<li><span class="ic t-b" aria-hidden="true">✆</span><div><b>${esc(x.g.tipo)}</b>: ${esc(x.g.resultado)}${x.g.promesaFecha?' · promete '+(x.g.promesaMonto?esc(usd(x.g.promesaMonto))+' ':'')+'el '+esc(dmy(x.g.promesaFecha)):''}${x.g.nota?`<div class="meta">${esc(x.g.nota)}</div>`:''}<div class="meta">${esc(nameOf(x.g.por))} · ${esc(dmy(x.g.fecha))}</div></div></li>`).join('')}</ul>`:'<p class="meta">Todavía no hay pagos ni gestiones registrados en la app.</p>'}`;
   open(`${esc(c.cliente)}${c.ce?' <span class="tag ce">C.E</span>':''}`,body,isVal()?`<button class="btn o" data-ed="${esc(id)}">Editar crédito</button>`:'');
@@ -251,7 +256,7 @@ function detalle(id){
 const METODOS=['Zelle','Efectivo USD','USDT / Binance','Bank of America','Chase','Otro'];
 function formPago(id){
   S.files=[];
-  const opts=S.cred.slice().sort((a,b)=>a.cliente.localeCompare(b.cliente)).map(c=>`<option value="${esc(c.id)}" ${c.id===id?'selected':''}>${esc(c.cliente)} · ${esc(c.placa||'sin placa')}</option>`).join('');
+  const opts=S.cred.slice().sort((a,b)=>(a.cliente||'').localeCompare(b.cliente||'')).map(c=>`<option value="${esc(c.id)}" ${c.id===id?'selected':''}>${esc(c.cliente)} · ${esc(c.placa||'sin placa')}</option>`).join('');
   const body=`<form class="form" id="fp" novalidate>
    <div class="f"><label for="p_c">Cliente</label><select id="p_c" required ${id?'':'autofocus'}>${id?'':'<option value="">Elige el cliente</option>'}${opts}</select><span class="er" id="e_c" hidden></span></div>
    <div class="f"><label for="p_m">Monto recibido</label><div class="money"><input id="p_m" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-describedby="h_m e_m" ${id?'autofocus':''}></div><div class="quick" id="quick"></div><span class="hint" id="h_m">En dólares. Puede ser un abono parcial.</span><span class="er" id="e_m" hidden></span></div>
@@ -299,11 +304,12 @@ const FIELDS=[['cliente','Cliente','text',1],['cedula','CI / RIF','text'],['corr
 function formCredito(id){
   const c=id?S.cred.find(x=>x.id===id):{origen:'Llévatelo',corte:today(),proximo:today(),cuotasRest:0,vencido:0,ajuste:0};
   const body=`<p class="meta" style="margin:-6px 0 14px">Los pagos validados desde la fecha de corte se descuentan solos. Un ajuste negativo es un adelanto; uno positivo, un faltante que se suma a la próxima cuota.</p><form class="form" id="fc" novalidate><div class="two">${FIELDS.map(([k,l,t,req])=>`<div class="f"><label for="c_${k}">${l}</label>${t==='sel'?`<select id="c_${k}"><option ${c[k]==='Llévatelo'?'selected':''}>Llévatelo</option><option ${c[k]==='Vegas'?'selected':''}>Vegas</option></select>`:`<input id="c_${k}" type="${t}" ${t==='number'?'step="0.01" inputmode="decimal"':''} ${req?'required':''} value="${esc(c[k]??'')}">`}</div>`).join('')}
-   <div class="f"><label for="c_ce">Cobro especial (C.E)</label><select id="c_ce"><option value="0">No</option><option value="1" ${c.ce?'selected':''}>Sí</option></select></div></div>
+   <div class="f"><label for="c_ce">Cobro especial (C.E)</label><select id="c_ce"><option value="0">No</option><option value="1" ${c.ce?'selected':''}>Sí</option></select></div>
+   <div class="f"><label for="c_g">Responsable del cobro especial</label><select id="c_g"><option value="">—</option>${Object.keys(S.gestores||{}).map(g=>`<option ${c.ceGestor===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div></div>
    <div class="f"><label for="c_obs">Observación</label><textarea id="c_obs">${esc(c.obs||'')}</textarea></div></form>`;
   open(id?'Editar crédito':'Nuevo crédito',body,`<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fc" id="c_s">Guardar</button>`);
   $('fc').onsubmit=async e=>{e.preventDefault();if(!$('c_cliente').value.trim()){$('c_cliente').setAttribute('aria-invalid','true');$('c_cliente').focus();return}$('c_s').disabled=true;const o={};
-    FIELDS.forEach(([k,,t])=>{const v=$('c_'+k).value;o[k]=t==='number'?(parseFloat(v)||0):v.trim()});o.ce=$('c_ce').value==='1';o.obs=$('c_obs').value.trim();
+    FIELDS.forEach(([k,,t])=>{const v=$('c_'+k).value;o[k]=t==='number'?(parseFloat(v)||0):v.trim()});o.ce=$('c_ce').value==='1';o.ceGestor=o.ce?$('c_g').value:'';o.obs=$('c_obs').value.trim();
     try{if(id)await db.doc('creditos/'+id).update(o);else await db.collection('creditos').add(o);close();toast(id?'Crédito actualizado.':'Crédito creado.')}
     catch(er){$('c_s').disabled=false;toast('No se pudo guardar el crédito.')}};
 }
@@ -446,7 +452,7 @@ function credito(){
   const con=rows.filter(r=>r.sc!=null),prom=con.length?Math.round(con.reduce((a,r)=>a+r.sc,0)/con.length):null;
   const nb=BANDAS.map(b=>con.filter(r=>banda(r.sc)[0]===b[0]).length);
   const rojos=rows.filter(r=>r.sem[0]==='Rojo').length,amar=rows.filter(r=>r.sem[0]==='Amarillo').length;
-  const q=S.q.trim().toLowerCase();const shown=(q?rows.filter(r=>(r.c.cliente+' '+r.c.placa).toLowerCase().includes(q)):rows).sort((a,b)=>(b.sc??-1)-(a.sc??-1)||a.c.cliente.localeCompare(b.c.cliente));
+  const q=S.q.trim().toLowerCase();const shown=(q?rows.filter(r=>((r.c.cliente||'')+' '+(r.c.placa||'')).toLowerCase().includes(q)):rows).sort((a,b)=>(b.sc??-1)-(a.sc??-1)||(a.c.cliente||'').localeCompare(b.c.cliente||''));
   return `<div class="fhead"><div><h2 style="font-size:28px">Crédito</h2><p class="meta" style="margin:4px 0 0">Score crediticio y comportamiento de pago de cada cliente.</p></div></div>
   <div class="card dev"><div><span class="tag t-b">Modelo en desarrollo</span><h3>El modelo de score crediticio está en desarrollo</h3>
    <p>El módulo ya está listo para recibirlo. Mientras se desarrolla el modelo, el equipo de Crédito puede cargar el score de cada cliente a mano o desde una evaluación externa (Rendi Group, Acredita).</p>
@@ -689,12 +695,12 @@ function startData(){
   let rt=0;const sched=()=>{cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{names();render();autoSeed()})};
   const sub=(col,fn)=>{let first=true;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));if(first){first=false;done()}sched()},err=>{if(first){first=false;done()}console.error(col,err);toast('Sin permiso para leer '+col+'.')})};
   sub('creditos',a=>S.cred=a);sub('pagos',a=>S.pagos=a);sub('validaciones',a=>{S.val={};a.forEach(v=>S.val[v.id]=v)});sub('gestiones',a=>S.gest=a);sub('reportes',a=>{S.reps={};a.forEach(v=>S.reps[v.id]=v)});sub('scores',a=>{S.scores={};a.forEach(v=>S.scores[v.id]=v)});
-  sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.find(x=>x.id==='patch')||a.find(x=>x.id==='seed');S.seedJson=sd&&sd.json||null;S.seedId=sd&&sd.id});if(S.super){sub('solicitudes',a=>S.solicitudes=a);sub('dispositivos',a=>S.devs=a)}
+  sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.filter(x=>/^(seed|patch)/.test(x.id)&&x.json).sort((x,y)=>((x.id==='seed'?'0':'1')+x.id).localeCompare((y.id==='seed'?'0':'1')+y.id))[0];S.seedJson=sd&&sd.json||null;S.seedId=sd&&sd.id;const gs=a.find(x=>x.id==='gestores');S.gestores=gs&&gs.lista||S.gestores||{Mariel:'',Jorge:'',Juan:''}});if(S.super){sub('solicitudes',a=>S.solicitudes=a);sub('dispositivos',a=>S.devs=a)}
   render();
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261201e';
+const APP_V='20261201f';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
@@ -818,10 +824,15 @@ function equipo(){
     <td>${p.id===SUPER?'<span class="tag t-ok">Superadministrador principal</span>':p.superadmin?'<span class="tag t-ok">Superadministrador</span>':'<span class="meta">Colaborador</span>'}</td><td>${p.activo?'<span class="tag t-ok">Activo</span>':'<span class="tag t-v">Desactivado</span>'}</td>
     <td><button class="btn o sm" data-perf="${esc(p.id)}">Editar</button></td></tr>`).join('')}
   </tbody></table></div>
+  ${seccionGestores()}
   ${seccionEquipos()}
   <section class="card" style="margin-top:14px"><h3 style="font-size:17px">Cartera</h3><p class="meta" style="margin:2px 0 12px">${S.cred.length} créditos cargados. Para la carga inicial, sube el archivo de cartera inicial (JSON).</p>
    <label class="btn o" for="imp">Importar cartera</label><input id="imp" class="vh" type="file" accept="application/json,.json"></section>`;
 }
+function seccionGestores(){const g=S.gestores||{};
+  return `<section class="card" style="margin-top:14px"><h3 style="font-size:17px">Cobro especial</h3><p class="meta" style="margin:2px 0 12px">Teléfono de cada responsable. En la cartera, los clientes en cobro especial muestran este número en lugar del suyo.</p>
+   <form id="fgs" class="form" novalidate><div class="two">${Object.keys(g).map(n=>`<div class="f"><label for="gs_${esc(n)}">${esc(n)}</label><input id="gs_${esc(n)}" data-gs="${esc(n)}" type="tel" value="${esc(g[n]||'')}" placeholder="0414-1234567"></div>`).join('')}</div>
+   <div><button class="btn sm" type="submit">Guardar teléfonos</button></div></form></section>`}
 function seccionEquipos(){
   const devs=[...S.devs].sort((a,b)=>(a.estado!=='pendiente')-(b.estado!=='pendiente')||(a.email||'').localeCompare(b.email||'')||(b.ultimo||'').localeCompare(a.ultimo||''));
   const pend=devs.filter(d=>d.estado==='pendiente').length,nom=e=>(S.perfiles.find(p=>p.id===e)||{}).nombre||e,yo=S.uid+'__'+devId();
@@ -857,6 +868,7 @@ async function importar(file,silent){
     let n=0;for(let i=0;i<arr.length;i+=8){const b=fs.batch();arr.slice(i,i+8).forEach(o=>{const id=String(o.id||'').trim();if(!/^[A-Za-z0-9_-]{1,40}$/.test(id)||!o.data)return;b.set(fs.collection(PFX+'creditos').doc(id),o.data,{merge:true});n++});await b.commit()}
     if(!silent)toast(n+' créditos importados.')}catch(x){if(!silent)toast('El archivo no tiene el formato esperado.')}
 }
+document.addEventListener('submit',async e=>{if(e.target.id!=='fgs')return;e.preventDefault();const l={};document.querySelectorAll('[data-gs]').forEach(i=>l[i.dataset.gs]=i.value.trim());try{await fs.collection(PFX+'config').doc('gestores').set({lista:l,por:S.uid,en:nowIso()});toast('Teléfonos de cobro especial guardados.')}catch(x){toast('No se pudo guardar.')}});
 document.addEventListener('change',e=>{if(e.target.id==='imp'&&e.target.files[0]){importar(e.target.files[0]);e.target.value=''}});
 document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
   if(t.dataset.perf!==undefined){formPerfil(t.dataset.perf||null,t.dataset.pn||'');return}
