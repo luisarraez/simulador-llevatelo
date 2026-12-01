@@ -105,6 +105,7 @@ function cartera(){
     return `<section class="grp" aria-labelledby="g-${g}"><div class="gh"><h2 id="g-${g}"><i style="background:${col}" aria-hidden="true"></i>${t}</h2><span>${l.length} · ${g==='sin'?'por definir':esc(usd(tot))}</span></div><ul class="list">${l.map(rowHtml).join('')}</ul></section>`}).join('');
   return `<div class="tool"><div class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><label class="vh" for="q">Buscar cliente o placa</label><input id="q" type="search" placeholder="Buscar cliente, placa o vehículo" value="${esc(S.q)}" autocomplete="off">${S.q?'<button class="clr" id="qclr" aria-label="Borrar búsqueda">×</button>':''}</div>
    ${isCob()?'<button class="btn dk" data-np=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Registrar pago</button>':''}
+   <button class="btn o" id="xopen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Descargar cartera</button>
    ${isVal()?'<button class="btn o" id="nuevo">Nuevo crédito</button>':''}</div>
    <div class="chips" role="group" aria-label="Filtrar cartera">${FILTROS.map(([k,l,fn])=>`<button class="chip" data-f="${k}" aria-pressed="${S.f===k}">${l} <span class="c">${base.filter(fn).length}</span></button>`).join('')}</div>
    <p class="count" aria-live="polite">${shown.length===S.cred.length?'Mostrando los '+shown.length+' créditos':'Mostrando '+shown.length+' de '+S.cred.length+' créditos'}</p>
@@ -163,15 +164,17 @@ const ALLC=COLS.flatMap(g=>g[1]);
 const PRESETS=[['contacto','Contacto',['cliente','cedula','correo','telefono']],['saldos','Saldos',['cliente','cedula','vehiculo','placa','financiado','saldoAct','venc','prox','mprox']],['venta','Ventas',['cliente','cedula','correo','vehiculo','anio','placa','fechaVenta','precio','financiado','origen']],['todo','Todo',ALLC.map(c=>c[0])]];
 function selCols(){if(!S.xc){let v=null;try{v=JSON.parse(localStorage.getItem('cyc_xc')||'null')}catch{}S.xc=Array.isArray(v)&&v.length?v:['cliente','cedula','correo','vehiculo','placa','financiado','saldoAct']}return S.xc}
 function filasCartera(){const f=S.xf||'todas';return S.cred.filter(c=>{const k=calc(c);return f==='todas'||(f==='vegas'&&c.origen==='Vegas')||(f==='llev'&&c.origen==='Llévatelo')||(f==='venc'&&k.venc>0.005)||(f==='aldia'&&k.venc<=0.005)||(f==='ce'&&c.ce)}).sort((a,b)=>a.cliente.localeCompare(b.cliente))}
-function bloqueCartera(){
+function bloqueCartera(dlg){
   const sel=selCols(),n=filasCartera().length;
-  return `<section class="card xc" aria-labelledby="xc-t"><div class="wkh"><div><h3 id="xc-t">Descargar cartera</h3><p class="meta">Elige qué columnas quieres en el archivo. La selección se queda guardada para la próxima vez.</p></div></div>
+  return `<section class="${dlg?'':'card '}xc" aria-labelledby="xc-t" style="margin-top:0">${dlg?'<p class="meta" style="margin:-6px 0 12px">Elige qué columnas quieres en el archivo. La selección se queda guardada.</p>':'<div class="wkh"><div><h3 id="xc-t">Descargar cartera</h3><p class="meta">Elige qué columnas quieres en el archivo. La selección se queda guardada para la próxima vez.</p></div></div>'}
    <div class="bar" role="group" aria-label="Selecciones rápidas">${PRESETS.map(([k,l])=>`<button class="chip" data-xp="${k}">${l}</button>`).join('')}<button class="chip" data-xp="ninguna">Ninguna</button></div>
    <div class="xg">${COLS.map(([g,cols])=>`<fieldset><legend>${g}</legend>${cols.map(([k,l])=>`<label class="xk"><input type="checkbox" data-xk="${k}" ${sel.includes(k)?'checked':''}><span>${l}</span></label>`).join('')}</fieldset>`).join('')}</div>
    <div class="xf"><div class="f"><label for="xf">Clientes</label><select id="xf">${[['todas','Toda la cartera'],['vegas','Solo cartera Vegas'],['llev','Solo Llévatelo'],['venc','Solo vencidos'],['aldia','Solo al día'],['ce','Solo cobro especial']].map(([v,l])=>`<option value="${v}" ${(S.xf||'todas')===v?'selected':''}>${l}</option>`).join('')}</select></div>
     <button class="btn" id="xdl" ${sel.length?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Descargar ${n} ${n===1?'cliente':'clientes'} · ${sel.length} ${sel.length===1?'columna':'columnas'}</button></div>
   </section>`;
 }
+function xcRefresh(k){if($('sheet').classList.contains('on')&&$('panel').querySelector('.xc'))openXc();else render();if(k){const n=document.querySelector('[data-xk="'+k+'"]');n&&n.focus()}}
+function openXc(){const sc=$('panel').querySelector('.pb');if($('sheet').classList.contains('on')&&$('panel').querySelector('.xc')){sc.innerHTML=bloqueCartera(true);return}open('Descargar cartera',bloqueCartera(true))}
 async function descargarCartera(){
   const sel=selCols(),cols=ALLC.filter(c=>sel.includes(c[0]));if(!cols.length){toast('Elige al menos una columna.');return}
   if(!window.XLSX){toast('No cargó el generador de Excel. Recarga la página.');return}
@@ -184,7 +187,7 @@ function reporte(){
   const d=S.rep,r=repData(d),sum=a=>a.reduce((s,p)=>s+(+p.monto||0),0),env=S.reps[d],isT=d===today();
   const s1=!r.pend.length,s3=!!env;
   const dt=new Date(d+'T12:00');
-  return `<div class="grid2"><div>
+  return bloqueCartera()+`<div class="grid2" style="margin-top:18px"><div>
    <h2 style="font-size:28px">Reporte del ${isT?'día':esc(DIA[dt.getDay()])} ${esc(dmy(d))}</h2>
    <div class="dnav"><button class="ibtn" data-dd="-1" aria-label="Día anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><label class="vh" for="repd">Fecha del reporte</label><input type="date" id="repd" value="${esc(d)}" max="${today()}"><button class="ibtn" data-dd="1" aria-label="Día siguiente" ${isT?'disabled':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>${isT?'':'<button class="btn o sm" data-dd="0">Hoy</button>'}</div>
    <ol class="steps">
@@ -197,7 +200,7 @@ function reporte(){
    ${r.val.length?r.val.map(p=>{const c=cn(p.creditoId);const rv=S.val[p.id];return `<tr><td class="num">${rv&&rv.recibo?'<button class="btn o sm" data-rec="'+esc(p.id)+'">'+fmtN(rv.recibo.numero)+'</button>':'—'}</td><td>${esc(c.cliente)}<br><span class="meta">${esc(c.placa)}</span></td><td class="r num">${esc(usd(p.monto))}</td><td>${esc(p.metodo)}${p.referencia?' · '+esc(p.referencia):''}</td></tr>`}).join(''):'<tr><td colspan="4" class="meta">Ningún pago validado en esta fecha.</td></tr>'}
    </tbody></table></div>
    ${r.ges.length?`<div class="tbl" style="margin-top:14px"><table><caption>Gestiones de cobro</caption><thead><tr><th scope="col">Cliente</th><th scope="col">Resultado</th><th scope="col">Promesa</th></tr></thead><tbody>${r.ges.map(g=>`<tr><td>${esc(cn(g.creditoId).cliente)}</td><td>${esc(g.tipo)}: ${esc(g.resultado)}${g.nota?'<br><span class="meta">'+esc(g.nota)+'</span>':''}</td><td class="num">${g.promesaFecha?esc(usd(g.promesaMonto))+' · '+esc(dm(g.promesaFecha)):'—'}</td></tr>`).join('')}</tbody></table></div>`:''}
-  </div></div>${bloqueCartera()}`;
+  </div></div>`;
 }
 
 function render(){
@@ -661,7 +664,8 @@ document.addEventListener('click',async e=>{
   if(t.id==='dl'){descargar(t);return}
   if(t.id==='cp'){copiar();return}
   if(t.id==='finxl'){finExcel();return}
-  if(t.dataset.xp){const pr=PRESETS.find(p=>p[0]===t.dataset.xp);S.xc=pr?[...pr[2]]:[];try{localStorage.setItem('cyc_xc',JSON.stringify(S.xc))}catch{}render();return}
+  if(t.dataset.xp){const pr=PRESETS.find(p=>p[0]===t.dataset.xp);S.xc=pr?[...pr[2]]:[];try{localStorage.setItem('cyc_xc',JSON.stringify(S.xc))}catch{}xcRefresh();return}
+  if(t.id==='xopen'){openXc();return}
   if(t.id==='xdl'){descargarCartera();return}
   if(t.dataset.sc){fichaCredito(t.dataset.sc);return}
   if(t.dataset.scf){formScore(t.dataset.scf);return}
@@ -674,7 +678,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.del){const id=t.dataset.del,p=S.pagos.find(x=>x.id===id);if(!p)return;const {id:_,...data}=p;try{await db.doc('pagos/'+id).delete();toast('Pago eliminado.','Deshacer',()=>db.doc('pagos/'+id).set(data))}catch(er){toast('No se pudo eliminar el pago.')}return}
 });
 document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;render()}});
-document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.xk){const k=e.target.dataset.xk,sel=selCols();S.xc=e.target.checked?[...new Set([...sel,k])]:sel.filter(x=>x!==k);try{localStorage.setItem('cyc_xc',JSON.stringify(S.xc))}catch{}render();return}if(e.target.id==='xf'){S.xf=e.target.value;render();return}if(e.target.id==='repd'){const v=e.target.value;S.rep=v&&v<=today()?v:today();render()}});
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.xk){const k=e.target.dataset.xk,sel=selCols();S.xc=e.target.checked?[...new Set([...sel,k])]:sel.filter(x=>x!==k);try{localStorage.setItem('cyc_xc',JSON.stringify(S.xc))}catch{}xcRefresh(e.target.dataset.xk);return}if(e.target.id==='xf'){S.xf=e.target.value;xcRefresh();return}if(e.target.id==='repd'){const v=e.target.value;S.rep=v&&v<=today()?v:today();render()}});
 
 function names(){S.names={};S.perfiles.forEach(p=>S.names[p.id]=p.nombre||p.id);}
 async function autoSeed(){if(!S.super||!S.loaded||S.importing||!S.seedJson)return;S.importing=true;try{const sid=S.seedId;await importar(new Blob([S.seedJson]),true);await fs.collection(PFX+'config').doc(sid).delete();S.importing=false}catch(e){S.importing=false}}
@@ -690,6 +694,8 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
+const APP_V='20261201e';
+(async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
 const DOMINIO='@llevatelo.com.ve',SUPER='luis@llevatelo.com.ve',PFX='cyc_';
