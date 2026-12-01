@@ -153,6 +153,25 @@ service cloud.firestore {
       allow write: if cycMod('admin');
     }
 
+    // Equipos autorizados: cada persona queda atada a los navegadores que aprueba un superadministrador.
+    function cycIdx() { return /databases/$(database)/documents/cyc_dispositivos_idx/$(email()); }
+    match /cyc_dispositivos_idx/{e} {
+      allow read: if cycCorp() && (e == email() || cycSuper());
+      allow create: if cycActivo() && e == email() && onlyKeys(request.resource.data, ['email', 'creado']) && request.resource.data.email == email();
+      allow delete: if cycSuper();
+      allow update: if false;
+    }
+    match /cyc_dispositivos/{id} {
+      allow read: if cycSuper() || (cycCorp() && (resource == null || resource.data.email == email()));
+      allow create: if cycActivo() && request.resource.data.email == email() && id.split('__')[0] == email()
+        && onlyKeys(request.resource.data, ['email', 'dev', 'nombre', 'estado', 'creado', 'ultimo'])
+        && str(request.resource.data.nombre, 80) && str(request.resource.data.dev, 80)
+        && (request.resource.data.estado == 'pendiente'
+          || (request.resource.data.estado == 'aprobado' && (email() == 'luis@llevatelo.com.ve' || (!exists(cycIdx()) && existsAfter(cycIdx())))));
+      allow update: if cycSuper() || (cycCorp() && resource.data.email == email() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ultimo']));
+      allow delete: if cycSuper();
+    }
+
     // Todo lo demás, cerrado
     match /{document=**} { allow read, write: if false; }
   }

@@ -1,5 +1,5 @@
 {
-const S={caps:{},capLoading:{},perfiles:[],solicitudes:[],mods:[],super:false,me:null,scores:{},wk:0,tab:'cartera',f:'todos',q:'',pf:'pendiente',rep:null,role:'cobranza',canEdit:false,canWrite:true,uid:null,cred:[],pagos:[],val:{},gest:[],reps:{},names:{},loaded:false,files:[]};
+const S={devs:[],devOk:false,caps:{},capLoading:{},perfiles:[],solicitudes:[],mods:[],super:false,me:null,scores:{},wk:0,tab:'cartera',f:'todos',q:'',pf:'pendiente',rep:null,role:'cobranza',canEdit:false,canWrite:true,uid:null,cred:[],pagos:[],val:{},gest:[],reps:{},names:{},loaded:false,files:[]};
 let db=null,user=null,assets=null,downloads=null,lastFocus=null;
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -651,11 +651,11 @@ async function autoSeed(){if(!S.super||!S.loaded||S.importing||!S.seedJson)retur
 function startData(){
   started=true;
   const timer=setTimeout(()=>{if(!S.loaded)$('main').innerHTML='<div class="empty"><b>Sin conexión todavía</b>No se pudo conectar con la base de datos. La app sigue intentando; revisa tu internet.</div>'},10000);
-  let got=0;const N=S.super?9:8;const done=()=>{if(++got>=N&&!S.loaded){S.loaded=true;clearTimeout(timer)}};
+  let got=0;const N=S.super?10:8;const done=()=>{if(++got>=N&&!S.loaded){S.loaded=true;clearTimeout(timer)}};
   let rt=0;const sched=()=>{cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{names();render();autoSeed()})};
   const sub=(col,fn)=>{let first=true;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));if(first){first=false;done()}sched()},err=>{if(first){first=false;done()}console.error(col,err);toast('Sin permiso para leer '+col+'.')})};
   sub('creditos',a=>S.cred=a);sub('pagos',a=>S.pagos=a);sub('validaciones',a=>{S.val={};a.forEach(v=>S.val[v.id]=v)});sub('gestiones',a=>S.gest=a);sub('reportes',a=>{S.reps={};a.forEach(v=>S.reps[v.id]=v)});sub('scores',a=>{S.scores={};a.forEach(v=>S.scores[v.id]=v)});
-  sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.find(x=>x.id==='seed');S.seedJson=sd&&sd.json||null});if(S.super)sub('solicitudes',a=>S.solicitudes=a);
+  sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.find(x=>x.id==='seed');S.seedJson=sd&&sd.json||null});if(S.super){sub('solicitudes',a=>S.solicitudes=a);sub('dispositivos',a=>S.devs=a)}
   render();
 }
 
@@ -711,6 +711,8 @@ function gate(view,extra){
     <div class="qa" style="margin-top:14px"><button class="btn" id="v_ok">Ya lo verifiqué</button><button class="btn o" id="v_re">Reenviar correo</button></div><div class="gl"><button class="lnk" id="g_out">Usar otra cuenta</button></div>`,
    wait:`<h2 id="gt">Tu cuenta está lista</h2><p>Todavía no tienes módulos asignados. Ya le avisamos a los superadministradores; apenas te den acceso, esta pantalla se abre sola.</p><div class="note info" style="margin-top:12px">Conectado como ${esc(u&&u.email)}</div><div class="gl"><button class="lnk" id="g_out">Cerrar sesión</button></div>`,
    off:`<h2 id="gt">Acceso desactivado</h2><p>Tu perfil está desactivado. Si crees que es un error, escríbele a un superadministrador.</p><div class="gl"><button class="lnk" id="g_out">Cerrar sesión</button></div>`,
+   device:`<h2 id="gt">Este equipo no está autorizado</h2><p>Tu cuenta solo se puede abrir desde los equipos que aprobó un superadministrador. Ya le enviamos la solicitud para este equipo (${esc(devName())}); apenas la apruebe, esta pantalla se abre sola.</p><div class="note info" style="margin-top:12px">Conectado como ${esc(u&&u.email)}</div><div class="gl"><button class="lnk" id="g_out">Cerrar sesión</button></div>`,
+   devoff:`<h2 id="gt">Equipo sin acceso</h2><p>Un superadministrador retiró el acceso de este equipo. Si necesitas usarlo, pídele que lo vuelva a autorizar.</p><div class="gl"><button class="lnk" id="g_out">Cerrar sesión</button></div>`,
    blocked:`<h2 id="gt">Solo correos corporativos</h2><p>Esta plataforma es solo para cuentas ${DOMINIO}. Entraste con ${esc(u&&u.email)}.</p><div class="gl"><button class="lnk" id="g_out">Cerrar sesión</button></div>`,
    error:`<h2 id="gt">No se pudo conectar</h2><p>${esc(extra||'Revisa tu conexión y recarga la página.')}</p><div class="gl"><button class="lnk" id="g_out">Cerrar sesión</button></div>`,
    loading:`<div class="sk" style="width:60%"></div><div class="sk"></div><div class="sk" style="width:80%"></div>`
@@ -731,8 +733,22 @@ function gate(view,extra){
   if($('g_out'))$('g_out').onclick=salir;
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-gv]');if(b){e.preventDefault();gate(b.dataset.gv)}});
-async function salir(){unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];started=false;S.loaded=false;await auth.signOut();location.reload()}
-let perfilUnsub=null;
+async function salir(){if(devUnsub){devUnsub();devUnsub=null}S.devOk=false;unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];started=false;S.loaded=false;await auth.signOut();location.reload()}
+let perfilUnsub=null,devUnsub=null;
+function entrar(){let r=null;try{r=localStorage.getItem('cob_role')}catch{}
+  if(!S.mods.includes(S.role)||!started)S.role=S.mods.includes(r)?r:S.mods[0];
+  if(!started){S.tab=INICIO[S.role];document.body.classList.remove('gated');$('gate').hidden=true;$('app').hidden=false;startData()}else render()}
+function devId(){let d=null;try{d=localStorage.getItem('cyc_dev')}catch{}if(!d){d=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9-]/g,'');try{localStorage.setItem('cyc_dev',d)}catch{}}return d}
+function devName(){const u=navigator.userAgent;const b=/Edg\//.test(u)?'Edge':/OPR\//.test(u)?'Opera':/Chrome\//.test(u)?'Chrome':/Firefox\//.test(u)?'Firefox':/Safari\//.test(u)?'Safari':'Navegador';const o=/Windows/.test(u)?'Windows':/Android/.test(u)?'Android':/iPhone|iPad/.test(u)?'iPhone o iPad':/Mac OS X/.test(u)?'Mac':/Linux/.test(u)?'Linux':'otro sistema';return b+' en '+o}
+async function vigilarEquipo(em){
+  if(devUnsub)return;const id=em+'__'+devId(),ref=fs.collection(PFX+'dispositivos').doc(id),idx=fs.collection(PFX+'dispositivos_idx').doc(em);
+  try{const d=await ref.get();if(!d.exists){const ix=await idx.get();const first=!ix.exists,auto=first||em===SUPER;const b=fs.batch();
+      b.set(ref,{email:em,dev:devId(),nombre:devName(),estado:auto?'aprobado':'pendiente',creado:nowIso(),ultimo:nowIso()});if(first)b.set(idx,{email:em,creado:nowIso()});await b.commit()}
+    else if(d.data().estado==='aprobado')ref.update({ultimo:nowIso()}).catch(()=>{})}
+  catch(x){return gate('error','No se pudo verificar este equipo. Recarga la página.')}
+  devUnsub=ref.onSnapshot(d=>{const e=d.exists?d.data().estado:'eliminado';
+    if(e==='aprobado'){S.devOk=true;entrar()}else{S.devOk=false;if(started){unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];started=false;S.loaded=false;$('app').hidden=true}gate(e==='pendiente'?'device':'devoff')}},()=>gate('error','No se pudo verificar este equipo.'));
+}
 async function onUser(u){
   if(perfilUnsub){perfilUnsub();perfilUnsub=null}
   if(!u)return gate('login');
@@ -749,9 +765,8 @@ async function onUser(u){
     S.mods=S.super?MODS.map(m=>m[0]):MODS.map(m=>m[0]).filter(m=>(p.modulos||[]).includes(m));
     if(!S.mods.length)return gate('wait');
     S.canEdit=S.mods.includes('admin');S.canWrite=S.mods.includes('cobranza')||S.mods.includes('admin');
-    let r=null;try{r=localStorage.getItem('cob_role')}catch{}
-    if(!S.mods.includes(S.role)||!started)S.role=S.mods.includes(r)?r:S.mods[0];
-    if(!started){S.tab=INICIO[S.role];document.body.classList.remove('gated');$('gate').hidden=true;$('app').hidden=false;startData()}else render();
+    if(!S.devOk){vigilarEquipo(em);return}
+    entrar();
   },err=>gate('error','No tienes permiso para leer tu perfil. Revisa las reglas de seguridad de Firebase.'));
 }
 auth.onAuthStateChanged(onUser);
@@ -767,8 +782,20 @@ function equipo(){
     <td>${p.id===SUPER?'<span class="tag t-ok">Superadministrador principal</span>':p.superadmin?'<span class="tag t-ok">Superadministrador</span>':'<span class="meta">Colaborador</span>'}</td><td>${p.activo?'<span class="tag t-ok">Activo</span>':'<span class="tag t-v">Desactivado</span>'}</td>
     <td><button class="btn o sm" data-perf="${esc(p.id)}">Editar</button></td></tr>`).join('')}
   </tbody></table></div>
+  ${seccionEquipos()}
   <section class="card" style="margin-top:14px"><h3 style="font-size:17px">Cartera</h3><p class="meta" style="margin:2px 0 12px">${S.cred.length} créditos cargados. Para la carga inicial, sube el archivo de cartera inicial (JSON).</p>
    <label class="btn o" for="imp">Importar cartera</label><input id="imp" class="vh" type="file" accept="application/json,.json"></section>`;
+}
+function seccionEquipos(){
+  const devs=[...S.devs].sort((a,b)=>(a.estado!=='pendiente')-(b.estado!=='pendiente')||(a.email||'').localeCompare(b.email||'')||(b.ultimo||'').localeCompare(a.ultimo||''));
+  const pend=devs.filter(d=>d.estado==='pendiente').length,nom=e=>(S.perfiles.find(p=>p.id===e)||{}).nombre||e,yo=S.uid+'__'+devId();
+  return `<section class="card" style="margin-top:14px"><h3 style="font-size:17px">Equipos autorizados ${pend?`<span class="badge">${pend}</span>`:''}</h3>
+   <p class="meta" style="margin:2px 0 12px">Cada persona queda atada al primer navegador y computadora donde entra. Para abrir la plataforma desde otro equipo, un superadministrador tiene que aprobarlo aquí.</p>
+   ${devs.length?`<div class="tbl" style="box-shadow:none;border:1px solid var(--line)"><table><thead><tr><th scope="col">Persona</th><th scope="col">Equipo</th><th scope="col">Último acceso</th><th scope="col">Estado</th><th scope="col"><span class="vh">Acciones</span></th></tr></thead><tbody>
+    ${devs.map(d=>`<tr><td><b>${esc(nom(d.email))}</b><br><span class="meta">${esc(d.email)}</span></td><td>${esc(d.nombre||'Navegador')}${d.id===yo?' <span class="tag t-b">Este equipo</span>':''}<br><span class="meta">desde ${esc(dmy(localDay(d.creado)))}</span></td>
+     <td class="meta">${esc(dmy(localDay(d.ultimo)))} ${esc(localTime(d.ultimo))}</td><td>${d.estado==='aprobado'?'<span class="tag t-ok">Autorizado</span>':d.estado==='pendiente'?'<span class="tag t-p">Esperando aprobación</span>':'<span class="tag t-v">Sin acceso</span>'}</td>
+     <td><div class="qa" style="margin:0;flex-wrap:nowrap">${d.estado!=='aprobado'?`<button class="btn sm" data-dv="${esc(d.id)}" data-st="aprobado">Autorizar</button>`:''}${d.estado==='aprobado'&&d.id!==yo?`<button class="btn red sm" data-dv="${esc(d.id)}" data-st="revocado">Quitar acceso</button>`:''}${d.id!==yo?`<button class="btn o sm" data-dvdel="${esc(d.id)}">Eliminar</button>`:''}</div></td></tr>`).join('')}
+   </tbody></table></div>`:'<p class="meta">Todavía nadie ha entrado.</p>'}</section>`;
 }
 function formPerfil(id,nombre){
   const p=id?S.perfiles.find(x=>x.id===id)||{id,nombre,modulos:[],activo:true}:{modulos:[],activo:true};const esLuis=id===SUPER;
@@ -799,6 +826,8 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
   if(t.dataset.perf!==undefined){formPerfil(t.dataset.perf||null,t.dataset.pn||'');return}
   if(t.dataset.soldel){try{await fs.collection(PFX+'solicitudes').doc(t.dataset.soldel).delete();toast('Solicitud descartada.')}catch(x){toast('No se pudo descartar.')}return}
   if(t.dataset.pdf){abrirPdf(t.dataset.pdf);return}
+  if(t.dataset.dv){try{await fs.collection(PFX+'dispositivos').doc(t.dataset.dv).update({estado:t.dataset.st,revisadoPor:S.uid,revisado:nowIso()});toast(t.dataset.st==='aprobado'?'Equipo autorizado.':'Se quitó el acceso a ese equipo.')}catch(x){toast('No se pudo actualizar el equipo.')}return}
+  if(t.dataset.dvdel){if(!t.dataset.sure){t.dataset.sure=1;t.textContent='¿Seguro?';return}try{await fs.collection(PFX+'dispositivos').doc(t.dataset.dvdel).delete();toast('Equipo eliminado.')}catch(x){toast('No se pudo eliminar.')}return}
   if(t.id==='salir'){salir();return}
 });
 
