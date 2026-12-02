@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-obKGPmWLxsKfN3rUuDjgfz1ZKvOYl5oWGyutytr+UTY=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-rrSePa0yEfMhlU2qvLRihUefp3KlZ2uCDGkPtQJV+aE=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Simulador Llévatelo</title>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -334,7 +334,7 @@ dialog::backdrop{background:rgba(25,25,91,.55)}
             <label>GPS: instalación y equipo ($)<input id="m_gpsInst" class="mto" inputmode="decimal" autocomplete="off"></label>
             <label>Notaría y título ($)<input id="m_notaria" class="mto" inputmode="decimal" autocomplete="off"></label>
           </div>
-          <div class="row">
+          <div class="row" id="usaWrap">
             <label>Revisión de tránsito ($)<input id="m_transito" class="mto" inputmode="decimal" autocomplete="off"></label>
             <label>Tu Gruero, 1 año ($)<input id="m_grua" class="mto" inputmode="decimal" autocomplete="off"></label>
           </div>
@@ -409,7 +409,9 @@ const applyM = (m, cond) => {
   for (const k of MK) S[k] = (m && typeof m[k] === 'number' && m[k] >= 0) ? m[k] : (k === 'mecanica' ? 0 : DEF[k]);
   S.segDef = !!(m && m.segDef); S.cond = (m && m.cond) || cond || 'usado'; };
 const FIJOS = (m = S) => { const ref = (k, l) => l + ((k === 'vida' || k === 'vehiculo') ? (m.segDef ? '' : ' (referencial)') : (m[k] === DEF[k] ? ' (referencial)' : ''));
-  return [[ref('vida', 'Seguro de vida — primer año'), m.vida], [ref('vehiculo', 'Seguro del vehículo — primer año'), m.vehiculo], ['GPS — instalación y equipo', m.gpsInst], [ref('notaria', 'Notaría y título'), m.notaria], [ref('transito', 'Revisión de tránsito'), m.transito], ['Tu Gruero — 1 año', m.grua]].concat(m.cond === 'usado' ? [[ref('mecanica', 'Revisión mecánica'), m.mecanica]] : []); };
+  return [[ref('vida', 'Seguro de vida — primer año'), m.vida], [ref('vehiculo', 'Seguro del vehículo — primer año'), m.vehiculo], ['GPS — instalación y equipo', m.gpsInst], [ref('notaria', 'Notaría y título'), m.notaria], [ref('transito', 'Revisión de tránsito'), m.transito], ['Tu Gruero — 1 año', m.grua], [ref('mecanica', 'Revisión mecánica'), m.mecanica]]
+    /* Vehículo nuevo: sin revisión mecánica; tránsito y Tu Gruero tampoco (las propuestas viejas de nuevos los traen guardados y se respetan) */
+    .filter((x, i) => m.cond === 'usado' || (i === 4 || i === 5 ? x[1] > 0 : i !== 6)); };
 const FIJO_TOTAL = (m = S) => r2(FIJOS(m).reduce((a, x) => a + x[1], 0));
 
 const $ = id => document.getElementById(id);
@@ -460,7 +462,7 @@ function texts(R, I){
     [['Propuesta de financiamiento. ', 1], ['Este documento es una propuesta referencial y no constituye aprobación del crédito. La operación está sujeta a la evaluación crediticia del cliente por parte de Llévatelo, a la consignación de los recaudos y a la disponibilidad del vehículo. Las iniciales y cuotas son estimadas con los supuestos indicados.', 0]],
     [['Precio referencial. ', 1], ['El precio del vehículo es un precio referencial: corresponde al costo del vehículo más un componente de gastos administrativos gestionados directamente con el concesionario, por cuenta y mandato del cliente.', 0]],
     (R.m.segDef ? [['Seguro. ', 1], ['Los montos de seguro de vida y del vehículo corresponden a la cotización definitiva de la aseguradora para esta operación.', 0]] : [['Seguro referencial. ', 1], ['Los montos de seguro (vida y vehículo) son referenciales y están sujetos a la cotización definitiva de la aseguradora al formalizar la operación. Si la prima definitiva resulta distinta, la diferencia se ajustará en el pago inicial o en el seguro prorrateado de la cuota mensual, por cuenta del cliente, sin modificar el monto financiado, la tasa ni el plazo.', 0]]),
-    [['Gastos de traspaso y registro. ', 1], ['Los montos de notaría y título y de revisión de tránsito incluidos en esta propuesta son referenciales. Los montos definitivos serán los indicados por el SAREN (Servicio Autónomo de Registros y Notarías) y demás organismos para el momento del cálculo del contrato, y cualquier diferencia será por única y exclusiva cuenta del comprador. Todos los gastos, aranceles, honorarios, impuestos y demás conceptos que se deriven de la venta serán gestionados por Llévatelo y pagados por cuenta del comprador. ', 0], ['La gestión de Llévatelo no tiene ningún costo para el comprador.', 1]]
+    [['Gastos de traspaso y registro. ', 1], ['Los montos de notaría y título' + (FIJOS(R.m).some(x => /tránsito/.test(x[0])) ? ' y de revisión de tránsito' : '') + ' incluidos en esta propuesta son referenciales. Los montos definitivos serán los indicados por el SAREN (Servicio Autónomo de Registros y Notarías) y demás organismos para el momento del cálculo del contrato, y cualquier diferencia será por única y exclusiva cuenta del comprador. Todos los gastos, aranceles, honorarios, impuestos y demás conceptos que se deriven de la venta serán gestionados por Llévatelo y pagados por cuenta del comprador. ', 0], ['La gestión de Llévatelo no tiene ningún costo para el comprador.', 1]]
   ];
   const cond = [['Precio referencial del vehículo', fmt(R.PL)], ['Pago de entrada (total para llevarte el vehículo)', fmt(R.llevar)], ['Inicial abonada al vehículo', fmt(R.inicial) + ' (' + pct(R.inicial / R.PL) + ')'], ['Monto financiado', fmt(R.fin)], ['Plazo', R.n + (R.n === 1 ? ' mes' : ' meses')], ['Tasa de interés', '24% anual (2% mensual sobre saldo)'], ['Comisión flat', fmt(R.comision)], ['Gasto administrativo mensual', '1.20% del monto financiado'], ['GPS mensual', fmt(S.gps)], ['Tasa de mora', '1% mensual sobre lo vencido'], ['Día de pago', 'El ' + R.corte.getDate() + ' de cada mes']];
   const pago = [['Inicial abonada al vehículo', fmt(R.inicial)], ['Comisión flat (5% del monto financiado)', fmt(R.comision)]].concat(FIJOS(R.m).map(x => [x[0], fmt(x[1])]));
@@ -501,7 +503,7 @@ function renderDoc(el, R, I){
   <h4>Tabla de amortización — ${R.n} ${R.n === 1 ? 'mes' : 'meses'}</h4>
   <p class="meta" style="margin-bottom:8px">Monto financiado ${fmt(R.fin)} · Tasa anual 24% · ${R.n} cuotas · Cuota mensual total ${fmt(R.total)}</p>
   <div class="scroll"><table class="t am"><thead><tr>${AMH.map(h => '<th>' + h + '</th>').join('')}</tr></thead><tbody>${R.rows.map(r => '<tr>' + amRow(r).map(v => '<td>' + v + '</td>').join('') + '</tr>').join('')}</tbody><tfoot><tr>${amFoot(R).map(v => '<td>' + v + '</td>').join('')}</tr></tfoot></table></div>
-  <p class="note">Montos en USD. Tabla calculada con pagos puntuales; ${R.m.segDef ? 'la notaría y la revisión de tránsito son referenciales y pueden modificar el pago inicial al formalizar la operación.' : 'los seguros y la notaría son referenciales y pueden modificar la tabla al formalizar la operación.'}${T.ajuste ? ' ' + esc(T.ajuste) : ''}</p>
+  <p class="note">Montos en USD. Tabla calculada con pagos puntuales; ${R.m.segDef ? (FIJOS(R.m).some(x => /tránsito/.test(x[0])) ? 'la notaría y la revisión de tránsito son referenciales y pueden' : 'la notaría es referencial y puede') + ' modificar el pago inicial al formalizar la operación.' : 'los seguros y la notaría son referenciales y pueden modificar la tabla al formalizar la operación.'}${T.ajuste ? ' ' + esc(T.ajuste) : ''}</p>
   <div class="pf">Llévatelo · cumplimos tu sueño · propuesta generada el ${ddmmyyyy(today)} · Sujeta a aprobación de crédito</div>`;
 }
 
@@ -573,7 +575,7 @@ function buildPdf(R, I){
     headStyles: {fillColor: BLUE, textColor: 255, fontStyle: 'bold', halign: 'right', valign: 'middle'}, footStyles: {fillColor: [223, 232, 255], textColor: INK, fontStyle: 'bold', halign: 'right'},
     alternateRowStyles: {fillColor: [245, 248, 255]}, didParseCell: d => { if (d.column.index < 2) d.cell.styles.halign = 'center'; }}));
   y = doc.lastAutoTable.finalY + 14;
-  const note = 'Montos en USD. Tabla calculada con pagos puntuales; ' + (R.m.segDef ? 'la notaría y la revisión de tránsito son referenciales y pueden modificar el pago inicial al formalizar la operación.' : 'los seguros y la notaría son referenciales y pueden modificar la tabla al formalizar la operación.') + (T.ajuste ? ' ' + T.ajuste : '');
+  const note = 'Montos en USD. Tabla calculada con pagos puntuales; ' + (R.m.segDef ? (FIJOS(R.m).some(x => /tránsito/.test(x[0])) ? 'la notaría y la revisión de tránsito son referenciales y pueden' : 'la notaría es referencial y puede') + ' modificar el pago inicial al formalizar la operación.' : 'los seguros y la notaría son referenciales y pueden modificar la tabla al formalizar la operación.') + (T.ajuste ? ' ' + T.ajuste : '');
   ensure(30); doc.setTextColor(91, 100, 122); y = draw(flow([[note, 0]], CW, 8), M, y, 10.5, 8);
 
   const N = doc.getNumberOfPages();
@@ -626,7 +628,8 @@ function readMontos(){
     else S[k] = r2(v);
     el.classList.toggle('edited', S[k] !== DEF[k]); }
   S.segDef = $('m_segDef').checked; S.cond = st.cond;
-  $('mecWrap').style.display = st.cond === 'usado' ? '' : 'none';
+  if (st.cond === 'nuevo'){ S.transito = 0; S.grua = 0; }   /* no aplican a vehículos nuevos */
+  for (const w of ['mecWrap', 'usaWrap']) $(w).style.display = st.cond === 'usado' ? '' : 'none';
   return bad;
 }
 function fillMontos(m){ for (const k of MK) $('m_' + k).value = String(m[k]); $('m_segDef').checked = !!m.segDef; }
@@ -672,7 +675,7 @@ function update(){
   renderDoc($('doc'), R, I);
   const tag = k => (k === 'vida' || k === 'vehiculo') ? (S.segDef ? ' (cotización definitiva)' : (S[k] === DEF[k] ? ' (referencial)' : '')) : (S[k] === DEF[k] ? ' (referencial)' : '');
   const usd = v => fmt(v).replace('.00', '');
-  $('supList').innerHTML = [['Tasa de interés', '24% anual (2% mensual sobre saldo)'], ['Comisión flat', '5% del monto financiado, en el pago de entrada'], ['Gasto administrativo', '1,2% mensual del monto financiado'], ['GPS', usd(S.gpsInst) + ' de instalación y equipo + $20 mensuales'], ['Seguro de vida', usd(S.vida) + ' al año' + tag('vida')], ['Seguro del vehículo', usd(S.vehiculo) + ' al año' + tag('vehiculo')], ['Seguros', 'el primer año va en el pago de entrada; los años siguientes se reparten en la cuota'], ['Notaría y título', usd(S.notaria) + tag('notaria')], ['Revisión de tránsito', usd(S.transito) + tag('transito')], ['Tu Gruero', usd(S.grua) + ' por un año'], ['Revisión mecánica', usd(S.mecanica) + ' solo para vehículos usados' + tag('mecanica')], ['Mora', '1% mensual sobre lo vencido'], ['Plazo máximo', '48 meses']].map(s => `<li><b>${s[0]}:</b> ${esc(s[1])}</li>`).join('');
+  $('supList').innerHTML = [['Tasa de interés', '24% anual (2% mensual sobre saldo)'], ['Comisión flat', '5% del monto financiado, en el pago de entrada'], ['Gasto administrativo', '1,2% mensual del monto financiado'], ['GPS', usd(S.gpsInst) + ' de instalación y equipo + $20 mensuales'], ['Seguro de vida', usd(S.vida) + ' al año' + tag('vida')], ['Seguro del vehículo', usd(S.vehiculo) + ' al año' + tag('vehiculo')], ['Seguros', 'el primer año va en el pago de entrada; los años siguientes se reparten en la cuota'], ['Notaría y título', usd(S.notaria) + tag('notaria')]].concat(st.cond === 'usado' ? [['Revisión de tránsito', usd(S.transito) + tag('transito')], ['Tu Gruero', usd(S.grua) + ' por un año'], ['Revisión mecánica', usd(S.mecanica) + tag('mecanica')]] : []).concat([['Mora', '1% mensual sobre lo vencido'], ['Plazo máximo', '48 meses']]).map(s => `<li><b>${s[0]}:</b> ${esc(s[1])}</li>`).join('');
   try { localStorage.setItem('llv-sim', JSON.stringify({dealer: I.dealer, asesor: I.asesor})); } catch(e) {}
 }
 
@@ -680,7 +683,7 @@ $('pdfBtn').addEventListener('click', async () => { if (!st.res) return; $('pdfB
 $('copyBtn').addEventListener('click', async () => {
   const R = st.res, I = st.info; if (!R) return;
   const t = ['Propuesta de financiamiento Llévatelo', I.cliente ? 'Cliente: ' + I.cliente : '', I.vehiculo ? 'Vehículo: ' + I.vehiculo : '', 'Precio: ' + fmt(R.PL),
-    'Pago inicial: ' + fmt(R.llevar) + ' (inicial ' + fmt(R.inicial) + ' + comisión, seguros del primer año, GPS, notaría, revisión de tránsito, Tu Gruero' + (I.cond === 'usado' ? ' y revisión mecánica' : '') + ')',
+    'Pago inicial: ' + fmt(R.llevar) + ' (inicial ' + fmt(R.inicial) + ' + comisión, seguros del primer año, GPS y notaría' + (I.cond === 'usado' ? ', revisión de tránsito, Tu Gruero y revisión mecánica' : '') + ')',
     'Cuota mensual: ' + fmt(R.total) + ' x ' + R.n + ' meses', 'Primera cuota: ' + ddmmyyyy(R.rows[0].vence),
     'Propuesta referencial, sujeta a aprobación de crédito.'].filter(Boolean).join('\n');
   try { await navigator.clipboard.writeText(t); say('Resumen copiado. Pégalo en WhatsApp o correo.'); } catch(e) { say('No se pudo copiar automáticamente en este navegador.'); }
