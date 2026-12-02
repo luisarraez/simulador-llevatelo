@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-rrSePa0yEfMhlU2qvLRihUefp3KlZ2uCDGkPtQJV+aE=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mjKhMVSDzfRjsxecKJXWDwuHrjuX8utSvD1ekHtMYww=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Simulador Llévatelo</title>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -366,7 +366,7 @@ dialog::backdrop{background:rgba(25,25,91,.55)}
         <table class="cmp num"><caption>Compara plazos</caption><thead><tr><th>Plazo</th><th>Cuota mensual</th><th>Total en cuotas</th></tr></thead><tbody id="cmp"></tbody></table>
       </div>
       <div>
-        <div class="actions"><button class="btn" type="button" id="saveBtn" hidden>Guardar propuesta</button><button class="btn ghost" type="button" id="pdfBtn">Descargar propuesta PDF</button><button class="btn ghost" type="button" id="copyBtn">Copiar resumen</button></div>
+        <div class="actions"><button class="btn" type="button" id="saveBtn" hidden>Guardar propuesta</button><button class="btn ghost" type="button" id="pdfBtn">Descargar propuesta PDF</button><button class="btn ghost" type="button" id="xlsBtn">Descargar Excel</button><button class="btn ghost" type="button" id="copyBtn">Copiar resumen</button></div>
         <p class="status" id="status"></p>
         <details class="sup"><summary>Supuestos de la estimación</summary><ul id="supList"></ul></details>
       </div>
@@ -592,7 +592,7 @@ async function downloadPdf(R, I, sayFn){
   try {
     await loadPdfLibs();
     const doc = buildPdf(R, I);
-    const name = 'Propuesta_Llevatelo_' + P(I.cliente || I.vehiculo || 'cliente').replace(/[^\w\-]+/g, '_').replace(/_+/g, '_').slice(0, 40) + '_' + R.n + 'm.pdf';
+    const name = 'Propuesta_Llevatelo_' + P(String(I.cliente || I.vehiculo || 'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g, '')).replace(/[^\w\-]+/g, '_').replace(/_+/g, '_').slice(0, 40) + '_' + R.n + 'm.pdf';
     if (!downloads){
       if (window.claude){ sayFn('Las descargas no están disponibles en esta vista. Abre el aplicativo en claude.ai o en la app de Claude.'); return; }
       const url = URL.createObjectURL(new Blob([doc.output('arraybuffer')], {type: 'application/pdf'}));
@@ -603,6 +603,210 @@ async function downloadPdf(R, I, sayFn){
   } catch(e) {
     const c = e && e.code;
     sayFn(c === 'declined' ? 'Descarga cancelada.' : c === 'rate_limited' ? 'Ya hay una descarga pendiente; espera un momento.' : c === 'host_unavailable' ? 'Esta app no puede guardar archivos; abre el aplicativo en un navegador o computadora.' : e && e.message === 'libs' ? 'No se pudo cargar el generador de PDF. Revisa la conexión e intenta de nuevo.' : 'No se pudo generar el PDF. Intenta de nuevo.');
+  }
+}
+
+/* ================= Excel de la propuesta (XLSX propio, sin librerías externas) =================
+   Hoja "Propuesta": datos, variables editables (celdas amarillas) y resultados con fórmulas.
+   Hoja "Amortización": tabla de 48 filas con fórmulas que siguen al plazo de la hoja Propuesta. */
+const XL = (() => {
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  function zip(files){   /* files: [[nombre, texto]] → Uint8Array (método store) */
+    const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+    const u16 = v => [v & 255, (v >>> 8) & 255], u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+    for (const [name, text] of files){
+      const nb = enc.encode(name), data = enc.encode(text), c = crc32(data);
+      const head = [0x50,0x4b,3,4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0)];
+      parts.push(new Uint8Array(head), nb, data);
+      cen.push([0x50,0x4b,1,2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)], nb);
+      off += head.length + nb.length + data.length;
+    }
+    let cl = 0; const cparts = cen.map(x => { const a = x instanceof Uint8Array ? x : new Uint8Array(x); cl += a.length; return a; });
+    const end = new Uint8Array([0x50,0x4b,5,6, 0,0, 0,0, ...u16(files.length), ...u16(files.length), ...u32(cl), ...u32(off), 0,0]);
+    const all = parts.concat(cparts, [end]), out = new Uint8Array(all.reduce((a, x) => a + x.length, 0)); let p = 0;
+    for (const a of all){ out.set(a, p); p += a.length; } return out;
+  }
+  const X = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+  const serial = d => (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 86400000;
+  /* Estilos (índices de cellXfs) */
+  const ST = {txt:0, title:1, sub:2, sec:3, lbl:4, inMoney:5, inPct:6, inInt:7, inDate:8, money:9, pct:10, totMoney:11, th:12, tInt:13, tDate:14, tMoney:15, bold:16, wrap:17, big:18, tTot:19, tTotL:20, note:21};
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts>
+<fonts count="8"><font><sz val="11"/><color rgb="FF19195B"/><name val="Calibri"/></font><font><b/><sz val="18"/><color rgb="FF0047FF"/><name val="Calibri"/></font><font><i/><sz val="9"/><color rgb="FF6A7286"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF19195B"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF0047FF"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF6A7286"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>
+<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0047FF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF19195B"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF6D1"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF2FB"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD5DBE8"/></left><right style="thin"><color rgb="FFD5DBE8"/></right><top style="thin"><color rgb="FFD5DBE8"/></top><bottom style="thin"><color rgb="FFD5DBE8"/></bottom><diagonal/></border><border><left/><right/><top style="medium"><color rgb="FF19195B"/></top><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="22">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>
+<xf numFmtId="0" fontId="3" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>
+<xf numFmtId="164" fontId="4" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"><protection locked="0"/></xf>
+<xf numFmtId="10" fontId="4" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"><protection locked="0"/></xf>
+<xf numFmtId="1" fontId="4" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"><protection locked="0"/></xf>
+<xf numFmtId="165" fontId="4" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"><protection locked="0"/></xf>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>
+<xf numFmtId="10" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>
+<xf numFmtId="164" fontId="4" fillId="5" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="7" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>
+<xf numFmtId="164" fontId="5" fillId="5" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="164" fontId="4" fillId="5" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="4" fillId="5" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>
+</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+
+  /* Hoja: celdas como {ref: {v, f, s, t}} */
+  function sheet(cells, opt){
+    const rows = {};
+    for (const ref in cells){ const r = +ref.replace(/^[A-Z]+/, ''); (rows[r] = rows[r] || []).push(ref); }
+    const colN = ref => ref.replace(/\d+$/, '').split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
+    let xml = '';
+    for (const r of Object.keys(rows).map(Number).sort((a, b) => a - b)){
+      const ht = opt.heights && opt.heights[r] ? ` ht="${opt.heights[r]}" customHeight="1"` : '';
+      xml += `<row r="${r}"${ht}>`;
+      for (const ref of rows[r].sort((a, b) => colN(a) - colN(b))){
+        const c = cells[ref], s = c.s ? ` s="${c.s}"` : '';
+        const f = c.f ? `<f>${X(c.f)}</f>` : '';
+        if (typeof c.v === 'number' && Number.isFinite(c.v)) xml += `<c r="${ref}"${s}>${f}<v>${c.v}</v></c>`;
+        else if (c.f) xml += `<c r="${ref}"${s} t="str">${f}<v>${X(c.v == null ? '' : c.v)}</v></c>`;
+        else if (c.v == null || c.v === '') xml += `<c r="${ref}"${s}/>`;
+        else xml += `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${X(c.v)}</t></is></c>`;
+      }
+      xml += '</row>';
+    }
+    const cols = opt.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
+    const pane = opt.freeze ? `<pane ySplit="${opt.freeze - 1}" topLeftCell="A${opt.freeze}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${opt.freeze}" sqref="A${opt.freeze}"/>` : '';
+    const merges = (opt.merges || []).length ? `<mergeCells count="${opt.merges.length}">${opt.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="16"/><cols>${cols}</cols><sheetData>${xml}</sheetData>${merges}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="${opt.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  }
+
+  function build(R, I){
+    const m = R.m, usado = m.cond === 'usado';
+    /* Mismo criterio que FIJOS: tránsito y Tu Gruero solo en usados (o si una propuesta vieja de un nuevo los trae); revisión mecánica solo en usados */
+    const amt = k => (k === 'mecanica' ? usado : (k === 'transito' || k === 'grua') ? (usado || m[k] > 0) : true) ? m[k] : 0;
+    const P = 'Propuesta', c = {}, put = (ref, v, s, f) => { c[ref] = {v, s, f}; };
+    const D = R.llevar, Ftot = FIJO_TOTAL(m), I0 = r2((D - S.comision * R.PL - Ftot) / (1 - S.comision));
+    put('A1', 'Llévatelo · Propuesta de financiamiento', ST.title);
+    put('A2', 'Documento referencial, sujeto a aprobación de crédito. Generado el ' + ddmmyyyy(today) + '. Las celdas amarillas se pueden cambiar y todo se recalcula, también la hoja Amortización.', ST.sub);
+    let r = 4; const sec = t => { put('A' + r, t, ST.sec); put('B' + r, '', ST.sec); put('C' + r, '', ST.sec); r++; };
+    sec('Datos de la propuesta');
+    const datos = [['Cliente', I.cliente], ['Cédula', I.cedula], ['Teléfono', I.telefono], ['Vehículo', I.vehiculo], ['Condición', I.cond === 'nuevo' ? 'Nuevo' : 'Usado'], ['Kilometraje', I.cond === 'usado' ? I.km : ''], ['Concesionario', I.dealer], ['Asesor', I.asesor]].filter(x => x[1]);
+    for (const [k, v] of datos){ put('A' + r, k, ST.lbl); put('B' + r, v, ST.bold); r++; }
+    r++; sec('Variables (puedes cambiarlas)');
+    const V = {};
+    const vin = (key, lbl, v, s, note) => { V[key] = 'B' + r; put('A' + r, lbl, ST.lbl); put('B' + r, v, s); if (note) put('C' + r, note, ST.note); r++; };
+    vin('P', 'Precio del vehículo', R.PL, ST.inMoney);
+    vin('D', 'Lo que tiene el cliente de inicial (pago inicial)', D, ST.inMoney, 'Incluye inicial, comisión y gastos de entrada');
+    vin('n', 'Plazo (meses)', R.n, ST.inInt, 'Máximo 48');
+    vin('corte', 'Fecha de corte inicial', serial(R.corte), ST.inDate, 'La primera cuota vence un mes después');
+    vin('tasa', 'Tasa de interés anual', S.tasa, ST.inPct, 'Mensual: tasa ÷ 12 sobre el saldo');
+    vin('com', 'Comisión flat (sobre el monto financiado)', S.comision, ST.inPct);
+    vin('adm', 'Gasto administrativo mensual (sobre el monto financiado)', S.admin, ST.inPct);
+    vin('gps', 'GPS mensual', S.gps, ST.inMoney);
+    vin('vida', 'Seguro de vida anual', m.vida, ST.inMoney, m.segDef ? 'Cotización definitiva' : 'Referencial');
+    vin('veh', 'Seguro del vehículo anual', m.vehiculo, ST.inMoney, m.segDef ? 'Cotización definitiva' : 'Referencial');
+    vin('gpsI', 'GPS: instalación y equipo', m.gpsInst, ST.inMoney);
+    vin('not', 'Notaría y título', m.notaria, ST.inMoney, m.notaria === DEF.notaria ? 'Referencial' : '');
+    vin('tra', 'Revisión de tránsito', amt('transito'), ST.inMoney, !usado ? 'No aplica a vehículos nuevos' : '');
+    vin('gru', 'Tu Gruero (1 año)', amt('grua'), ST.inMoney, !usado ? 'No aplica a vehículos nuevos' : '');
+    vin('mec', 'Revisión mecánica', amt('mecanica'), ST.inMoney, !usado ? 'No aplica a vehículos nuevos' : 'Vehículos usados');
+    r++; sec('Resultados');
+    const res = (key, lbl, f, v, s) => { V[key] = 'B' + r; put('A' + r, lbl, ST.lbl); put('B' + r, v, s || ST.money, f); r++; };
+    const v = V;
+    res('F', 'Gastos de entrada (seguros 1er año, GPS, notaría y demás)', `ROUND(SUM(${v.vida}:${v.mec}),2)`, Ftot);
+    res('I0', 'Cálculo auxiliar de la inicial', `ROUND((${v.D}-${v.com}*${v.P}-${v.F})/(1-${v.com}),2)`, I0);
+    res('ini', 'Inicial real al vehículo', `MIN(MAX(ROUND(${v.D}-${v.F}-ROUND(${v.com}*(${v.P}-${v.I0}),2),2),0),${v.P}-1)`, R.inicial, ST.totMoney);
+    res('iniP', '% del precio', `${v.ini}/${v.P}`, R.inicial / R.PL, ST.pct);
+    res('fin', 'Monto financiado', `ROUND(${v.P}-${v.ini},2)`, R.fin, ST.totMoney);
+    res('comM', 'Comisión flat', `ROUND(${v.fin}*${v.com},2)`, R.comision);
+    res('llevar', 'Pago inicial total', `ROUND(${v.ini}+${v.comM}+${v.F},2)`, R.llevar, ST.totMoney);
+    res('cf', 'Cuota financiera (fija)', `ROUND(${v.fin}*(${v.tasa}/12)/(1-(1+${v.tasa}/12)^(-${v.n})),2)`, R.cuotaFin);
+    res('admM', 'Gasto administrativo mensual', `ROUND(${v.adm}*${v.fin},2)`, R.admin);
+    res('gpsM', 'GPS mensual', `${v.gps}`, S.gps);
+    res('seg', 'Seguros de los años siguientes, prorrateados', `ROUNDDOWN((${v.vida}+${v.veh})*MAX(0,${v.n}-12)/12/${v.n}+0.000000001,2)`, R.seguro);
+    res('tot', 'Cuota mensual total', `ROUND(${v.cf}+${v.gpsM}+${v.admM}+${v.seg},2)`, R.total, ST.big);
+    r++; sec('Pago inicial detallado');
+    const det = [['Inicial al vehículo', v.ini, R.inicial], ['Comisión flat', v.comM, R.comision], ['Seguro de vida (primer año)', v.vida, m.vida], ['Seguro del vehículo (primer año)', v.veh, m.vehiculo], ['GPS: instalación y equipo', v.gpsI, m.gpsInst], ['Notaría y título', v.not, m.notaria]]
+      .concat(usado || amt('transito') > 0 || amt('grua') > 0 ? [['Revisión de tránsito', v.tra, amt('transito')], ['Tu Gruero (1 año)', v.gru, amt('grua')]] : [])
+      .concat(usado ? [['Revisión mecánica', v.mec, amt('mecanica')]] : []);
+    const d0 = r; for (const [l, ref, val] of det){ put('A' + r, l, ST.lbl); put('B' + r, val, ST.money, ref); r++; }
+    put('A' + r, 'Pago inicial', ST.tTotL); put('B' + r, R.llevar, ST.tTot, `ROUND(SUM(B${d0}:B${r - 1}),2)`); r++;
+    r++; sec('Cuota mensual detallada');
+    const q0 = r; for (const [l, ref, val] of [['Cuota financiera', v.cf, R.cuotaFin], ['GPS', v.gpsM, S.gps], ['Gasto administrativo', v.admM, R.admin], ['Seguros prorrateados', v.seg, R.seguro]]){ put('A' + r, l, ST.lbl); put('B' + r, val, ST.money, ref); r++; }
+    put('A' + r, 'Cuota mensual', ST.tTotL); put('B' + r, R.total, ST.tTot, `ROUND(SUM(B${q0}:B${r - 1}),2)`); r++;
+    r++; sec('Importante');
+    const T = texts(R, I), heights = {};
+    for (const seg of T.imp){ const t = seg.map(x => x[0]).join(''); put('A' + r, t, ST.wrap); heights[r] = Math.max(32, Math.ceil(t.length / 95) * 15); r++; }
+    const merges = []; for (let k = r - T.imp.length; k < r; k++) merges.push(`A${k}:C${k}`);
+    merges.push('A1:C1', 'A2:C2'); heights[2] = 30;
+    const s1 = sheet(c, {cols: [52, 20, 38], merges, heights});
+
+    /* Hoja de amortización: 48 filas; las que pasan del plazo quedan en blanco */
+    const a = {}, A = (ref, v, s, f) => { a[ref] = {v, s, f}; }, pr = x => `${P}!$${x.replace(/(\d+)/, '$$$1')}`;
+    const n = pr(v.n), tasa = pr(v.tasa), cfR = pr(v.cf);
+    A('A1', 'Tabla de amortización', ST.title);
+    A('A2', (I.cliente ? I.cliente + ' · ' : '') + (I.vehiculo || 'Vehículo por definir') + ' · las cifras salen de la hoja Propuesta', ST.sub);
+    const H = ['N.º', 'Vence', 'Saldo inicial', 'Intereses', 'Capital', 'Cuota financiera', 'Gasto administrativo', 'GPS', 'Seguros', 'Cuota total', 'Saldo final'];
+    H.forEach((h, i) => A(String.fromCharCode(65 + i) + '4', h, ST.th));
+    const r0 = 5, rows = R.rows;
+    for (let k = 1; k <= S.maxN; k++){
+      const rr = r0 + k - 1, row = rows[k - 1];
+      A('A' + rr, row ? k : '', ST.tInt, `IF(${k}<=${n},${k},"")`);
+      A('B' + rr, row ? serial(row.vence) : '', ST.tDate, `IF(A${rr}="","",EDATE(${pr(v.corte)},A${rr}))`);
+      A('C' + rr, row ? row.saldo : '', ST.tMoney, k === 1 ? `IF(A${rr}="","",${pr(v.fin)})` : `IF(A${rr}="","",K${rr - 1})`);
+      A('F' + rr, row ? row.cf : '', ST.tMoney, `IF(A${rr}="","",IF(A${rr}=${n},MIN(${cfR},ROUND(C${rr}+ROUND(C${rr}*${tasa}/12,2),2)),${cfR}))`);
+      A('D' + rr, row ? row.int : '', ST.tMoney, `IF(A${rr}="","",IF(A${rr}=${n},ROUND(F${rr}-C${rr},2),ROUND(C${rr}*${tasa}/12,2)))`);
+      A('E' + rr, row ? row.cap : '', ST.tMoney, `IF(A${rr}="","",IF(A${rr}=${n},C${rr},ROUND(F${rr}-D${rr},2)))`);
+      A('G' + rr, row ? row.admin : '', ST.tMoney, `IF(A${rr}="","",${pr(v.admM)})`);
+      A('H' + rr, row ? row.gps : '', ST.tMoney, `IF(A${rr}="","",${pr(v.gpsM)})`);
+      A('I' + rr, row ? row.seguro : '', ST.tMoney, `IF(A${rr}="","",${pr(v.seg)})`);
+      A('J' + rr, row ? row.total : '', ST.tMoney, `IF(A${rr}="","",ROUND(F${rr}+G${rr}+H${rr}+I${rr},2))`);
+      A('K' + rr, row ? row.fin : '', ST.tMoney, `IF(A${rr}="","",ROUND(C${rr}-E${rr},2))`);
+    }
+    const rt = r0 + S.maxN, last = rt - 1;
+    A('A' + rt, 'Totales', ST.tTotL); A('B' + rt, '', ST.tTotL); A('C' + rt, '', ST.tTotL); A('K' + rt, '', ST.tTotL);
+    for (const [col, key] of [['D', 'int'], ['E', 'cap'], ['F', 'cf'], ['G', 'admin'], ['H', 'gps'], ['I', 'seguro'], ['J', 'total']]) A(col + rt, R.tot[key], ST.tTot, `ROUND(SUM(${col}${r0}:${col}${last}),2)`);
+    A('A' + (rt + 2), 'Tabla calculada con pagos puntuales. La mora es de 1% mensual sobre lo vencido. Montos en USD.', ST.note);
+    const s2 = sheet(a, {cols: [7, 12, 14, 13, 13, 15, 14, 10, 11, 14, 14], freeze: 5, landscape: true, heights: {4: 30}, merges: ['A1:K1', 'A2:K2', `A${rt + 2}:K${rt + 2}`]});
+
+    const files = [
+      ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>'],
+      ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>'],
+      ['docProps/core.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Propuesta de financiamiento Llévatelo</dc:title><dc:creator>Llévatelo</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().replace(/\.\d+Z$/, 'Z')}</dcterms:created></cp:coreProperties>`],
+      ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets><sheet name="Propuesta" sheetId="1" r:id="rId1"/><sheet name="Amortización" sheetId="2" r:id="rId2"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'],
+      ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+      ['xl/styles.xml', styles], ['xl/worksheets/sheet1.xml', s1], ['xl/worksheets/sheet2.xml', s2]];
+    return zip(files);
+  }
+  return {build};
+})();
+
+async function downloadXlsx(R, I, sayFn){
+  sayFn('Preparando el Excel…');
+  try {
+    const data = XL.build(R, I);
+    const name = 'Propuesta_Llevatelo_' + P(String(I.cliente || I.vehiculo || 'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g, '')).replace(/[^\w\-]+/g, '_').replace(/_+/g, '_').slice(0, 40) + '_' + R.n + 'm.xlsx';
+    if (!downloads){
+      if (window.claude){ sayFn('Las descargas no están disponibles en esta vista. Abre el aplicativo en claude.ai o en la app de Claude.'); return; }
+      const url = URL.createObjectURL(new Blob([data], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+      sayFn('Excel descargado: ' + name); return; }
+    await downloads.save({filename: name, data: data.buffer});
+    sayFn('Excel descargado: ' + name);
+  } catch(e) {
+    const c = e && e.code;
+    sayFn(c === 'declined' ? 'Descarga cancelada.' : c === 'rate_limited' ? 'Ya hay una descarga pendiente; espera un momento.' : 'No se pudo generar el Excel. Intenta de nuevo.');
   }
 }
 
@@ -647,7 +851,7 @@ function update(){
   if (!err && ini >= P) err = 'Ese monto cubre el precio completo: no hace falta financiar.';
   if (!err && !(I.n >= 1 && I.n <= S.maxN)) err = 'El plazo máximo es de 48 meses.';
   $('err').textContent = err;
-  $('pdfBtn').disabled = $('copyBtn').disabled = $('saveBtn').disabled = !!err;
+  $('pdfBtn').disabled = $('xlsBtn').disabled = $('copyBtn').disabled = $('saveBtn').disabled = !!err;
   if (err){ st.res = null; clear(); return; }
 
   const R = calc(P, ini, I.n, I.corte), r1 = R.rows[0];
@@ -679,6 +883,7 @@ function update(){
   try { localStorage.setItem('llv-sim', JSON.stringify({dealer: I.dealer, asesor: I.asesor})); } catch(e) {}
 }
 
+$('xlsBtn').addEventListener('click', async () => { if (!st.res) return; $('xlsBtn').disabled = true; await downloadXlsx(st.res, st.info, say); $('xlsBtn').disabled = !st.res; });
 $('pdfBtn').addEventListener('click', async () => { if (!st.res) return; $('pdfBtn').disabled = true; await downloadPdf(st.res, st.info, say); $('pdfBtn').disabled = !st.res; });
 $('copyBtn').addEventListener('click', async () => {
   const R = st.res, I = st.info; if (!R) return;
@@ -842,7 +1047,7 @@ function calcProp(p){ const corte = parseYmd(p.corte) || today; const P = +p.pre
   applyM(p.montos || null, p.cond === 'nuevo' ? 'nuevo' : 'usado');   /* usa los montos con los que se guardó (o los referenciales en propuestas viejas) */
   try { const ini = inicialDesde(P, +p.disponible); return calc(P, Math.max(0, Math.min(ini, P - 1)), Math.max(1, Math.min(S.maxN, parseInt(p.plazo, 10) || 1)), corte); }
   finally { applyM(prev); } }
-const propInput = p => ({cliente: (p.cliente && p.cliente.nombre) || '', vehiculo: p.vehiculo || '', km: p.km || '', cond: p.cond === 'nuevo' ? 'nuevo' : 'usado', dealer: p.concesionario || '', asesor: p.asesor || ''});
+const propInput = p => ({cliente: (p.cliente && p.cliente.nombre) || '', cedula: (p.cliente && p.cliente.cedula) || '', telefono: (p.cliente && p.cliente.telefono) || '', vehiculo: p.vehiculo || '', km: p.km || '', cond: p.cond === 'nuevo' ? 'nuevo' : 'usado', dealer: p.concesionario || '', asesor: p.asesor || ''});
 const timeline = p => '<ul class="timeline">' + (p.historial || []).slice().reverse().map(h => `<li><b>${esc(PEST[h.estado] || h.estado)}</b> · ${esc(fechaHora(h.fecha))}${h.nota ? ' · ' + esc(h.nota) : ''}</li>`).join('') + '</ul>';
 
 /* ---------- mis propuestas (concesionario) ---------- */
@@ -855,12 +1060,13 @@ function renderMis(){
     <dl><div><dt>Vehículo</dt><dd>${esc(p.vehiculo)}</dd></div><div><dt>Precio</dt><dd>${fmt(+p.precio)}</dd></div><div><dt>Pago inicial</dt><dd>${fmt(+p.disponible)}</dd></div><div><dt>Cuota</dt><dd>${fmt(+p.cuota)} × ${esc(p.plazo)}</dd></div><div><dt>Guardada</dt><dd>${esc(fechaHora(p.creado))}</dd></div></dl>
     ${p.notaLlevatelo ? '<div class="note" style="margin:6px 0 0"><b>Llévatelo:</b> ' + esc(p.notaLlevatelo) + '</div>' : ''}
     ${timeline(p)}
-    <div class="acts"><button class="btn ghost sm" type="button" data-pdf>Descargar PDF</button>${['enviada', 'en_evaluacion'].includes(p.estado) ? '<button class="btn danger sm" type="button" data-des>Marcar como desistida</button>' : ''}<span class="status" data-st></span></div></div>`; }).join('')
+    <div class="acts"><button class="btn ghost sm" type="button" data-pdf>Descargar PDF</button><button class="btn ghost sm" type="button" data-xls>Descargar Excel</button>${['enviada', 'en_evaluacion'].includes(p.estado) ? '<button class="btn danger sm" type="button" data-des>Marcar como desistida</button>' : ''}<span class="status" data-st></span></div></div>`; }).join('')
     : '<div class="empty">Aún no has guardado propuestas. Usa la calculadora y pulsa “Guardar propuesta”.</div>';
 }
 $('misList').addEventListener('click', async e => { const card = e.target.closest('[data-id]'); if (!card) return; const p = U.props.find(x => x.id === card.dataset.id); if (!p) return;
   const stEl = card.querySelector('[data-st]');
   if (e.target.closest('[data-pdf]')) await downloadPdf(calcProp(p), propInput(p), t => { stEl.textContent = t; });
+  if (e.target.closest('[data-xls]')) await downloadXlsx(calcProp(p), propInput(p), t => { stEl.textContent = t; });
   if (e.target.closest('[data-des]')){ const b = e.target.closest('[data-des]');
     if (!b.dataset.ok){ b.dataset.ok = '1'; b.textContent = 'Pulsa otra vez para confirmar'; return; }
     try { await db.collection('propuestas').doc(p.id).update({estado: 'desistida', actualizado: TS(), historial: (p.historial || []).concat([{estado: 'desistida', fecha: new Date().toISOString(), por: U.user.email}])}); }
@@ -908,11 +1114,12 @@ function openProp(id){
    ${p.comentario ? '<div class="note" style="margin:0">Comentario: ' + esc(p.comentario) + '</div>' : ''}${timeline(p)}</div>
    <p class="h3">Actualizar estado</p>
    <div class="grid2"><label class="fld">Estado<select id="dtEst">${Object.keys(PEST).map(k => `<option value="${k}" ${k === p.estado ? 'selected' : ''}>${PEST[k]}</option>`).join('')}</select></label><label class="fld">Nota para el concesionario<input id="dtNota" value="${esc(p.notaLlevatelo || '')}"></label></div>
-   <div class="actions" style="margin:0"><button class="btn" type="button" id="dtSave">Guardar</button><button class="btn ghost" type="button" id="dtPdf">Descargar PDF</button><button class="btn danger" type="button" id="dtDel">Eliminar</button></div><p class="msg" id="dtMsg"></p>`;
+   <div class="actions" style="margin:0"><button class="btn" type="button" id="dtSave">Guardar</button><button class="btn ghost" type="button" id="dtPdf">Descargar PDF</button><button class="btn ghost" type="button" id="dtXls">Descargar Excel</button><button class="btn danger" type="button" id="dtDel">Eliminar</button></div><p class="msg" id="dtMsg"></p>`;
   $('dtSave').onclick = async () => { const est = $('dtEst').value, nota = $('dtNota').value.trim(); $('dtSave').disabled = true;
     try { await db.collection('propuestas').doc(id).update({estado: est, notaLlevatelo: nota, actualizado: TS(), historial: (p.historial || []).concat([{estado: est, fecha: new Date().toISOString(), por: U.user.email, nota}])}); msg('dtMsg', 'Guardado. El concesionario ya lo ve.', true); }
     catch(err){ msg('dtMsg', errText(err)); } $('dtSave').disabled = false; };
   $('dtPdf').onclick = () => downloadPdf(R, propInput(p), t => msg('dtMsg', t, true));
+  $('dtXls').onclick = () => downloadXlsx(R, propInput(p), t => msg('dtMsg', t, true));
   $('dtDel').onclick = async () => { const b = $('dtDel'); if (!b.dataset.ok){ b.dataset.ok = '1'; b.textContent = 'Pulsa otra vez para eliminar'; return; }
     try { await db.collection('propuestas').doc(id).delete(); $('detDlg').close(); } catch(err){ msg('dtMsg', errText(err)); } };
   try { $('detDlg').showModal(); } catch(e) { $('detDlg').setAttribute('open', ''); }
