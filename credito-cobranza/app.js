@@ -539,12 +539,13 @@ function analisis(cu){
   <div class="chips" role="group" aria-label="Filtrar solicitudes">${F.map(([k,l])=>`<button class="chip" data-${fk}="${k}" aria-pressed="${f===k}">${l} <span class="c">${all.filter(AN_FN[k]).length}</span></button>`).join('')}</div>
   <div class="tool"><div class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><label class="vh" for="q">Buscar solicitud</label><input id="q" type="search" placeholder="Buscar por nombre, cédula o correo" value="${esc(S.q)}" autocomplete="off">${S.q?'<button class="clr" id="qclr" aria-label="Borrar búsqueda">×</button>':''}</div></div>
   ${list.length?`<div class="tbl"><table><thead><tr><th scope="col">Cliente</th>${cu?'':'<th scope="col" class="r">Ingresos y gastos</th><th scope="col">Capacidad mensual</th>'}<th scope="col">Solicitud</th><th scope="col">Estado</th><th scope="col"><span class="vh">Acción</span></th></tr></thead><tbody>
-  ${list.map(a=>`<tr><td><b>${esc(a.nombre||'Sin nombre')}</b><br><span class="meta">${a.cedula?'CI '+esc(a.cedula):'Sin cédula'}${a.ciudad?' · '+esc(a.ciudad):''}</span><br><span class="meta">${esc(a.correo||'')}${a.correo&&a.telefono?' · ':''}${esc(a.telefono||'')}</span>${a.cumplimiento&&a.cumplimiento.nota?`<br><span class="meta">Cumplimiento: ${esc(a.cumplimiento.nota)}</span>`:''}</td>
+  ${list.map(a=>`<tr><td><b>${esc(a.nombre||'Sin nombre')}</b><br><span class="meta">${a.cedula?'CI '+esc(a.cedula):'Sin cédula'}${a.ciudad?' · '+esc(a.ciudad):''}</span><br><span class="meta">${esc(a.correo||'')}${a.correo&&a.telefono?' · ':''}${esc(a.telefono||'')}</span>${a.cumplimiento&&a.cumplimiento.nota?`<br><span class="meta">Cumplimiento: ${esc(a.cumplimiento.nota)}</span>`:''}${(a.alertas||[]).length?`<div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">${a.alertas.slice(0,4).map(x=>`<span class="tag t-p" style="white-space:normal;line-height:1.35;padding:3px 10px">${esc(x)}</span>`).join('')}</div>`:''}${a.resumenIA?`<button class="lnk meta" style="margin-top:6px" data-ia="${esc(a.id)}">Ver análisis IA</button>`:''}</td>
    ${cu?'':`<td class="r num">${a.ingresos!=null&&a.ingresos!==''?esc(usd(a.ingresos)):'—'}<br><span class="meta">gastos ${a.gastos!=null&&a.gastos!==''?esc(usd(a.gastos)):'—'}</span></td><td class="num">${cap(a)}</td>`}
    <td class="meta">${a.fechaSolicitud?esc(dmy(String(a.fechaSolicitud).slice(0,10))):'—'}</td><td>${estado(a)}</td><td>${accion(a)}</td></tr>`).join('')}
   </tbody></table></div>`:`<div class="empty"><b>${all.length?'Nada en este filtro':'Sin solicitudes todavía'}</b>${all.length?'Prueba con otro filtro o búsqueda.':'Aparecerán aquí cuando se haga la primera revisión de dashmin.'}</div>`}`;
 }
 const hist=(a,estado,nota)=>[...(a.historial||[]),{estado,fecha:nowIso(),por:S.uid,...(nota?{nota}:{})}].slice(-50);
+function verIA(id){const a=anGet(id);if(!a)return;open('Análisis IA · '+esc(a.nombre||''),`<p class="meta" style="margin:-6px 0 12px">Base para el analista, hecha con los datos de dashmin${a.analisisIAEn?' el '+esc(dmy(localDay(a.analisisIAEn)))+' a las '+esc(localTime(a.analisisIAEn)):''}. No reemplaza la revisión de los documentos.</p>${(a.alertas||[]).length?`<h3 class="sec">Alertas</h3><ul style="margin:0 0 12px;padding-left:18px">${a.alertas.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<h3 class="sec">Resumen</h3><div style="white-space:pre-wrap;line-height:1.5">${esc(a.resumenIA||'')}</div>`,`<button class="btn" type="button" data-close>Cerrar</button>`)}
 function formDocs(id){const a=anGet(id);if(!a)return;
   open('Documentos aprobados',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)}${a.cedula?' · CI '+esc(a.cedula):''}. Confirma que revisaste los 8 documentos en dashmin y están bien. La solicitud pasa a Cumplimiento.</p><form class="form" id="fd" novalidate><div class="f"><label for="d_n">Nota <span class="hint">(opcional)</span></label><textarea id="d_n" placeholder="Ej.: ingresos respaldados con estados de cuenta"></textarea></div></form>`,
    `<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fd" id="d_s">Marcar documentos aprobados</button>`);
@@ -609,6 +610,7 @@ window.cycSyncAnalisis=async(lista,opt)=>{
   const ops=[],ids=new Set();let nuevos=0,actualizados=0,fuera=0;
   for(const s of lista){const id=t(s.id||s.cedula,60).replace(/[^\w-]/g,'');if(!id||ids.has(id))continue;ids.add(id);
     const d={nombre:t(s.nombre,120),cedula:t(s.cedula,30),correo:t(s.correo,120),telefono:t(s.telefono,40),ciudad:t(s.ciudad,80),ingresos:m(s.ingresos),gastos:m(s.gastos),capacidadDashmin:m(s.capacidad),fechaSolicitud:t(s.fechaSolicitud,40),estadoDashmin:t(s.estadoDashmin||'Por aprobar',40),dashminId:t(s.dashminId||s.id,60),enDashmin:true,sincronizado:now};
+    if(s.resumenIA){d.resumenIA=t(s.resumenIA,4000);d.alertas=(Array.isArray(s.alertas)?s.alertas:[]).slice(0,8).map(x=>t(x,160)).filter(Boolean);d.analisisIAEn=now}
     if(!cur[id]){d.estado='por_aprobar';d.creado=now;d.historial=[{estado:'por_aprobar',fecha:now,por:'revision-dashmin'}];nuevos++}else actualizados++;
     ops.push([id,d])}
   if(completa)for(const id in cur){if(!ids.has(id)&&cur[id].enDashmin!==false){ops.push([id,{enDashmin:false,sincronizado:now}]);fuera++}}
@@ -797,6 +799,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.anf){S.anf=t.dataset.anf;render();return}
   if(t.dataset.cuf){S.cuf=t.dataset.cuf;render();return}
   if(t.dataset.docok){formDocs(t.dataset.docok);return}
+  if(t.dataset.ia){verIA(t.dataset.ia);return}
   if(t.dataset.docundo){undoDocs(t.dataset.docundo);return}
   if(t.dataset.cump){formCump(t.dataset.cump);return}
   if(t.dataset.anlink){formLink(t.dataset.anlink);return}
@@ -852,7 +855,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261202a';
+const APP_V='20261202b';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
