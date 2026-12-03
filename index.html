@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mjKhMVSDzfRjsxecKJXWDwuHrjuX8utSvD1ekHtMYww=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-nimKLCf6QdTluIcAp7z61DOzkDqrtoHCTyvRkDse9G4=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Simulador Llévatelo</title>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -324,7 +324,7 @@ dialog::backdrop{background:rgba(25,25,91,.55)}
       </details>
       <details class="extra" id="montosBox"><summary>Seguros y gastos de entrada <span>(editables)</span></summary>
         <div class="opt">
-          <p class="hint" style="margin:0 0 10px">Vienen con los montos referenciales. Si ya tienes la cotización definitiva, cámbialos aquí y la propuesta se recalcula.</p>
+          <p class="hint" style="margin:0 0 10px">Vienen con los montos referenciales. Si ya tienes la cotización definitiva, cámbialos aquí y la propuesta se recalcula. El pago inicial siempre es lo que tiene el cliente: si un gasto baja o lo pones en 0, esa diferencia pasa a la inicial del vehículo y baja la cuota. Los montos en 0 no aparecen en la propuesta.</p>
           <div class="row">
             <label>Seguro de vida al año ($)<input id="m_vida" class="mto" inputmode="decimal" autocomplete="off"></label>
             <label>Seguro vehículo al año ($)<input id="m_vehiculo" class="mto" inputmode="decimal" autocomplete="off"></label>
@@ -409,9 +409,10 @@ const applyM = (m, cond) => {
   for (const k of MK) S[k] = (m && typeof m[k] === 'number' && m[k] >= 0) ? m[k] : (k === 'mecanica' ? 0 : DEF[k]);
   S.segDef = !!(m && m.segDef); S.cond = (m && m.cond) || cond || 'usado'; };
 const FIJOS = (m = S) => { const ref = (k, l) => l + ((k === 'vida' || k === 'vehiculo') ? (m.segDef ? '' : ' (referencial)') : (m[k] === DEF[k] ? ' (referencial)' : ''));
-  return [[ref('vida', 'Seguro de vida — primer año'), m.vida], [ref('vehiculo', 'Seguro del vehículo — primer año'), m.vehiculo], ['GPS — instalación y equipo', m.gpsInst], [ref('notaria', 'Notaría y título'), m.notaria], [ref('transito', 'Revisión de tránsito'), m.transito], ['Tu Gruero — 1 año', m.grua], [ref('mecanica', 'Revisión mecánica'), m.mecanica]]
-    /* Vehículo nuevo: sin revisión mecánica; tránsito y Tu Gruero tampoco (las propuestas viejas de nuevos los traen guardados y se respetan) */
-    .filter((x, i) => m.cond === 'usado' || (i === 4 || i === 5 ? x[1] > 0 : i !== 6)); };
+  return [[ref('vida', 'Seguro de vida — primer año'), m.vida, 'vida'], [ref('vehiculo', 'Seguro del vehículo — primer año'), m.vehiculo, 'vehiculo'], ['GPS — instalación y equipo', m.gpsInst, 'gpsInst'], [ref('notaria', 'Notaría y título'), m.notaria, 'notaria'], [ref('transito', 'Revisión de tránsito'), m.transito, 'transito'], ['Tu Gruero — 1 año', m.grua, 'grua'], [ref('mecanica', 'Revisión mecánica'), m.mecanica, 'mecanica']]
+    /* Vehículo nuevo: sin revisión mecánica; tránsito y Tu Gruero tampoco (las propuestas viejas de nuevos los traen guardados y se respetan).
+       Los montos puestos en 0 no aparecen en la propuesta. */
+    .filter(x => x[1] > 0 && (m.cond === 'usado' || x[2] !== 'mecanica')); };
 const FIJO_TOTAL = (m = S) => r2(FIJOS(m).reduce((a, x) => a + x[1], 0));
 
 const $ = id => document.getElementById(id);
@@ -740,7 +741,7 @@ const XL = (() => {
     const det = [['Inicial al vehículo', v.ini, R.inicial], ['Comisión flat', v.comM, R.comision], ['Seguro de vida (primer año)', v.vida, m.vida], ['Seguro del vehículo (primer año)', v.veh, m.vehiculo], ['GPS: instalación y equipo', v.gpsI, m.gpsInst], ['Notaría y título', v.not, m.notaria]]
       .concat(usado || amt('transito') > 0 || amt('grua') > 0 ? [['Revisión de tránsito', v.tra, amt('transito')], ['Tu Gruero (1 año)', v.gru, amt('grua')]] : [])
       .concat(usado ? [['Revisión mecánica', v.mec, amt('mecanica')]] : []);
-    const d0 = r; for (const [l, ref, val] of det){ put('A' + r, l, ST.lbl); put('B' + r, val, ST.money, ref); r++; }
+    const d0 = r; for (const [l, ref, val] of det.filter((x, i) => i < 2 || x[2] > 0)){ put('A' + r, l, ST.lbl); put('B' + r, val, ST.money, ref); r++; }
     put('A' + r, 'Pago inicial', ST.tTotL); put('B' + r, R.llevar, ST.tTot, `ROUND(SUM(B${d0}:B${r - 1}),2)`); r++;
     r++; sec('Cuota mensual detallada');
     const q0 = r; for (const [l, ref, val] of [['Cuota financiera', v.cf, R.cuotaFin], ['GPS', v.gpsM, S.gps], ['Gasto administrativo', v.admM, R.admin], ['Seguros prorrateados', v.seg, R.seguro]]){ put('A' + r, l, ST.lbl); put('B' + r, val, ST.money, ref); r++; }
@@ -866,9 +867,12 @@ function update(){
   $('cuotaBar').innerHTML = bar(cl); $('cuotaRows').innerHTML = rows(cl, 'Cuota mensual', R.total);
   /* pago de hoy y su desglose */
   $('hoy').textContent = fmt(R.llevar);
-  $('hoySub').textContent = 'De esto, ' + fmt(R.inicial) + ' es la inicial real al vehículo (' + pct(R.inicial / R.PL) + ' del precio).';
+  const fixedDef = FIJO_TOTAL(Object.assign(curM(), DEF, {segDef: S.segDef, cond: S.cond}, S.cond === 'nuevo' ? {transito: 0, grua: 0} : {}));
+  const dif = r2(fixedDef - FIJO_TOTAL(R.m));   /* cuánto bajaron (o subieron) los gastos de entrada frente a los montos referenciales */
+  $('hoySub').textContent = 'De esto, ' + fmt(R.inicial) + ' es la inicial real al vehículo (' + pct(R.inicial / R.PL) + ' del precio).'
+    + (Math.abs(dif) > 0.004 ? ' El pago inicial es lo que tiene el cliente, así que los ' + fmt(Math.abs(dif)) + (dif > 0 ? ' menos de gastos de entrada se suman' : ' más de gastos de entrada se restan') + ' a la inicial del vehículo.' : '');
   const hl = [['Inicial al vehículo', pct(R.inicial / R.PL) + ' del precio', R.inicial, C2[0]], ['Comisión flat', '5% del monto financiado', R.comision, C2[1]]]
-    .concat(FIJOS().map((x, k) => [x[0].replace(' (referencial)', ''), /referencial/.test(x[0]) ? 'Monto referencial' : (k < 2 && S.segDef ? 'Cotización definitiva' : (k !== 2 && k !== 5 && x[1] !== DEF[MK[k]] ? 'Monto ajustado' : '')), x[1], C2[2 + k]]));
+    .concat(FIJOS().map(x => [x[0].replace(' (referencial)', ''), /referencial/.test(x[0]) ? 'Monto referencial' : ((x[2] === 'vida' || x[2] === 'vehiculo') && S.segDef ? 'Cotización definitiva' : (x[2] !== 'gpsInst' && x[2] !== 'grua' && x[1] !== DEF[x[2]] ? 'Monto ajustado' : '')), x[1], C2[2 + MK.indexOf(x[2])]]));
   $('hoyBar').innerHTML = bar(hl); $('hoyRows').innerHTML = rows(hl, 'Pago inicial', R.llevar);
   /* datos clave */
   $('facts').innerHTML = [['Precio del vehículo', fmt(R.PL)], ['Monto financiado', fmt(R.fin)], ['Tasa', '24% anual'], ['Total en cuotas', fmt(R.tot.total)]].map(x => `<div><span>${x[0]}</span><b>${x[1]}</b></div>`).join('');
@@ -985,10 +989,15 @@ async function onUser(user){
   if (!listed){ try { listed = (await db.collection('admins').doc(em).get()).exists; } catch(e) {} }
   if (listed){
     if (!user.emailVerified){ $('heroText').textContent = 'Verifica tu correo para entrar al back office.';
+      /* Le enviamos el enlace de verificación automáticamente (una vez por sesión), por si el del registro ya venció o no lo vio */
+      let sent = false; try { sent = !!sessionStorage.getItem('llv-ver-' + em); if (!sent) sessionStorage.setItem('llv-ver-' + em, '1'); } catch(e) {}
+      if (!sent) user.sendEmailVerification().catch(() => {});
       waitBox('Verifica tu correo', 'Te enviamos un enlace a <b>' + esc(user.email) + '</b>. Ábrelo y luego pulsa “Ya lo verifiqué”. Si no lo ves, revisa la carpeta de spam.', true); return; }
     U.admin = true; $('heroText').textContent = 'Back office Llévatelo: calculadora, propuestas, concesionarios y administradores.'; startAdmin(); go('v-bo-props'); return;
   }
   U.unsub.push(db.collection('dealers').doc(user.uid).onSnapshot(s => { U.dealer = s.exists ? s.data() : null; dealerRoute(); }, () => { waitBox('No se pudo cargar tu cuenta', 'Revisa tu conexión y recarga la página.'); }));
+  /* Si lo hacen administrador mientras tiene la sesión abierta, pasa al back office sin tener que salir y volver a entrar */
+  U.unsub.push(db.collection('admins').doc(em).onSnapshot(s => { if (s.exists && auth.currentUser && auth.currentUser.uid === user.uid) onUser(auth.currentUser); }, () => {}));
 }
 function waitBox(title, html, verify){
   $('waitBox').innerHTML = `<h2>${title}</h2><p class="lead">${html}</p>` + (verify ? '<div class="actions"><button class="btn" type="button" id="wReload">Ya lo verifiqué</button><button class="btn ghost" type="button" id="wResend">Reenviar correo</button></div><p class="msg" id="wMsg"></p>' : '');
