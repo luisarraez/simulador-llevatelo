@@ -492,7 +492,7 @@ const AN_FN={
   rechazado_cumplimiento:a=>est(a)==='rechazado_cumplimiento',
   fuera:a=>est(a)==='por_aprobar'&&a.enDashmin===false,
   revisadas:a=>['cumplimiento_ok','rechazado_cumplimiento','resultado'].includes(est(a))&&!!a.cumplimiento};
-const STEPS=[['por_aprobar','Paso 1','Revisión de documentos','Crédito revisa los 8 documentos'],['documentos_aprobados','Paso 2','Cumplimiento','Agile Check y veredicto'],['cumplimiento_ok','Paso 3','Acredita','Envío del link y puntaje'],['resultado','Paso 4','Decisión','Resultado final']];
+const STEPS=[['por_aprobar','Paso 1','Revisión de documentos','Crédito revisa los 8 documentos'],['documentos_aprobados','Paso 2','Cumplimiento','Agile Check y veredicto'],['cumplimiento_ok','Paso 3','Acredita','Envío del link y puntaje'],['resultado','Paso 4','Veredicto','Resultado de Acredita']];
 const SUBF=[['no_califica','No califican por capacidad'],['rechazado_cumplimiento','Rechazadas por cumplimiento'],['fuera','Ya no están en Por aprobar']];
 const AN_F=[...STEPS,...SUBF];
 const CU_F=[['documentos_aprobados','Por revisar'],['revisadas','Revisadas']];
@@ -522,9 +522,9 @@ function anCard(a,cu){
   const cap=r&&r.capacidad!=null?+r.capacidad:capOf(a);
   const quien=(p,en)=>p?`<div class="meta">${esc(nameOf(p))} · ${esc(dmy(localDay(en)))}</div>`:'';
   let badge,next='';
-  if(e==='resultado'&&r){const d=DEC[r.decision]||['—','t-n'];badge=`<span class="tag ${d[1]}">${d[0]}</span>`;next=`Puntaje Acredita ${esc(r.score)} · ${esc(r.motivo||'')}`}
+  if(e==='resultado'&&r){const d=DEC[r.decision]||['—','t-n'];badge=`<span class="tag ${d[1]}">Veredicto: ${d[0]}</span>`;next=`Puntaje ${esc(r.score)}`+((r.condiciones||[]).length?' · '+esc(r.condiciones.join(' · ')):(r.motivo?' · '+esc(r.motivo):''))}
   else if(e==='rechazado_cumplimiento'){badge='<span class="tag t-v">Rechazada por cumplimiento</span>';next='Solicitud cerrada'}
-  else if(e==='cumplimiento_ok'){badge=`<span class="tag t-ok">Cumplimiento aprobado</span>${c&&c.pep?' <span class="tag t-b">PEP</span>':''}`;next=nc?'':(l&&l.en?`Link enviado el ${esc(dm(localDay(l.en)))} · Siguiente: cargar el puntaje`:'Siguiente: enviar el link de Acredita')}
+  else if(e==='cumplimiento_ok'){badge=`<span class="tag t-ok">Cumplimiento aprobado</span>${c&&c.pep?' <span class="tag t-b">PEP</span>':''}`;next=nc?'':(l&&l.en?`Link enviado el ${esc(dm(localDay(l.en)))} · Siguiente: cargar el resultado`:'Siguiente: enviar el link de Acredita')}
   else if(e==='documentos_aprobados'){badge='<span class="tag t-b">Documentos aprobados</span>';next='Siguiente: veredicto de Cumplimiento'}
   else{badge='<span class="tag t-n">Por aprobar</span>';next=a.enDashmin===false?'Ya no aparece en Por aprobar en dashmin':(nc?'':'Siguiente: Crédito revisa los documentos en dashmin')}
   const by=e==='documentos_aprobados'?quien(a.docsPor,a.docsEn):(['cumplimiento_ok','rechazado_cumplimiento'].includes(e)&&c?quien(c.por,c.en):(e==='resultado'&&r?quien(r.por,r.en):''));
@@ -533,8 +533,8 @@ function anCard(a,cu){
   if(cu){if(canCump()&&['documentos_aprobados','cumplimiento_ok','rechazado_cumplimiento'].includes(e))act=`<button class="btn ${e==='documentos_aprobados'?'':'o '}sm" data-cump="${id}">${e==='documentos_aprobados'?'Dar veredicto':'Cambiar veredicto'}</button>`}
   else if(e==='por_aprobar'){act=nc?blockMsg:(canDocs()?`<button class="btn sm" data-docok="${id}">Documentos aprobados</button>`:'')}
   else if(e==='documentos_aprobados'){act=(canCump()?`<button class="btn sm" data-cump="${id}">Veredicto de cumplimiento</button>`:'')+(canDocs()?`<button class="btn o sm" data-docundo="${id}">Deshacer aprobación</button>`:'')}
-  else if(e==='cumplimiento_ok'){act=nc?blockMsg:(canDocs()?`<button class="btn sm" data-anlink="${id}">${l&&l.en?'Reenviar link':'Enviar link de Acredita'}</button><button class="btn o sm" data-anres="${id}">Cargar puntaje</button>`:'')}
-  else if(e==='resultado'){act=canDocs()?`<button class="btn o sm" data-anres="${id}">Editar resultado</button>`:''}
+  else if(e==='cumplimiento_ok'){act=nc?blockMsg:(canDocs()?(l&&l.en?`<button class="btn sm" data-anres="${id}">Cargar resultado</button><button class="btn o sm" data-anlink="${id}">Reenviar link</button>`:`<button class="btn sm" data-anlink="${id}">Enviar link de Acredita</button><button class="btn o sm" data-anres="${id}">Cargar resultado</button>`):'')}
+  else if(e==='resultado'){act=`<button class="btn sm" data-ver="${id}">Ver veredicto</button>`+(canDocs()?`<button class="btn o sm" data-anres="${id}">Editar resultado</button>`:'')}
   const al=a.alertas||[];
   const fecha=fmtF(a.fechaSolicitud)||(a.creado?dmy(localDay(a.creado)):'');
   return `<li class="anc${cu?' cu':''}">
@@ -613,22 +613,39 @@ async function saveAcred(v){try{localStorage.setItem('cyc_acred',v)}catch{}if(/^
 function linkVals(a){const v=$('l_link')?$('l_link').value.trim():'';saveAcred(v);return $('l_msg')?$('l_msg').value:acredMsg(a,v)}
 function openWa(id){const a=anGet(id);if(!a)return;window.open('https://wa.me/'+waNum(a.telefono)+'?text='+encodeURIComponent(linkVals(a)),'_blank','noopener')}
 function openMail(id){const a=anGet(id);if(!a)return;location.href='mailto:'+encodeURIComponent(a.correo)+'?subject='+encodeURIComponent('Llévatelo: siguiente paso de tu solicitud')+'&body='+encodeURIComponent(linkVals(a))}
-function formRes(id){const a=anGet(id);if(!a)return;if(noCal(a)&&!a.resultado){toast('No califica: capacidad menor a US$300 al mes.');return}const r=a.resultado||{};
-  open(a.resultado?'Editar resultado':'Cargar puntaje de Acredita',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)}${a.cedula?' · CI '+esc(a.cedula):''} · ingreso declarado ${a.ingresos!=null&&a.ingresos!==''?esc(usd(a.ingresos)):'—'}, gastos ${a.gastos!=null&&a.gastos!==''?esc(usd(a.gastos)):'—'}</p><form class="form" id="fx" novalidate>
-   <div class="two"><div class="f"><label for="x_s">Puntaje de Acredita (0 a 999)</label><input id="x_s" inputmode="numeric" value="${esc(r.score??'')}" aria-describedby="e_xs"><span class="er" id="e_xs" hidden>Escribe un puntaje entre 0 y 999.</span></div>
+function franja(sc){return sc>=800?'800–999 · riesgo muy bajo':sc>=600?'600–799':sc>=400?'400–599':sc>=200?'200–399':'0–199'}
+function condiciones(d,cap,m){const cu=cap!=null?'Cuota máxima '+usd(cap)+' al mes':'';
+  if(d==='aprobado')return [cu,'Condiciones normales de financiamiento'].filter(Boolean);
+  if(d==='condicional')return ['Inicial mínima del 50% del precio','Plazo máximo de 24 meses','Fiador obligatorio',cu].filter(Boolean);
+  return [m]}
+function verdHtml(o,d,m){if(o.score==null||o.score<0||o.score>999)return '<div class="verd vn"><span class="vl">Veredicto</span><b>Escribe el puntaje para ver el veredicto</b></div>';
+  const k={aprobado:'vok',condicional:'vmid',rechazado:'vbad'}[d];
+  return `<div class="verd ${k}" role="status"><span class="vl">Veredicto</span><b>${DEC[d][0]}</b><span class="vs">Puntaje ${o.score} · franja ${franja(o.score)}${o.capacidad!=null?' · capacidad '+usd(o.capacidad)+'/mes':''}</span><ul>${condiciones(d,o.capacidad,m).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`}
+function formRes(id){const a=anGet(id);if(!a)return;if(noCal(a)&&!a.resultado){toast('No califica: capacidad menor a US$300 al mes.');return}const r=a.resultado||{};let sop=r.soporte||'';
+  open('Resultado de Acredita',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)}${a.cedula?' · CI '+esc(a.cedula):''} · ingreso declarado ${a.ingresos!=null&&a.ingresos!==''?esc(usd(a.ingresos)):'—'}, gastos ${a.gastos!=null&&a.gastos!==''?esc(usd(a.gastos)):'—'}</p><form class="form" id="fx" novalidate>
+   <div class="two"><div class="f"><label for="x_s">Puntaje de Acredita (0 a 999)</label><input id="x_s" inputmode="numeric" maxlength="3" autocomplete="off" value="${esc(r.score??'')}" aria-describedby="e_xs x_p" style="font-size:22px;font-weight:800"><span class="er" id="e_xs" hidden>Escribe un puntaje entre 0 y 999.</span></div>
    <div class="f"><label for="x_d">Fecha del resultado</label><input id="x_d" type="date" value="${esc(r.fecha||today())}" max="${today()}"></div></div>
-   <div class="f"><label for="x_i">Ingreso verificado <span class="hint">(opcional, USD según estados de cuenta)</span></label><input id="x_i" inputmode="decimal" value="${esc(r.ingresoVer??'')}"></div>
-   <p class="hint" id="x_p" aria-live="polite"></p></form>`,
-   `<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fx" id="x_b">Guardar resultado</button>`);
+   <div id="x_p" aria-live="polite"></div>
+   <div class="f"><label for="x_i">Ingreso verificado <span class="hint">(opcional, USD según estados de cuenta)</span></label><input id="x_i" inputmode="decimal" value="${esc(r.ingresoVer??'')}"><span class="hint">Si es menor que el declarado, la capacidad se recalcula con este monto.</span></div>
+   <div class="f"><label for="x_f">Captura del resultado <span class="hint">(opcional, imagen)</span></label><input id="x_f" type="file" accept="image/*"><div id="x_fp">${sop?'<span class="hint">Ya hay una captura guardada. Sube otra para reemplazarla.</span>':''}</div></div>
+   <div class="f"><label for="x_n">Nota <span class="hint">(opcional)</span></label><textarea id="x_n" rows="2">${esc(r.nota||'')}</textarea></div></form>`,
+   `<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fx" id="x_b">Guardar veredicto</button>`);
   const calcR=()=>{const s=parseNum($('x_s').value),iv=parseMonto($('x_i').value);let ing=a.ingresos!=null&&a.ingresos!==''?+a.ingresos:null;if(isFinite(iv)&&iv>0)ing=ing!=null?Math.min(ing,iv):iv;
     const c=ing!=null?capacidad(ing,a.gastos):capOf(a);const o={score:isFinite(s)?Math.round(s):null,ingresoVer:isFinite(iv)&&iv>0?iv:null,capacidad:c};const [d,m]=decidir({...o,score:o.score??-1});return {o,d,m}};
-  const prev=()=>{const {o,d,m}=calcR();$('x_p').textContent=o.score==null||o.score<0||o.score>999?'':'Resultado: '+DEC[d][0]+' ('+m+')'+(o.capacidad!=null?'. Capacidad mensual: '+usd(o.capacidad)+'.':'.')};
+  const prev=()=>{const {o,d,m}=calcR();$('x_p').innerHTML=verdHtml(o,d,m);if(o.score!=null&&o.score>=0&&o.score<=999){$('e_xs').hidden=true;$('x_s').removeAttribute('aria-invalid')}};
   ['x_s','x_i'].forEach(k=>$(k).addEventListener('input',prev));prev();
+  $('x_f').addEventListener('change',async()=>{const f=$('x_f').files[0];if(!f)return;$('x_fp').innerHTML='<span class="hint">Procesando…</span>';try{const d=await fileToData(f);if(d.length>700000)throw {code:'too_large'};sop=d;$('x_fp').innerHTML=`<img src="${sop}" alt="Captura del resultado" style="max-width:100%;max-height:220px;border-radius:12px;margin-top:6px">`}catch(x){$('x_fp').innerHTML='<span class="er">No se pudo usar esa imagen. Prueba con una captura más liviana.</span>'}});
   $('fx').onsubmit=async e=>{e.preventDefault();const {o,d,m}=calcR();if(o.score==null||o.score<0||o.score>999){$('e_xs').hidden=false;$('x_s').setAttribute('aria-invalid','true');$('x_s').focus();return}
-    $('x_b').disabled=true;const res={...o,decision:d,motivo:m,fecha:$('x_d').value||today(),por:S.uid,en:nowIso()};
-    try{await db.doc('analisis/'+id).update({estado:'resultado',resultado:res,historial:hist(a,'resultado',DEC[d][0]+' · puntaje '+o.score)});close();toast(DEC[d][0]+': '+m+'.')}
-    catch(er){$('x_b').disabled=false;toast('No se pudo guardar el resultado.')}};
+    $('x_b').disabled=true;const res={...o,decision:d,motivo:m,condiciones:condiciones(d,o.capacidad,m),fecha:$('x_d').value||today(),nota:$('x_n').value.trim().slice(0,500),soporte:sop||'',por:S.uid,en:nowIso()};
+    try{await db.doc('analisis/'+id).update({estado:'resultado',resultado:res,historial:hist(a,'resultado',DEC[d][0]+' · puntaje '+o.score)});close();S.anf='resultado';render();verVer(id)}
+    catch(er){$('x_b').disabled=false;toast('No se pudo guardar el veredicto.')}};
 }
+function verVer(id){const a=anGet(id);if(!a||!a.resultado)return;const r=a.resultado;
+  open('Veredicto · '+esc(a.nombre||''),`${verdHtml({score:r.score,capacidad:r.capacidad},r.decision,r.motivo)}
+   <div class="kv" style="margin-top:14px"><div><span>Fecha del resultado</span><b>${esc(dmy(r.fecha))}</b></div><div><span>Cargado por</span><b>${esc(nameOf(r.por))}</b></div><div><span>Ingreso usado</span><b>${r.ingresoVer?esc(usd(Math.min(+a.ingresos||r.ingresoVer,r.ingresoVer)))+' (verificado)':esc(usd(a.ingresos))+' (declarado)'}</b></div><div><span>Cumplimiento</span><b>${a.cumplimiento?(a.cumplimiento.veredicto==='si'?'Aprobado':'Rechazado')+(a.cumplimiento.pep?' · PEP':''):'—'}</b></div></div>
+   ${r.nota?`<div class="note" style="margin-top:12px;background:var(--gray);color:var(--ink)">${esc(r.nota)}</div>`:''}
+   ${r.soporte?`<h3 class="sec">Captura del resultado</h3><img src="${r.soporte}" alt="Captura del resultado de Acredita" style="max-width:100%;border-radius:12px">`:''}`,
+   `${canDocs()?`<button class="btn o" type="button" data-anres="${esc(id)}">Editar resultado</button>`:''}<button class="btn" type="button" data-close>Cerrar</button>`)}
 /* Revisión de dashmin: recibe la lista completa de Por aprobar y la sincroniza. */
 window.cycSyncAnalisis=async(lista,opt)=>{
   if(!fs||!S.uid||!(S.super||S.mods.includes('credito')||S.mods.includes('admin')))throw new Error('Sin sesión o sin permiso para Crédito');
@@ -830,6 +847,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.cuf){S.cuf=t.dataset.cuf;render();return}
   if(t.dataset.docok){formDocs(t.dataset.docok);return}
   if(t.dataset.ia){verIA(t.dataset.ia);return}
+  if(t.dataset.ver){verVer(t.dataset.ver);return}
   if(t.dataset.docundo){undoDocs(t.dataset.docundo);return}
   if(t.dataset.cump){formCump(t.dataset.cump);return}
   if(t.dataset.anlink){formLink(t.dataset.anlink);return}
@@ -885,7 +903,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261202f';
+const APP_V='20261202g';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
