@@ -96,7 +96,7 @@ service cloud.firestore {
     function cycActivo() { return cycSuper() || (cycHas() && cycP().activo == true); }
     function cycMod(m) { return cycSuper() || (cycActivo() && cycP().modulos is list && m in cycP().modulos); }
     function cycCob() { return cycMod('cobranza') || cycMod('admin'); }
-    function cycModsOk(l) { return l is list && l.size() <= 4 && l.toSet().difference(['cobranza', 'credito', 'admin', 'finanzas'].toSet()).size() == 0; }
+    function cycModsOk(l) { return l is list && l.size() <= 5 && l.toSet().difference(['cobranza', 'credito', 'admin', 'finanzas', 'cumplimiento'].toSet()).size() == 0; }
 
     match /cyc_perfiles/{e} {
       allow read: if cycActivo() || (cycCorp() && e == email());
@@ -147,6 +147,15 @@ service cloud.firestore {
         && request.resource.data.data.size() < 1000000 && request.resource.data.tipo in ['img', 'pdf'];
       allow delete: if cycMod('admin');
       allow update: if false;
+    }
+    // Análisis de solicitudes: Crédito y Administración gestionan; Cumplimiento solo da su veredicto.
+    match /cyc_analisis/{id} {
+      allow read: if cycMod('credito') || cycMod('admin') || cycMod('cumplimiento');
+      allow create: if cycMod('credito') || cycMod('admin');
+      allow update: if cycMod('credito') || cycMod('admin')
+        || (cycMod('cumplimiento') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'cumplimiento', 'historial'])
+          && request.resource.data.estado in ['cumplimiento_ok', 'rechazado_cumplimiento', 'resultado']);
+      allow delete: if cycSuper();
     }
     match /cyc_config/{id} {
       allow read: if cycActivo();

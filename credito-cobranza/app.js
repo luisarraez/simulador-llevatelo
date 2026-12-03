@@ -1,5 +1,5 @@
 {
-const S={devs:[],devOk:false,caps:{},capLoading:{},perfiles:[],solicitudes:[],mods:[],super:false,me:null,scores:{},wk:0,tab:'cartera',f:'todos',q:'',pf:'pendiente',rep:null,role:'cobranza',canEdit:false,canWrite:true,uid:null,cred:[],pagos:[],val:{},gest:[],reps:{},names:{},loaded:false,files:[]};
+const S={an:[],anf:'por_aprobar',cuf:'documentos_aprobados',ct:'sol',acredLink:'',devs:[],devOk:false,caps:{},capLoading:{},perfiles:[],solicitudes:[],mods:[],super:false,me:null,scores:{},wk:0,tab:'cartera',f:'todos',q:'',pf:'pendiente',rep:null,role:'cobranza',canEdit:false,canWrite:true,uid:null,cred:[],pagos:[],val:{},gest:[],reps:{},names:{},loaded:false,files:[]};
 let db=null,user=null,assets=null,downloads=null,lastFocus=null;
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -79,8 +79,8 @@ function who(){
   $('fab').hidden=!(isCob()&&S.loaded&&(S.tab==='cartera'||S.tab==='pagos'));
 }
 
-const VIS={cobranza:['cartera','pagos','reporte'],credito:['credito','cartera'],admin:['cartera','pagos','credito','reporte','finanzas'],finanzas:['finanzas','cartera','pagos','reporte']};
-const INICIO={cobranza:'cartera',credito:'credito',admin:'cartera',finanzas:'finanzas'};
+const VIS={cobranza:['cartera','pagos','reporte'],credito:['credito','cartera'],admin:['cartera','pagos','credito','reporte','finanzas'],finanzas:['finanzas','cartera','pagos','reporte'],cumplimiento:['cumplimiento']};
+const INICIO={cobranza:'cartera',credito:'credito',admin:'cartera',finanzas:'finanzas',cumplimiento:'cumplimiento'};
 const canScore=()=>(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const GRUPOS=[['venc','Vencidos','var(--red)'],['semana','Vencen en los próximos 7 días','#e0a100'],['luego','Al día','var(--green)'],['pagado','Sin cuotas pendientes','var(--green)'],['sin','Sin plan de cuotas','#9aa0b8']];
 const FILTROS=[['todos','Todos',()=>true],['venc','Vencidos',r=>r.k.grp==='venc'],['semana','Esta semana',r=>r.k.grp==='semana'],['prom','Con promesa',r=>!!r.k.prom],['val','Con pago por validar',r=>r.k.porVal>0],['ce','Cobro especial',r=>r.c.ce],['vegas','Cartera Vegas',r=>r.c.origen==='Vegas'],['llev','Llévatelo',r=>r.c.origen==='Llévatelo']];
@@ -215,7 +215,7 @@ function render(){
   if(!S.loaded)return;kpis();
   const ro='';
   const a=document.activeElement,aid=a&&a.id,pos=a&&a.selectionStart;
-  $('main').innerHTML=ro+(S.tab==='cartera'?cartera():S.tab==='pagos'?pagos():S.tab==='finanzas'?finanzas():S.tab==='credito'?credito():S.tab==='equipo'?equipo():reporte());
+  $('main').innerHTML=ro+(S.tab==='cartera'?cartera():S.tab==='pagos'?pagos():S.tab==='finanzas'?finanzas():S.tab==='credito'?credito():S.tab==='cumplimiento'?cumplimiento():S.tab==='equipo'?equipo():reporte());
   if(aid==='q'){const n=$('q');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch{}}}
 }
 
@@ -227,7 +227,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){if($('zoom').classList.contains('on'))closeZoom();else close();return}
   if(e.key==='Tab'){const box=$('zoom').classList.contains('on')?$('zoom'):$('sheet').classList.contains('on')?$('panel'):null;if(!box)return;const fs=[...box.querySelectorAll('button,a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled&&x.offsetParent);if(!fs.length)return;const f=fs[0],l=fs[fs.length-1];if(e.shiftKey&&document.activeElement===f){e.preventDefault();l.focus()}else if(!e.shiftKey&&document.activeElement===l){e.preventDefault();f.focus()}}
   if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&e.target.classList&&e.target.classList.contains('tab')){const ts=[...document.querySelectorAll('.tab')].filter(x=>!x.hidden);let i=ts.indexOf(e.target)+(e.key==='ArrowRight'?1:-1);i=(i+ts.length)%ts.length;S.tab=ts[i].dataset.t;render();ts[i].focus()}
-  if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&(S.tab==='cartera'||S.tab==='credito')&&!$('sheet').classList.contains('on')){e.preventDefault();$('q')&&$('q').focus()}
+  if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&(S.tab==='cartera'||S.tab==='credito'||S.tab==='cumplimiento')&&!$('sheet').classList.contains('on')){e.preventDefault();$('q')&&$('q').focus()}
 });
 let zList=[],zI=0;
 function openZoom(pid){const p=S.pagos.find(x=>x.id===pid);if(!p)return;zList=(p.capturas||[]).filter(id=>!(p.capTipos&&p.capTipos[id]==='pdf'));zI=0;if(!zList.length)return;lastFocus=document.activeElement;$('zimg').src=capSrc(zList[0]);$('zoom').classList.add('on');$('zx').focus()}
@@ -447,7 +447,7 @@ function comport(id){const ps=S.pagos.filter(p=>p.creditoId===id);const val=ps.f
   return {val,rech,prom:pr.length,promOk:ok,gest:S.gest.filter(g=>g.creditoId===id).length}}
 function gauge(sc,size){const b=banda(sc),pctv=sc==null?0:Math.max(0,Math.min(1,sc/1000)),r=size/2-8,cx=size/2,cy=size/2,len=Math.PI*r;
   return `<svg class="gauge" width="${size}" height="${size/2+14}" viewBox="0 0 ${size} ${size/2+14}" role="img" aria-label="${sc==null?'Sin score':'Score '+sc+' de 1000'}"><path d="M8 ${cy} A ${r} ${r} 0 0 1 ${size-8} ${cy}" fill="none" stroke="#e3e5ef" stroke-width="12" stroke-linecap="round"/>${sc==null?'':`<path d="M8 ${cy} A ${r} ${r} 0 0 1 ${size-8} ${cy}" fill="none" stroke="${b[3]}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(len*pctv).toFixed(1)} ${len.toFixed(1)}"/>`}<text x="${cx}" y="${cy-2}" text-anchor="middle" font-size="${size/4.6}" font-weight="700" fill="#19195B">${sc==null?'—':sc}</text><text x="${cx}" y="${cy+12}" text-anchor="middle" font-size="10" fill="#565b7c">${sc==null?'sin score':'de 1.000'}</text></svg>`}
-function credito(){
+function creditoScore(){
   const rows=S.cred.map(c=>{const k=calc(c),s=S.scores[c.id]||null;return {c,k,s,sc:s&&s.score!=null?+s.score:null,sem:semaforo(c,k)}});
   const con=rows.filter(r=>r.sc!=null),prom=con.length?Math.round(con.reduce((a,r)=>a+r.sc,0)/con.length):null;
   const nb=BANDAS.map(b=>con.filter(r=>banda(r.sc)[0]===b[0]).length);
@@ -455,7 +455,7 @@ function credito(){
   const q=S.q.trim().toLowerCase();const shown=(q?rows.filter(r=>((r.c.cliente||'')+' '+(r.c.placa||'')).toLowerCase().includes(q)):rows).sort((a,b)=>(b.sc??-1)-(a.sc??-1)||(a.c.cliente||'').localeCompare(b.c.cliente||''));
   return `<div class="fhead"><div><h2 style="font-size:28px">Crédito</h2><p class="meta" style="margin:4px 0 0">Score crediticio y comportamiento de pago de cada cliente.</p></div></div>
   <div class="card dev"><div><span class="tag t-b">Modelo en desarrollo</span><h3>El modelo de score crediticio está en desarrollo</h3>
-   <p>El módulo ya está listo para recibirlo. Mientras se desarrolla el modelo, el equipo de Crédito puede cargar el score de cada cliente a mano o desde una evaluación externa (Rendi Group, Acredita).</p>
+   <p>El módulo ya está listo para recibirlo. Mientras se desarrolla el modelo, el equipo de Crédito puede cargar el score de cada cliente a mano o desde una evaluación externa (Acredita).</p>
    <ul class="plan"><li><b>Escala</b> de 0 a 1.000</li><li><b>Aprobado</b> desde 700 · <b>condicional</b> de 550 a 699 · <b>rechazado</b> por debajo de 550</li><li><b>Componentes previstos:</b> ${PESOS.map(p=>p[1].toLowerCase()+' '+Math.round(p[2]*100)+'%').join(', ')}</li></ul></div>
    <div class="devg">${gauge(null,170)}</div></div>
   <div class="fk">
@@ -475,6 +475,148 @@ function credito(){
    <td>${canScore()?`<button class="btn o sm" data-scf="${esc(r.c.id)}">${r.sc==null?'Cargar':'Actualizar'}</button>`:''}</td></tr>`}).join('')}
   </tbody></table></div>`;
 }
+/* ===== Análisis de solicitudes (Crédito + Cumplimiento) ===== */
+const canDocs=()=>S.super||(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
+const canCump=()=>S.super||(S.role==='cumplimiento'&&S.mods.includes('cumplimiento'));
+const seeAnalisis=()=>S.super||['credito','admin','cumplimiento'].some(m=>S.mods.includes(m));
+function capacidad(i,g){i=+i||0;g=+g||0;if(!i)return null;return Math.round(Math.max(0,Math.min(i*0.3,(i-g)*0.7))*100)/100}
+function capOf(a){const c=capacidad(a.ingresos,a.gastos);return c!=null?c:(a.capacidadDashmin!=null&&a.capacidadDashmin!==''?+a.capacidadDashmin:null)}
+const est=a=>a.estado||'por_aprobar';
+const AN_FN={
+  por_aprobar:a=>est(a)==='por_aprobar'&&a.enDashmin!==false,
+  documentos_aprobados:a=>est(a)==='documentos_aprobados',
+  cumplimiento_ok:a=>est(a)==='cumplimiento_ok',
+  resultado:a=>est(a)==='resultado',
+  rechazado_cumplimiento:a=>est(a)==='rechazado_cumplimiento',
+  fuera:a=>est(a)==='por_aprobar'&&a.enDashmin===false,
+  revisadas:a=>['cumplimiento_ok','rechazado_cumplimiento','resultado'].includes(est(a))&&!!a.cumplimiento};
+const AN_F=[['por_aprobar','Por aprobar'],['documentos_aprobados','En cumplimiento'],['cumplimiento_ok','Listas para Acredita'],['resultado','Con resultado'],['rechazado_cumplimiento','Rechazadas por cumplimiento'],['fuera','Ya no están en Por aprobar']];
+const CU_F=[['documentos_aprobados','Por revisar'],['revisadas','Revisadas']];
+const DEC={aprobado:['Aprobado','t-ok'],condicional:['Aprobado con condiciones','t-p'],rechazado:['Rechazado','t-v']};
+function decidir(r){
+  if(r.capacidad!=null&&r.capacidad<300)return ['rechazado','Capacidad menor a US$300 al mes'];
+  if(r.score>=600)return ['aprobado','Puntaje de 600 o más'];
+  if(r.score>=400)return ['condicional','50% de inicial, máximo 24 meses y fiador'];
+  return ['rechazado','Puntaje menor a 400'];
+}
+const anList=()=>S.an.filter(a=>a.id!=='_sync');
+const anGet=id=>S.an.find(x=>x.id===id);
+function waNum(t){let d=String(t||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('0'))d='58'+d.slice(1);else if(d.length===10&&d.startsWith('4'))d='58'+d;return d}
+function acredMsg(a,link){const n=String(a.nombre||'').trim().split(/\s+/)[0]||'';return `Hola${n?' '+n:''}, te saluda el equipo de Llévatelo. Tus documentos fueron aprobados. El siguiente paso de tu solicitud es una evaluación de perfil con Acredita, que toma pocos minutos. Hazla desde este enlace: ${link||'[enlace de Acredita]'}\n\nCualquier duda nos escribes por aquí.`}
+function credito(){
+  if(!seeAnalisis())return creditoScore();
+  const n=anList().filter(AN_FN.por_aprobar).length;
+  const seg=`<div class="chips" role="group" aria-label="Secciones de Crédito" style="margin-bottom:14px"><button class="chip" data-ct="sol" aria-pressed="${S.ct!=='score'}">Análisis de solicitudes <span class="c">${n}</span></button><button class="chip" data-ct="score" aria-pressed="${S.ct==='score'}">Score de cartera</button></div>`;
+  return seg+(S.ct==='score'?creditoScore():analisis(false));
+}
+function cumplimiento(){return analisis(true)}
+function analisis(cu){
+  const all=anList(),q=S.q.trim().toLowerCase(),F=cu?CU_F:AN_F,fk=cu?'cuf':'anf';
+  const f=F.some(x=>x[0]===S[fk])?S[fk]:F[0][0];
+  const sync=S.an.find(a=>a.id==='_sync');
+  const list=all.filter(AN_FN[f]).filter(a=>!q||((a.nombre||'')+' '+(a.cedula||'')+' '+(a.correo||'')).toLowerCase().includes(q))
+    .sort((x,y)=>(y.fechaSolicitud||'').localeCompare(x.fechaSolicitud||'')||(x.nombre||'').localeCompare(y.nombre||''));
+  const quien=(p,en)=>`<span class="meta">${esc(nameOf(p))}, ${esc(dmy(localDay(en)))}</span>`;
+  const estado=a=>{const e=est(a),c=a.cumplimiento;
+    if(e==='resultado'&&a.resultado){const r=a.resultado,d=DEC[r.decision]||['—','t-n'];return `<span class="tag ${d[1]}">${d[0]}</span><br><span class="meta">Puntaje ${esc(r.score)} · ${esc(r.motivo||'')}</span>`}
+    if(e==='rechazado_cumplimiento')return `<span class="tag t-v">Rechazado por cumplimiento</span><br>${c?quien(c.por,c.en):''}`;
+    if(e==='cumplimiento_ok'){const l=a.linkEnviado;return `<span class="tag t-ok">Cumplimiento aprobado</span>${c&&c.pep?' <span class="tag t-b">PEP</span>':''}<br>${c?quien(c.por,c.en):''}<br>${l&&l.en?`<span class="tag t-ok">Link enviado ${esc(dm(localDay(l.en)))}</span>`:'<span class="tag t-p">Falta enviar link de Acredita</span>'}`}
+    if(e==='documentos_aprobados')return `<span class="tag t-b">Documentos aprobados</span><br>${quien(a.docsPor,a.docsEn)}<br><span class="tag t-p">Esperando cumplimiento</span>`;
+    return `<span class="tag t-n">Por aprobar</span>${a.enDashmin===false?'<br><span class="meta">Ya no aparece en Por aprobar en dashmin</span>':''}`};
+  const col=b=>`<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start">${b.filter(Boolean).join('')}</div>`;
+  const accion=a=>{const e=est(a),id=esc(a.id);
+    if(cu)return canCump()&&['documentos_aprobados','cumplimiento_ok','rechazado_cumplimiento'].includes(e)?`<button class="btn ${e==='documentos_aprobados'?'':'o '}sm" data-cump="${id}">${e==='documentos_aprobados'?'Dar veredicto':'Cambiar veredicto'}</button>`:'';
+    if(e==='por_aprobar')return canDocs()?`<button class="btn sm" data-docok="${id}">Documentos aprobados</button>`:'';
+    if(e==='documentos_aprobados')return col([canCump()?`<button class="btn sm" data-cump="${id}">Veredicto de cumplimiento</button>`:'',canDocs()?`<button class="lnk meta" data-docundo="${id}">Deshacer aprobación</button>`:'']);
+    if(e==='cumplimiento_ok')return canDocs()?col([`<button class="btn sm" data-anlink="${id}">${a.linkEnviado&&a.linkEnviado.en?'Reenviar link':'Enviar link de Acredita'}</button>`,`<button class="btn o sm" data-anres="${id}">Cargar resultado</button>`]):'';
+    if(e==='resultado')return canDocs()?`<button class="btn o sm" data-anres="${id}">Editar resultado</button>`:'';
+    return ''};
+  const cap=a=>{const c=a.resultado&&a.resultado.capacidad!=null?+a.resultado.capacidad:capOf(a);if(c==null)return '<span class="meta">Sin datos</span>';return `<b>${esc(usd(c))}</b><br>${c>=300?'<span class="tag t-ok">Califica</span>':'<span class="tag t-v">Menos de US$300</span>'}`};
+  const nota=cu?'Aquí llegan las solicitudes con documentos aprobados por Crédito. Revisa al cliente en Agile Check y da tu veredicto. Si es PEP, haz la verificación más estricta antes de aprobar. Solo a los aprobados por cumplimiento se les envía el link de Acredita.'
+    :'Proceso manual por ahora: 1) Crédito revisa los 8 documentos en dashmin y marca "Documentos aprobados". 2) Cumplimiento da su veredicto. 3) Si cumplimiento aprueba, Crédito envía el link de Acredita por WhatsApp y correo. 4) Crédito carga el puntaje: 600 o más, aprobado; de 400 a 599, aprobado con 50% de inicial, 24 meses y fiador; menos de 400, rechazado. En dashmin la solicitud sigue en Por aprobar hasta que Ticz agregue el estado nuevo.';
+  return `<div class="fhead"><div><h2 style="font-size:28px">${cu?'Cumplimiento':'Análisis de solicitudes'}</h2><p class="meta" style="margin:4px 0 0">${cu?'Veredicto de cumplimiento antes de enviar Acredita.':'Solicitudes que están en Por aprobar en dashmin. '+(sync&&sync.sincronizado?'Última revisión: '+esc(dmy(localDay(sync.sincronizado)))+' a las '+esc(localTime(sync.sincronizado))+'.':'Todavía no se ha hecho la primera revisión.')}</p></div></div>
+  <div class="note" style="background:var(--gray);color:var(--ink)">${nota}</div>
+  <div class="chips" role="group" aria-label="Filtrar solicitudes">${F.map(([k,l])=>`<button class="chip" data-${fk}="${k}" aria-pressed="${f===k}">${l} <span class="c">${all.filter(AN_FN[k]).length}</span></button>`).join('')}</div>
+  <div class="tool"><div class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><label class="vh" for="q">Buscar solicitud</label><input id="q" type="search" placeholder="Buscar por nombre, cédula o correo" value="${esc(S.q)}" autocomplete="off">${S.q?'<button class="clr" id="qclr" aria-label="Borrar búsqueda">×</button>':''}</div></div>
+  ${list.length?`<div class="tbl"><table><thead><tr><th scope="col">Cliente</th>${cu?'':'<th scope="col" class="r">Ingresos y gastos</th><th scope="col">Capacidad mensual</th>'}<th scope="col">Solicitud</th><th scope="col">Estado</th><th scope="col"><span class="vh">Acción</span></th></tr></thead><tbody>
+  ${list.map(a=>`<tr><td><b>${esc(a.nombre||'Sin nombre')}</b><br><span class="meta">${a.cedula?'CI '+esc(a.cedula):'Sin cédula'}${a.ciudad?' · '+esc(a.ciudad):''}</span><br><span class="meta">${esc(a.correo||'')}${a.correo&&a.telefono?' · ':''}${esc(a.telefono||'')}</span>${a.cumplimiento&&a.cumplimiento.nota?`<br><span class="meta">Cumplimiento: ${esc(a.cumplimiento.nota)}</span>`:''}</td>
+   ${cu?'':`<td class="r num">${a.ingresos!=null&&a.ingresos!==''?esc(usd(a.ingresos)):'—'}<br><span class="meta">gastos ${a.gastos!=null&&a.gastos!==''?esc(usd(a.gastos)):'—'}</span></td><td class="num">${cap(a)}</td>`}
+   <td class="meta">${a.fechaSolicitud?esc(dmy(String(a.fechaSolicitud).slice(0,10))):'—'}</td><td>${estado(a)}</td><td>${accion(a)}</td></tr>`).join('')}
+  </tbody></table></div>`:`<div class="empty"><b>${all.length?'Nada en este filtro':'Sin solicitudes todavía'}</b>${all.length?'Prueba con otro filtro o búsqueda.':'Aparecerán aquí cuando se haga la primera revisión de dashmin.'}</div>`}`;
+}
+const hist=(a,estado,nota)=>[...(a.historial||[]),{estado,fecha:nowIso(),por:S.uid,...(nota?{nota}:{})}].slice(-50);
+function formDocs(id){const a=anGet(id);if(!a)return;
+  open('Documentos aprobados',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)}${a.cedula?' · CI '+esc(a.cedula):''}. Confirma que revisaste los 8 documentos en dashmin y están bien. La solicitud pasa a Cumplimiento.</p><form class="form" id="fd" novalidate><div class="f"><label for="d_n">Nota <span class="hint">(opcional)</span></label><textarea id="d_n" placeholder="Ej.: ingresos respaldados con estados de cuenta"></textarea></div></form>`,
+   `<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fd" id="d_s">Marcar documentos aprobados</button>`);
+  $('fd').onsubmit=async e=>{e.preventDefault();$('d_s').disabled=true;const nota=$('d_n').value.trim().slice(0,500);
+    try{await db.doc('analisis/'+id).update({estado:'documentos_aprobados',docsPor:S.uid,docsEn:nowIso(),notaDocs:nota,historial:hist(a,'documentos_aprobados',nota)});close();toast('Documentos aprobados. La solicitud pasó a Cumplimiento.')}
+    catch(er){$('d_s').disabled=false;toast('No se pudo guardar. Revisa tu conexión o permisos.')}};
+}
+async function undoDocs(id){const a=anGet(id);if(!a)return;
+  try{await db.doc('analisis/'+id).update({estado:'por_aprobar',docsPor:'',docsEn:'',historial:hist(a,'por_aprobar','Se deshizo la aprobación de documentos')});toast('La solicitud volvió a Por aprobar.')}catch(er){toast('No se pudo deshacer.')}}
+function formCump(id){const a=anGet(id);if(!a)return;const c=a.cumplimiento||{};
+  open('Veredicto de cumplimiento',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)}${a.cedula?' · CI '+esc(a.cedula):''}${a.correo?' · '+esc(a.correo):''}</p><form class="form" id="fk" novalidate>
+   <fieldset class="f" style="border:0;padding:0;margin:0 0 12px"><legend style="padding:0;margin-bottom:6px;font-weight:700;font-size:14px">¿Pasa cumplimiento?</legend>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="radio" name="k_v" value="si" ${c.veredicto!=='no'?'checked':''}> Sí, apto para continuar</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="radio" name="k_v" value="no" ${c.veredicto==='no'?'checked':''}> No, se rechaza</label></fieldset>
+   <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="k_p" ${c.pep?'checked':''}> Es PEP (pasó la verificación más estricta)</label>
+   <div class="f"><label for="k_n">Nota <span class="hint">(opcional; el cliente no la ve)</span></label><textarea id="k_n" placeholder="Ej.: sin coincidencias en Agile Check">${esc(c.nota||'')}</textarea></div></form>`,
+   `<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fk" id="k_s">Guardar veredicto</button>`);
+  $('fk').onsubmit=async e=>{e.preventDefault();const v=document.querySelector('input[name=k_v]:checked').value,nota=$('k_n').value.trim().slice(0,500);$('k_s').disabled=true;
+    const nuevo=v==='si'?'cumplimiento_ok':'rechazado_cumplimiento';
+    try{await db.doc('analisis/'+id).update({estado:est(a)==='resultado'&&v==='si'?'resultado':nuevo,cumplimiento:{veredicto:v,pep:$('k_p').checked,nota,por:S.uid,en:nowIso()},historial:hist(a,nuevo,nota)});close();toast(v==='si'?'Cumplimiento aprobado. Crédito ya puede enviar el link de Acredita.':'Solicitud rechazada por cumplimiento.')}
+    catch(er){$('k_s').disabled=false;toast('No se pudo guardar el veredicto.')}};
+}
+function formLink(id){const a=anGet(id);if(!a)return;let saved='';try{saved=localStorage.getItem('cyc_acred')||''}catch{}const link=S.acredLink||saved;
+  open('Enviar link de Acredita',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)} · ${esc(a.telefono||'sin teléfono')} · ${esc(a.correo||'sin correo')}</p><form class="form" id="fl" novalidate>
+   <div class="f"><label for="l_link">Enlace de Acredita</label><input id="l_link" type="url" inputmode="url" placeholder="https://" value="${esc(link)}"><span class="hint">Se guarda para los próximos envíos.</span></div>
+   <div class="f"><label for="l_msg">Mensaje</label><textarea id="l_msg" rows="7">${esc(acredMsg(a,link))}</textarea></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button type="button" class="btn o sm" data-wa="${esc(id)}" ${a.telefono?'':'disabled'}>Abrir WhatsApp</button><button type="button" class="btn o sm" data-mail="${esc(id)}" ${a.correo?'':'disabled'}>Abrir correo</button></div>
+   <p class="meta">Abre WhatsApp y el correo, envía el mensaje y luego marca el envío.</p></form>`,
+   `<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fl" id="l_s">Marcar link como enviado</button>`);
+  $('l_link').addEventListener('change',()=>{$('l_msg').value=acredMsg(a,$('l_link').value.trim())});
+  $('fl').onsubmit=async e=>{e.preventDefault();const v=$('l_link').value.trim();if(!/^https?:\/\/\S+$/.test(v)){$('l_link').setAttribute('aria-invalid','true');$('l_link').focus();toast('Escribe el enlace de Acredita.');return}
+    $('l_s').disabled=true;await saveAcred(v);
+    try{await db.doc('analisis/'+id).update({linkEnviado:{en:nowIso(),por:S.uid,link:v},historial:hist(a,'link_enviado')});close();toast('Envío registrado.')}catch(er){$('l_s').disabled=false;toast('No se pudo registrar el envío.')}};
+}
+async function saveAcred(v){try{localStorage.setItem('cyc_acred',v)}catch{}if(/^https?:\/\/\S+$/.test(v||'')&&v!==S.acredLink&&(S.super||S.mods.includes('admin'))){try{await db.doc('config/acredita').set({link:v,por:S.uid,en:nowIso()});S.acredLink=v}catch(e){}}}
+function linkVals(a){const v=$('l_link')?$('l_link').value.trim():'';saveAcred(v);return $('l_msg')?$('l_msg').value:acredMsg(a,v)}
+function openWa(id){const a=anGet(id);if(!a)return;window.open('https://wa.me/'+waNum(a.telefono)+'?text='+encodeURIComponent(linkVals(a)),'_blank','noopener')}
+function openMail(id){const a=anGet(id);if(!a)return;location.href='mailto:'+encodeURIComponent(a.correo)+'?subject='+encodeURIComponent('Llévatelo: siguiente paso de tu solicitud')+'&body='+encodeURIComponent(linkVals(a))}
+function formRes(id){const a=anGet(id);if(!a)return;const r=a.resultado||{};
+  open(a.resultado?'Editar resultado':'Cargar resultado de Acredita',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)}${a.cedula?' · CI '+esc(a.cedula):''} · ingreso declarado ${a.ingresos!=null&&a.ingresos!==''?esc(usd(a.ingresos)):'—'}, gastos ${a.gastos!=null&&a.gastos!==''?esc(usd(a.gastos)):'—'}</p><form class="form" id="fx" novalidate>
+   <div class="two"><div class="f"><label for="x_s">Puntaje de Acredita (0 a 999)</label><input id="x_s" inputmode="numeric" value="${esc(r.score??'')}" aria-describedby="e_xs"><span class="er" id="e_xs" hidden>Escribe un puntaje entre 0 y 999.</span></div>
+   <div class="f"><label for="x_d">Fecha del resultado</label><input id="x_d" type="date" value="${esc(r.fecha||today())}" max="${today()}"></div></div>
+   <div class="f"><label for="x_i">Ingreso verificado <span class="hint">(opcional, USD según estados de cuenta)</span></label><input id="x_i" inputmode="decimal" value="${esc(r.ingresoVer??'')}"></div>
+   <p class="hint" id="x_p" aria-live="polite"></p></form>`,
+   `<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fx" id="x_b">Guardar resultado</button>`);
+  const calcR=()=>{const s=parseNum($('x_s').value),iv=parseMonto($('x_i').value);let ing=a.ingresos!=null&&a.ingresos!==''?+a.ingresos:null;if(isFinite(iv)&&iv>0)ing=ing!=null?Math.min(ing,iv):iv;
+    const c=ing!=null?capacidad(ing,a.gastos):capOf(a);const o={score:isFinite(s)?Math.round(s):null,ingresoVer:isFinite(iv)&&iv>0?iv:null,capacidad:c};const [d,m]=decidir({...o,score:o.score??-1});return {o,d,m}};
+  const prev=()=>{const {o,d,m}=calcR();$('x_p').textContent=o.score==null||o.score<0||o.score>999?'':'Resultado: '+DEC[d][0]+' ('+m+')'+(o.capacidad!=null?'. Capacidad mensual: '+usd(o.capacidad)+'.':'.')};
+  ['x_s','x_i'].forEach(k=>$(k).addEventListener('input',prev));prev();
+  $('fx').onsubmit=async e=>{e.preventDefault();const {o,d,m}=calcR();if(o.score==null||o.score<0||o.score>999){$('e_xs').hidden=false;$('x_s').setAttribute('aria-invalid','true');$('x_s').focus();return}
+    $('x_b').disabled=true;const res={...o,decision:d,motivo:m,fecha:$('x_d').value||today(),por:S.uid,en:nowIso()};
+    try{await db.doc('analisis/'+id).update({estado:'resultado',resultado:res,historial:hist(a,'resultado',DEC[d][0]+' · puntaje '+o.score)});close();toast(DEC[d][0]+': '+m+'.')}
+    catch(er){$('x_b').disabled=false;toast('No se pudo guardar el resultado.')}};
+}
+/* Revisión de dashmin: recibe la lista completa de Por aprobar y la sincroniza. */
+window.cycSyncAnalisis=async(lista,opt)=>{
+  if(!fs||!S.uid||!(S.super||S.mods.includes('credito')||S.mods.includes('admin')))throw new Error('Sin sesión o sin permiso para Crédito');
+  if(!Array.isArray(lista))throw new Error('La lista debe ser un arreglo');
+  const completa=!opt||opt.completa!==false,now=nowIso(),col=fs.collection(PFX+'analisis');
+  const t=(v,n)=>String(v??'').trim().slice(0,n),m=v=>{if(v==null||v==='')return null;const x=parseNum(v);return isFinite(x)?x:null};
+  const snap=await col.get(),cur={};snap.forEach(d=>{if(d.id!=='_sync')cur[d.id]=d.data()});
+  const ops=[],ids=new Set();let nuevos=0,actualizados=0,fuera=0;
+  for(const s of lista){const id=t(s.id||s.cedula,60).replace(/[^\w-]/g,'');if(!id||ids.has(id))continue;ids.add(id);
+    const d={nombre:t(s.nombre,120),cedula:t(s.cedula,30),correo:t(s.correo,120),telefono:t(s.telefono,40),ciudad:t(s.ciudad,80),ingresos:m(s.ingresos),gastos:m(s.gastos),capacidadDashmin:m(s.capacidad),fechaSolicitud:t(s.fechaSolicitud,40),estadoDashmin:t(s.estadoDashmin||'Por aprobar',40),dashminId:t(s.dashminId||s.id,60),enDashmin:true,sincronizado:now};
+    if(!cur[id]){d.estado='por_aprobar';d.creado=now;d.historial=[{estado:'por_aprobar',fecha:now,por:'revision-dashmin'}];nuevos++}else actualizados++;
+    ops.push([id,d])}
+  if(completa)for(const id in cur){if(!ids.has(id)&&cur[id].enDashmin!==false){ops.push([id,{enDashmin:false,sincronizado:now}]);fuera++}}
+  ops.push(['_sync',{sincronizado:now,total:ids.size,por:S.uid}]);
+  for(let i=0;i<ops.length;i+=400){const b=fs.batch();ops.slice(i,i+400).forEach(([id,d])=>b.set(col.doc(id),d,{merge:true}));await b.commit()}
+  return {nuevos,actualizados,fuera,total:ids.size,en:now};
+};
+
 function fichaCredito(id){
   const c=S.cred.find(x=>x.id===id);if(!c)return;const k=calc(c),s=S.scores[id]||{},sc=s.score!=null?+s.score:null,b=banda(sc),sem=semaforo(c,k),cm=comport(id);
   const comp=PESOS.map(([key,l,w])=>{const v=s[key];return `<li><span class="bl">${l} <small class="meta">${Math.round(w*100)}%</small></span><span class="bt"><i class="cn" style="width:${v!=null&&v!==''?Math.min(100,+v):0}%"></i></span><span class="bv num">${v!=null&&v!==''?esc(v)+'/100':'—'}</span></li>`}).join('');
@@ -651,6 +793,16 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('button,a');if(!t)return;
   if(t.hasAttribute('data-close')){close();return}
   if(t.dataset.t){S.tab=t.dataset.t;render();window.scrollTo({top:0});return}
+  if(t.dataset.ct){S.ct=t.dataset.ct;render();return}
+  if(t.dataset.anf){S.anf=t.dataset.anf;render();return}
+  if(t.dataset.cuf){S.cuf=t.dataset.cuf;render();return}
+  if(t.dataset.docok){formDocs(t.dataset.docok);return}
+  if(t.dataset.docundo){undoDocs(t.dataset.docundo);return}
+  if(t.dataset.cump){formCump(t.dataset.cump);return}
+  if(t.dataset.anlink){formLink(t.dataset.anlink);return}
+  if(t.dataset.anres){formRes(t.dataset.anres);return}
+  if(t.dataset.wa){openWa(t.dataset.wa);return}
+  if(t.dataset.mail){openMail(t.dataset.mail);return}
   if(t.dataset.go){if(t.dataset.go==='venc'){S.tab='cartera';S.f='venc'}else{S.tab='pagos';S.pf='pendiente'}render();$('main').focus({preventScroll:true});return}
   if(t.dataset.r){S.role=t.dataset.r;try{localStorage.setItem('cob_role',S.role)}catch{}S.tab=INICIO[S.role];render();window.scrollTo({top:0});return}
   if(t.dataset.f){S.f=t.dataset.f;render();return}
@@ -694,18 +846,18 @@ function startData(){
   let got=0;const N=S.super?10:8;const done=()=>{if(++got>=N&&!S.loaded){S.loaded=true;clearTimeout(timer)}};
   let rt=0;const sched=()=>{cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{names();render();autoSeed()})};
   const sub=(col,fn)=>{let first=true;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));if(first){first=false;done()}sched()},err=>{if(first){first=false;done()}console.error(col,err);toast('Sin permiso para leer '+col+'.')})};
-  sub('creditos',a=>S.cred=a);sub('pagos',a=>S.pagos=a);sub('validaciones',a=>{S.val={};a.forEach(v=>S.val[v.id]=v)});sub('gestiones',a=>S.gest=a);sub('reportes',a=>{S.reps={};a.forEach(v=>S.reps[v.id]=v)});sub('scores',a=>{S.scores={};a.forEach(v=>S.scores[v.id]=v)});
-  sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.filter(x=>/^(seed|patch)/.test(x.id)&&x.json).sort((x,y)=>((x.id==='seed'?'0':'1')+x.id).localeCompare((y.id==='seed'?'0':'1')+y.id))[0];S.seedJson=sd&&sd.json||null;S.seedId=sd&&sd.id;const gs=a.find(x=>x.id==='gestores');let gl=gs&&gs.lista;if(!gl&&gs&&gs.json){try{gl=JSON.parse(gs.json)}catch(e){}}S.gestores=gl||S.gestores||{Mariel:'',Jorge:'',Juan:''}});if(S.super){sub('solicitudes',a=>S.solicitudes=a);sub('dispositivos',a=>S.devs=a)}
+  sub('creditos',a=>S.cred=a);sub('pagos',a=>S.pagos=a);sub('validaciones',a=>{S.val={};a.forEach(v=>S.val[v.id]=v)});sub('gestiones',a=>S.gest=a);sub('reportes',a=>{S.reps={};a.forEach(v=>S.reps[v.id]=v)});sub('scores',a=>{S.scores={};a.forEach(v=>S.scores[v.id]=v)});if(seeAnalisis())sub('analisis',a=>S.an=a);
+  sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.acredLink=((a.find(x=>x.id==='acredita')||{}).link)||'';S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.filter(x=>/^(seed|patch)/.test(x.id)&&x.json).sort((x,y)=>((x.id==='seed'?'0':'1')+x.id).localeCompare((y.id==='seed'?'0':'1')+y.id))[0];S.seedJson=sd&&sd.json||null;S.seedId=sd&&sd.id;const gs=a.find(x=>x.id==='gestores');let gl=gs&&gs.lista;if(!gl&&gs&&gs.json){try{gl=JSON.parse(gs.json)}catch(e){}}S.gestores=gl||S.gestores||{Mariel:'',Jorge:'',Juan:''}});if(S.super){sub('solicitudes',a=>S.solicitudes=a);sub('dispositivos',a=>S.devs=a)}
   render();
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261201g';
+const APP_V='20261202a';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
 const DOMINIO='@llevatelo.com.ve',SUPER='luis@llevatelo.com.ve',PFX='cyc_';
-const MODS=[['cobranza','Cobranza','Cartera, registro de pagos y gestiones, reporte diario'],['credito','Crédito','Score crediticio y comportamiento de pago'],['admin','Administración','Validar pagos, emitir recibos y editar créditos'],['finanzas','Finanzas','Indicadores, flujo esperado e informes (solo lectura)']];
+const MODS=[['cobranza','Cobranza','Cartera, registro de pagos y gestiones, reporte diario'],['credito','Crédito','Análisis de solicitudes, score y comportamiento de pago'],['admin','Administración','Validar pagos, emitir recibos y editar créditos'],['finanzas','Finanzas','Indicadores, flujo esperado e informes (solo lectura)'],['cumplimiento','Cumplimiento','Veredicto de cumplimiento (Agile Check y PEP) antes de enviar Acredita']];
 let fs=null,auth=null,started=false,unsubs=[];
 firebase.initializeApp(FB);
 try{if(firebase.appCheck)firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(RECAPTCHA_KEY),true)}catch(e){}
