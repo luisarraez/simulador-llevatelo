@@ -346,7 +346,7 @@ function balance(c,k){const ME=k.me||moraEng(c,k.dues),t=today(),saldo0=+c.saldo
     else{const a=ME.asig[e.p.id]||[],xm=a.filter(x=>x.n==='m').reduce((s,x)=>s+x.monto,0),pg=+e.p.monto||0,antes=venc+mp;mp=Math.max(0,mp-xm);venc=Math.max(0,venc-(pg-xm));cap+=pg-xm;
       filas.push({fecha:e.fecha,tipo:'pago',n:a.map(x=>x.label).join(', '),cuota:0,pct:0,interes:0,acum:antes,pago:pg,pend:venc+mp,saldo:saldo0-cap+mp,ref:e.p.referencia||''})}}
   return {filas,mora:ME.mora,moraPend:ME.pend,asig:ME.asig,ps:ME.ps,ob:ME.ob,M,ME}}
-function resumenFin(c,k){const B=balance(c,k),todos=S.pagos.filter(p=>p.creditoId===c.id);const val=B.ps;const ult=[...val].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''))[0];
+function resumenFin(c,k){const B=balance(c,k),todos=S.pagos.filter(p=>p.creditoId===c.id);const val=todos.filter(p=>estadoPago(p)==='validado');const ult=[...val].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''))[0];
   const pend=todos.filter(p=>estadoPago(p)==='pendiente');const cap=Math.max(0,(+c.saldo||0)-(k.pagado-B.ME.pagada));
   return {B,financiado:+c.financiado||0,pagado:k.pagado,cap,venc:k.venc,mora:B.mora,moraPend:B.moraPend,deudaVenc:k.venc+B.moraPend,saldoAct:cap+B.moraPend,ult,pend,pendM:pend.reduce((s,p)=>s+(+p.monto||0),0)}}
 const estLbl=e=>e==='pendiente'?'Por validar':e==='validado'?'Validado':'Rechazado',estCls=e=>e==='validado'?'t-ok':e==='rechazado'?'t-v':'t-p';
@@ -1056,7 +1056,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261202k';
+const APP_V='20261202l';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
