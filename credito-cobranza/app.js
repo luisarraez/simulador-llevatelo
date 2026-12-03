@@ -309,28 +309,28 @@ function legal(c,k){const d=diasMora(k);if(d<15)return null;return {d,ref:S.gest
 const n2=n=>(Number(n)||0).toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const primerNombre=c=>String(c.cliente||'').replace(/\(.*?\)/g,'').trim().split(/\s+/)[0]||'';
 function msgPreventivo(c,k){return `Hola, ${primerNombre(c)}. Te recordamos que tu próxima fecha de cobro con LLÉVATELO es el ${dmy(k.prox)}, por un monto de USD ${n2(k.mprox)}.`+(k.venc>0.005?` Además, tu cuenta tiene un saldo vencido anterior de USD ${n2(k.venc+(k.me?k.me.pend:0))}, que es aparte de esta cuota.`:'')+` Puedes realizar el pago mediante nuestros canales oficiales y enviarnos el comprobante para su verificación. Si necesitas revisar tu estado de cuenta o los datos de pago, estamos disponibles para ayudarte.`}
-function msgAtraso(c,k){return `Hola, ${primerNombre(c)}. A la fecha ${dmy(today())}, tu financiamiento registra un monto vencido de USD ${n2(k.venc+(k.me?k.me.pend:0))}. Nuestra política no contempla período de gracia y establece mora del ${String(moraCfg().tasa).replace('.',',')} % mensual sobre capital y otros gastos vencidos. Adjuntamos el detalle actualizado para que puedas revisar y regularizar el pago. Si ya pagaste, envíanos el comprobante para conciliarlo.`}
+function msgAtraso(c,k){return `Hola, ${primerNombre(c)}. A la fecha ${dmy(today())}, tu financiamiento registra un monto vencido de USD ${n2(k.venc+(k.me?k.me.pend:0))}. ${c.origen==='Llévatelo'?`Nuestra política no contempla período de gracia y establece mora del ${String(moraCfg().tasa).replace('.',',')} % mensual sobre capital y otros gastos vencidos. `:''}Adjuntamos el detalle actualizado para que puedas revisar y regularizar el pago. Si ya pagaste, envíanos el comprobante para conciliarlo.`}
 function filaCartera(c){const k=calc(c);return {c,k,sg:sinGestion(c,k),pv:preventiva(c,k),lg:legal(c,k),tr:tramo(k)}}
 /* ---- motor financiero ---- */
 const addMonths=(s0,n)=>{const y=+s0.slice(0,4),m=+s0.slice(5,7)-1+n,d=+s0.slice(8,10);const last=new Date(y,m+1,0).getDate();return iso(new Date(y,m,Math.min(d,last)))};
 /* Política de mora (manual del 02/12/2026): 1 % mensual, sin gracia, desde el día de cobro; base = capital vencido + otros gastos vencidos
    (sin intereses, sin mora anterior, sin capital futuro); solo períodos mensuales completos hasta que Finanzas defina el prorrateo;
    pagos: primero mora y luego cuotas, de la más antigua a la más nueva. */
-function moraEng(c,dues){const corte=c.corte||'2026-12-01',t=today(),M=moraCfg(),cu=+c.cuota||0,adj=+c.ajuste||0,bm=+c.baseMora||0;
-  const r=bm>0?(cu>0?Math.min(1,bm/cu):1):null;
-  const ob=[];const base=+c.vencido||0;if(base>0.005)ob.push({n:0,label:'Vencido al corte',fecha:(c.vencidoDesde||corte),monto:base});
-  dues.forEach((d,i)=>ob.push({n:i+1,label:'Cuota '+(i+1),fecha:d,monto:Math.round((cu+(i===0?adj:0))*100)/100}));ob.forEach(o=>{o.rest=o.monto});
+function moraEng(c,dues){const corte=c.corte||'2026-12-01',t=today(),M=moraCfg(),cu=+c.cuota||0,adj=+c.ajuste||0,bm=+c.baseMora||0,lle=c.origen==='Llévatelo',plan=Array.isArray(c.planMora)&&c.planMora.length?c.planMora:null;
+  const r=plan?(cu>0?Math.min(1,(+plan[0].base||0)/cu):1):(bm>0?(cu>0?Math.min(1,bm/cu):1):null);
+  const ob=[];const base=+c.vencido||0;if(base>0.005)ob.push({n:0,label:'Vencido al corte',fecha:(c.vencidoDesde||corte),monto:base,base:+c.baseMoraVencido>0?+c.baseMoraVencido:(r!=null?base*r:0)});
+  dues.forEach((d,i)=>{const m=Math.round((cu+(i===0?adj:0))*100)/100;const pb=plan&&plan[i]?+plan[i].base:(r!=null?m*r:0);ob.push({n:i+1,nro:plan&&plan[i]?plan[i].n:null,label:'Cuota '+(plan&&plan[i]?plan[i].n:i+1),fecha:d,monto:m,base:Math.min(m,pb)})});ob.forEach(o=>{o.rest=o.monto});
   const ps=S.pagos.filter(p=>p.creditoId===c.id&&(p.fecha||'')>=corte&&estadoPago(p)==='validado').sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')||(a.en||'').localeCompare(b.en||''));
-  const activo=M.tasa>0&&r!=null,ev=[];
+  const activo=lle&&M.tasa>0&&r!=null,ev=[];
   if(activo)ob.forEach(o=>{if(o.fecha>t)return;const ini=o.fecha<corte?corte:o.fecha;for(let k=1;k<240;k++){const f=addMonths(ini,k);if(f>t)break;ev.push({fecha:f,t:0,o})}});
   ps.forEach(p=>ev.push({fecha:p.fecha,t:1,p}));ev.sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.t-b.t);
   let pend=0,tot=0,pag=0;const asig={},dev=[];
-  for(const e of ev){if(e.t===0){const b=Math.round(e.o.rest*r*100)/100;if(b>0.005){const x=Math.round(b*M.tasa)/100;if(x>0){tot+=x;pend+=x;dev.push({fecha:e.fecha,o:e.o,base:b,monto:x})}}continue}
+  for(const e of ev){if(e.t===0){const b=Math.round(Math.min(e.o.rest,e.o.base)*100)/100;if(b>0.005){const x=Math.round(b*M.tasa)/100;if(x>0){tot+=x;pend+=x;dev.push({fecha:e.fecha,o:e.o,base:b,monto:x})}}continue}
     const p=e.p;let rem=+p.monto||0;asig[p.id]=[];const xm=Math.min(pend,rem);if(xm>0.005){pend-=xm;pag+=xm;rem-=xm;asig[p.id].push({n:'m',label:'Mora',monto:xm,completa:pend<0.005})}
     for(const o of ob){if(rem<=0.005)break;if(o.rest<=0.005)continue;const x=Math.min(o.rest,rem);o.rest-=x;rem-=x;asig[p.id].push({n:o.n,label:o.label,monto:x,completa:o.rest<=0.005})}
     if(rem>0.005)asig[p.id].push({n:null,label:'Abono adelantado',monto:rem,completa:true})}
   const frac=activo&&ob.some(o=>o.fecha<=t&&o.rest>0.005);
-  return {mora:Math.round(tot*100)/100,pend:Math.round(pend*100)/100,pagada:Math.round(pag*100)/100,asig,ob,ps,dev,activo,r,frac,sinDesglose:M.tasa>0&&r==null}}
+  return {mora:Math.round(tot*100)/100,pend:Math.round(pend*100)/100,pagada:Math.round(pag*100)/100,asig,ob,ps,dev,activo,r,frac,exenta:!lle,sinDesglose:lle&&M.tasa>0&&r==null,plan:!!plan}}
 function moraCfg(){const m=S.mora||{};return {tasa:m.tasa===undefined?1:Math.max(0,+m.tasa||0),tipo:'mensual',gracia:0}}
 function balance(c,k){const ME=k.me||moraEng(c,k.dues),t=today(),saldo0=+c.saldo||0,M=moraCfg();
   const ev=[];ME.ob.forEach(o=>{if(o.fecha<=t)ev.push({fecha:o.fecha,t:0,o})});ME.dev.forEach(d=>ev.push({fecha:d.fecha,t:1,d}));ME.ps.forEach(p=>ev.push({fecha:p.fecha,t:2,p}));
@@ -354,7 +354,7 @@ function seccionFinanciera(c,k){const R=resumenFin(c,k),B=R.B,id=esc(c.id),corte
   const fila=f=>`<tr class="${f.tipo==='pago'?'bp':f.tipo==='mora'?'bm':''}"><td class="num">${esc(dmy(f.fecha))}</td><td>${f.tipo==='cuota'?esc(f.n):f.tipo==='pago'?'Pago'+(f.n?' · '+esc(f.n):''):'Mora · '+esc(f.n)+' (base '+esc(usd(f.base))+')'}</td><td class="r num">${f.cuota?esc(usd(f.cuota)):'—'}</td><td class="r num">${f.tipo==='mora'?esc(String(f.pct).replace('.',','))+'%':'—'}</td><td class="r num">${f.interes?esc(usd(f.interes)):'—'}</td><td class="r num">${esc(usd(f.acum))}</td><td class="r num">${f.pago?esc(usd(f.pago)):'—'}</td><td class="r num"><b>${esc(usd(f.pend))}</b></td><td class="r num">${esc(usd(f.saldo))}</td></tr>`;
   return etapa+`<h3 class="sec">Resumen financiero</h3>
    <div class="kv fin"><div><span>Monto financiado</span><b>${esc(usd(R.financiado))}</b></div><div><span>Pagado desde el ${esc(corte)}</span><b>${esc(usd(R.pagado))}</b></div><div><span>Capital pendiente</span><b>${esc(usd(R.cap))}</b></div><div class="${R.venc>0.005?'v':''}"><span>Cuotas vencidas</span><b>${esc(usd(R.venc))}</b></div>
-   <div class="${R.moraPend>0.005?'v':''}"><span>Interés moratorio generado</span><b>${esc(usd(R.mora))}</b><small class="meta">${B.ME.sinDesglose?'falta el desglose de la cuota':R.mora>0.005?'pendiente '+esc(usd(R.moraPend)):'1 % mensual'}</small></div><div class="${R.deudaVenc>0.005?'v':''}"><span>Deuda vencida total</span><b>${esc(usd(R.deudaVenc))}</b></div><div><span>Saldo deudor actualizado</span><b>${esc(usd(R.saldoAct))}</b></div><div><span>Último pago</span><b>${R.ult?esc(usd(R.ult.monto))+' · '+esc(dm(R.ult.fecha)):'—'}</b></div>
+   <div class="${R.moraPend>0.005?'v':''}"><span>Interés moratorio generado</span><b>${esc(usd(R.mora))}</b><small class="meta">${B.ME.exenta?'cartera asumida: no genera mora':B.ME.sinDesglose?'falta el desglose de la cuota':R.mora>0.005?'pendiente '+esc(usd(R.moraPend)):'1 % mensual'}</small></div><div class="${R.deudaVenc>0.005?'v':''}"><span>Deuda vencida total</span><b>${esc(usd(R.deudaVenc))}</b></div><div><span>Saldo deudor actualizado</span><b>${esc(usd(R.saldoAct))}</b></div><div><span>Último pago</span><b>${R.ult?esc(usd(R.ult.monto))+' · '+esc(dm(R.ult.fecha)):'—'}</b></div>
    <div><span>Por validar</span><b>${R.pend.length?esc(usd(R.pendM))+' · '+R.pend.length:'—'}</b></div></div>
    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px"><h3 class="sec" style="margin:0">Historial de pagos</h3><button class="btn o sm" data-fxl="${id}">Descargar Excel</button></div>
    ${pays.length?`<div class="tbl" style="margin-top:8px"><table class="hp"><thead><tr><th scope="col">Fecha de pago</th><th scope="col">N.º de cuota</th><th scope="col">Referencia</th><th scope="col">Método</th><th scope="col" class="r">Monto</th><th scope="col">Estado</th><th scope="col"><span class="vh">Comprobante</span></th></tr></thead><tbody>
@@ -363,7 +363,7 @@ function seccionFinanciera(c,k){const R=resumenFin(c,k),B=R.B,id=esc(c.id),corte
    <p class="meta" style="margin:8px 0 0">Validado ${esc(usd(tv))} · por validar ${esc(usd(tp))} · total registrado ${esc(usd(tt))} · ${pays.length} ${pays.length===1?'operación':'operaciones'}</p>`:'<p class="meta">Todavía no hay pagos registrados.</p>'}
    <details class="bal"><summary><h3 class="sec" style="margin:0">Balance financiero</h3><span class="meta">Evolución de la deuda desde el ${esc(corte)}</span></summary>
     ${B.filas.length?`<div class="tbl" style="margin-top:8px"><table class="bt2"><thead><tr><th scope="col">Fecha</th><th scope="col">Movimiento</th><th scope="col" class="r">Monto de cuota</th><th scope="col" class="r">Interés (%)</th><th scope="col" class="r">Monto del interés</th><th scope="col" class="r">Deuda acumulada</th><th scope="col" class="r">Pago o abono</th><th scope="col" class="r">Deuda pendiente</th><th scope="col" class="r">Saldo deudor total</th></tr></thead><tbody>${B.filas.map(fila).join('')}</tbody></table></div>`:'<p class="meta">Aún no hay cuotas vencidas ni pagos que mostrar.</p>'}
-    <p class="meta" style="margin:8px 0 0">Política de cobro: mora del ${esc(String(B.M.tasa).replace('.',','))} % mensual desde el día de cobro, sin período de gracia, sobre capital y otros gastos vencidos (sin intereses, sin mora anterior y sin capital futuro). Se liquidan solo los meses completos; ${B.ME.frac?'la fracción del mes en curso queda pendiente del método de prorrateo que defina Finanzas. ':''}Los pagos cubren primero la mora y luego la cuota más antigua.${B.ME.sinDesglose?' <b>Para calcular la mora falta cargar en el crédito el monto de capital + otros gastos de cada cuota.</b>':''}</p>
+    <p class="meta" style="margin:8px 0 0">${B.ME.exenta?'Cartera asumida de Vegas: por decisión de Dirección no genera mora. Los pagos se aplican a la cuota más antigua.':`Política de cobro: mora del ${esc(String(B.M.tasa).replace('.',','))} % mensual desde el día de cobro, sin período de gracia, sobre capital y otros gastos vencidos (sin intereses, sin mora anterior y sin capital futuro)${B.ME.plan?', con el desglose de la tabla de amortización':''}. Se liquidan solo los meses completos; ${B.ME.frac?'la fracción del mes en curso queda pendiente del método de prorrateo que defina Finanzas. ':''}Los pagos cubren primero la mora y luego la cuota más antigua.${B.ME.sinDesglose?' <b>Para calcular la mora falta cargar la tabla de amortización de este crédito.</b>':''}`}</p>
     ${S.super||isVal()?`<button class="btn o sm" style="margin-top:8px" data-mora="1">Configurar mora</button>`:''}</details>`}
 async function excelFicha(id){const c=S.cred.find(x=>x.id===id);if(!c||!window.XLSX){toast('No se pudo preparar el Excel.');return}const k=calc(c),B=balance(c,k);
   const pays=S.pagos.filter(p=>p.creditoId===id).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
@@ -1051,7 +1051,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261202i';
+const APP_V='20261202j';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
