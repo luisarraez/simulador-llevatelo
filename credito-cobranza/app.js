@@ -35,24 +35,25 @@ function calc(c){
   const pagado=mine.filter(p=>estadoPago(p)==='validado').reduce((s,p)=>s+(+p.monto||0),0);
   const porVal=mine.filter(p=>estadoPago(p)==='pendiente').reduce((s,p)=>s+(+p.monto||0),0);
   const dues=[];for(let k=0;k<n;k++)dues.push(due(c.proximo,k,c.dia));
+  const ME=moraEng(c,dues),pagC=pagado-ME.pagada;
   const cum=k=>k<0?base:base+adj+cu*(k+1);
   const past=dues.filter(d=>d<=t).length;const E=cum(past-1);
-  const venc=Math.max(0,E-pagado);
+  const venc=Math.max(0,E-pagC);
   let prox=null,mprox=0;
-  for(let k=past;k<n;k++){if(cum(k)>pagado+0.005){prox=dues[k];mprox=cum(k)-Math.max(pagado,cum(k-1));break}}
+  for(let k=past;k<n;k++){if(cum(k)>pagC+0.005){prox=dues[k];mprox=cum(k)-Math.max(pagC,cum(k-1));break}}
   let desde=null;
-  if(venc>0.005){if(pagado+0.005<base)desde=c.vencidoDesde||null;else{for(let k=0;k<past;k++)if(cum(k)>pagado+0.005){desde=dues[k];break}}}
+  if(venc>0.005){if(pagC+0.005<base)desde=c.vencidoDesde||null;else{for(let k=0;k<past;k++)if(cum(k)>pagC+0.005){desde=dues[k];break}}}
   const fm=t.slice(0,7);let lastM=-1;dues.forEach((d,i)=>{if(d.slice(0,7)<=fm)lastM=i});
-  const mes=Math.max(0,cum(lastM)-pagado);
+  const mes=Math.max(0,cum(lastM)-pagC);
   const prom=S.gest.filter(x=>x.creditoId===c.id&&x.promesaFecha&&x.promesaFecha>=t).sort((a,b)=>(b.en||'').localeCompare(a.en||''))[0];
   const sinPlan=!n&&!base&&!cu;
   let est,cls,av,grp;
   if(venc>0.005){est='Vencido';cls='t-v';av='v';grp='venc'}
   else if(sinPlan){est=c.dia?'Cuota por definir':'Sin plan de cuotas';cls='t-n';av='';grp='sin'}
   else if(prox&&daysTo(prox)<=7){est='Vence '+rel(prox);cls='t-p';av='p';grp='semana'}
-  else{est='Al día';cls='t-ok';av='ok';grp=prox?'luego':'pagado'}
+  else{est='Al día';cls='t-ok';av='ok';grp=prox?'luego':'pagC'}
   const total=venc+(prox&&daysTo(prox)<=31?mprox:0);
-  return {exMes:cum(lastM),pagado,porVal,venc,prox,mprox:Math.max(0,mprox),mes,est,cls,av,grp,prom,dues,cum,desde,sinPlan,total,past};
+  return {me:ME,pagC,exMes:cum(lastM),pagado,porVal,venc,prox,mprox:Math.max(0,mprox),mes,est,cls,av,grp,prom,dues,cum,desde,sinPlan,total,past};
 }
 
 function kpis(){
@@ -83,17 +84,17 @@ const VIS={cobranza:['cartera','pagos','reporte'],credito:['credito','cartera'],
 const INICIO={cobranza:'cartera',credito:'credito',admin:'cartera',finanzas:'finanzas',cumplimiento:'cumplimiento'};
 const canScore=()=>(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const GRUPOS=[['venc','Vencidos','var(--red)'],['semana','Vencen en los próximos 7 días','#e0a100'],['luego','Al día','var(--green)'],['pagado','Sin cuotas pendientes','var(--green)'],['sin','Sin plan de cuotas','#9aa0b8']];
-const FILTROS=[['todos','Todos',()=>true],['venc','Vencidos',r=>r.k.grp==='venc'],['singes','Vencidos sin gestión',r=>!!(r.sg&&r.sg.alerta)],['prev','Cobranza preventiva',r=>!!r.pv],['semana','Esta semana',r=>r.k.grp==='semana'],['prom','Con promesa',r=>!!r.k.prom],['val','Con pago por validar',r=>r.k.porVal>0],['ce','Cobro especial',r=>r.c.ce],['vegas','Cartera Vegas',r=>r.c.origen==='Vegas'],['llev','Llévatelo',r=>r.c.origen==='Llévatelo']];
+const FILTROS=[['todos','Todos',()=>true],['venc','Vencidos',r=>r.k.grp==='venc'],['singes','Vencidos sin gestión',r=>!!(r.sg&&r.sg.alerta)],['prev','Cobranza preventiva',r=>!!r.pv],['legal','Para Legal',r=>!!(r.lg&&!r.lg.ref)],['semana','Esta semana',r=>r.k.grp==='semana'],['prom','Con promesa',r=>!!r.k.prom],['val','Con pago por validar',r=>r.k.porVal>0],['ce','Cobro especial',r=>r.c.ce],['vegas','Cartera Vegas',r=>r.c.origen==='Vegas'],['llev','Llévatelo',r=>r.c.origen==='Llévatelo']];
 const ICM='<svg class="ci" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
 const ICT='<svg class="ci" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>';
 function contacto(c){if(c.ce&&c.ceGestor){const g=c.ceGestor;return {gestor:g,tel:(S.gestores||{})[g]||'',correo:''}}return {gestor:'',tel:c.telefono||'',correo:c.correo||''}}
 function lineaContacto(c){const k=contacto(c);if(k.gestor)return `<span class="ct">${ICT}<span>Cobro especial · contactar a <b>${esc(k.gestor)}</b>: ${k.tel?esc(k.tel):'teléfono por cargar'}</span></span>`;
   const p=[];if(k.correo)p.push(`<span class="ct">${ICM}<span>${esc(k.correo)}</span></span>`);if(k.tel)p.push(`<span class="ct">${ICT}<span>${esc(k.tel)}</span></span>`);return p.length?p.join(''):'<span class="ct meta">Sin correo ni teléfono cargados</span>'}
-function rowHtml({c,k,sg,pv}){
+function rowHtml({c,k,sg,pv,lg,tr}){
   const right=k.venc>0.005?`<div class="amt v"><b class="num">${esc(usd(k.venc))}</b><span>${k.desde?'vencido '+esc(rel(k.desde)):'vencido'}</span></div>`
     :k.prox?`<div class="amt"><b class="num">${esc(usd(k.mprox))}</b><span>${esc(dm(k.prox))} · ${esc(rel(k.prox))}</span></div>`
     :`<div class="amt"><b class="num" style="color:var(--mute)">${esc(usd(c.saldo))}</b><span>saldo</span></div>`;
-  const tags=[sg?(sg.alerta?`<span class="tag t-sg">${sg.nunca?'Sin gestión registrada':'Sin gestión hace '+sg.dias+' días'}</span>`:`<span class="tag t-n">Gestión hace ${sg.dias===0?'hoy':sg.dias===1?'1 día':sg.dias+' días'}</span>`):'',pv?`<span class="tag t-pv${pv.hecha?' ok':''}">${esc(pv.l)} · ${pv.hecha?'gestionada':'gestión pendiente'}</span>`:'',k.venc>0.005&&k.prox?`<span class="tag t-n">Próxima ${esc(usd(k.mprox))} el ${esc(dm(k.prox))}</span>`:'',k.prom?`<span class="tag t-b">Promete ${k.prom.promesaMonto?esc(usd(k.prom.promesaMonto))+' ':''}el ${esc(dm(k.prom.promesaFecha))}</span>`:'',k.porVal>0?`<span class="tag t-p">${esc(usd(k.porVal))} por validar</span>`:''].join('');
+  const tags=[lg?(lg.ref?`<span class="tag t-b">En Legal · día ${lg.d} de mora</span>`:`<span class="tag t-sg">Remitir a Legal · día ${lg.d} de mora</span>`):(tr?`<span class="tag t-n">Día ${tr.d} de mora</span>`:''),sg?(sg.alerta?`<span class="tag t-sg">${sg.nunca?'Sin gestión registrada':'Sin gestión hace '+sg.dias+' días'}</span>`:`<span class="tag t-n">Gestión hace ${sg.dias===0?'hoy':sg.dias===1?'1 día':sg.dias+' días'}</span>`):'',pv?`<span class="tag t-pv${pv.hecha?' ok':''}">${esc(pv.l)} · ${pv.hecha?'gestionada':'gestión pendiente'}</span>`:'',k.venc>0.005&&k.prox?`<span class="tag t-n">Próxima ${esc(usd(k.mprox))} el ${esc(dm(k.prox))}</span>`:'',k.prom?`<span class="tag t-b">Promete ${k.prom.promesaMonto?esc(usd(k.prom.promesaMonto))+' ':''}el ${esc(dm(k.prom.promesaFecha))}</span>`:'',k.porVal>0?`<span class="tag t-p">${esc(usd(k.porVal))} por validar</span>`:''].join('');
   return `<li><button class="row" data-c="${esc(c.id)}" aria-label="${esc(c.cliente)}, ${esc(k.est)}">
    <span class="av ${k.av}" aria-hidden="true">${esc(initials(c.cliente))}</span>
    <span class="info"><span class="nm">${esc(c.cliente)}${c.ce?` <span class="tag ce" title="Cobro especial">C.E${c.ceGestor?' · '+esc(c.ceGestor):''}</span>`:''}</span><span class="meta">${esc(c.vehiculo)} ${esc(c.anio||'')} · ${esc(c.placa||'sin placa')}${c.cedula?' · CI '+esc(c.cedula):''}<span class="dd">${c.dia?' · día '+esc(c.dia):''}</span></span><span class="cts">${lineaContacto(c)}</span></span>
@@ -112,7 +113,7 @@ function cartera(){
    ${isCob()?'<button class="btn dk" data-np=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Registrar pago</button>':''}
    <button class="btn o" id="xopen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Descargar cartera</button>
    ${isVal()?'<button class="btn o" id="nuevo">Nuevo crédito</button>':''}</div>
-   ${(()=>{const nsg=base.filter(r=>r.sg&&r.sg.alerta).length,npv=base.filter(r=>r.pv&&!r.pv.hecha).length;return nsg||npv?`<div class="alb" role="status">${nsg?`<button class="alb-i bad" data-f="singes"><b>${nsg}</b> ${nsg===1?'cliente vencido lleva':'clientes vencidos llevan'} más de 3 días sin gestión</button>`:''}${npv?`<button class="alb-i" data-f="prev"><b>${npv}</b> ${npv===1?'alerta preventiva pendiente':'alertas preventivas pendientes'}</button>`:''}</div>`:''})()}
+   ${(()=>{const nsg=base.filter(r=>r.sg&&r.sg.alerta).length,npv=base.filter(r=>r.pv&&!r.pv.hecha).length,nlg=base.filter(r=>r.lg&&!r.lg.ref).length;return nsg||npv||nlg?`<div class="alb" role="status">${nlg?`<button class="alb-i bad" data-f="legal"><b>${nlg}</b> ${nlg===1?'cliente cumple':'clientes cumplen'} 15 días o más de mora: remitir a Legal</button>`:''}${nsg?`<button class="alb-i bad" data-f="singes"><b>${nsg}</b> ${nsg===1?'cliente vencido lleva':'clientes vencidos llevan'} más de 3 días sin gestión</button>`:''}${npv?`<button class="alb-i" data-f="prev"><b>${npv}</b> ${npv===1?'alerta preventiva pendiente':'alertas preventivas pendientes'}</button>`:''}</div>`:''})()}
    <div class="chips" role="group" aria-label="Filtrar cartera">${FILTROS.map(([k,l,fn])=>`<button class="chip" data-f="${k}" aria-pressed="${S.f===k}">${l} <span class="c">${base.filter(fn).length}</span></button>`).join('')}</div>
    <p class="count" aria-live="polite">${shown.length===S.cred.length?'Mostrando los '+shown.length+' créditos':'Mostrando '+shown.length+' de '+S.cred.length+' créditos'}</p>
    ${groups||`<div class="empty"><b>No hay resultados</b>${q?'Prueba con otro nombre o placa.':'Ningún crédito cumple este filtro.'}</div>`}`;
@@ -301,44 +302,59 @@ function preventiva(c,k){let off,ref;
   else{if(!k.prox||!(k.mprox>0.005))return null;const d=daysTo(k.prox);if(d<0||d>7)return null;off=d===0?0:d===1?1:d<=3?3:7;ref=k.prox}
   const inicio=addDays(ref,-off);const hecha=S.gest.some(g=>g.creditoId===c.id&&gDay(g)>=inicio);
   return {off,ref,inicio,hecha,l:HITOS[off][0],t:HITOS[off][1]}}
-function filaCartera(c){const k=calc(c);return {c,k,sg:sinGestion(c,k),pv:preventiva(c,k)}}
+const TRAMOS=[[1,14,'Días 1 a 14','Contacto directo, detalle de la deuda y seguimiento de compromisos'],[15,15,'Día 15','Remitir a Legal si no regulariza la cuota y sus accesorios'],[16,30,'Días 16 a 30','Gestión formal coordinada con Legal'],[31,60,'Días 31 a 60','Evaluación del caso y de las actuaciones formales con Legal'],[61,90,'Días 61 a 90','Evaluación de resolución contractual con Legal'],[91,1e9,'Más de 90 días','Recuperación o acciones de cobro con Legal']];
+function diasMora(k){return k.venc>0.005&&k.desde?-daysTo(k.desde)+1:0}
+function tramo(k){const d=diasMora(k);if(d<1)return null;const x=TRAMOS.find(t=>d>=t[0]&&d<=t[1]);return {d,l:x[2],t:x[3]}}
+function legal(c,k){const d=diasMora(k);if(d<15)return null;return {d,ref:S.gest.some(g=>g.creditoId===c.id&&g.resultado==='Referido a Legal'&&gDay(g)>=k.desde)}}
+const n2=n=>(Number(n)||0).toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2});
+const primerNombre=c=>String(c.cliente||'').replace(/\(.*?\)/g,'').trim().split(/\s+/)[0]||'';
+function msgPreventivo(c,k){return `Hola, ${primerNombre(c)}. Te recordamos que tu próxima fecha de cobro con LLÉVATELO es el ${dmy(k.prox)}, por un monto de USD ${n2(k.mprox)}.`+(k.venc>0.005?` Además, tu cuenta tiene un saldo vencido anterior de USD ${n2(k.venc+(k.me?k.me.pend:0))}, que es aparte de esta cuota.`:'')+` Puedes realizar el pago mediante nuestros canales oficiales y enviarnos el comprobante para su verificación. Si necesitas revisar tu estado de cuenta o los datos de pago, estamos disponibles para ayudarte.`}
+function msgAtraso(c,k){return `Hola, ${primerNombre(c)}. A la fecha ${dmy(today())}, tu financiamiento registra un monto vencido de USD ${n2(k.venc+(k.me?k.me.pend:0))}. Nuestra política no contempla período de gracia y establece mora del ${String(moraCfg().tasa).replace('.',',')} % mensual sobre capital y otros gastos vencidos. Adjuntamos el detalle actualizado para que puedas revisar y regularizar el pago. Si ya pagaste, envíanos el comprobante para conciliarlo.`}
+function filaCartera(c){const k=calc(c);return {c,k,sg:sinGestion(c,k),pv:preventiva(c,k),lg:legal(c,k),tr:tramo(k)}}
 /* ---- motor financiero ---- */
-function obligaciones(c,k){const L=[];const base=+c.vencido||0;if(base>0.005)L.push({n:0,label:'Vencido al corte',fecha:(c.vencidoDesde||c.corte||'2026-12-01'),monto:base});
-  const cu=+c.cuota||0,adj=+c.ajuste||0;k.dues.forEach((d,i)=>L.push({n:i+1,label:'Cuota '+(i+1),fecha:d,monto:Math.round((cu+(i===0?adj:0))*100)/100}));return L}
-function aplicar(c,k){const ob=obligaciones(c,k).map(o=>({...o,pagado:0}));const corte=c.corte||'2026-12-01';
+const addMonths=(s0,n)=>{const y=+s0.slice(0,4),m=+s0.slice(5,7)-1+n,d=+s0.slice(8,10);const last=new Date(y,m+1,0).getDate();return iso(new Date(y,m,Math.min(d,last)))};
+/* Política de mora (manual del 02/12/2026): 1 % mensual, sin gracia, desde el día de cobro; base = capital vencido + otros gastos vencidos
+   (sin intereses, sin mora anterior, sin capital futuro); solo períodos mensuales completos hasta que Finanzas defina el prorrateo;
+   pagos: primero mora y luego cuotas, de la más antigua a la más nueva. */
+function moraEng(c,dues){const corte=c.corte||'2026-12-01',t=today(),M=moraCfg(),cu=+c.cuota||0,adj=+c.ajuste||0,bm=+c.baseMora||0;
+  const r=bm>0?(cu>0?Math.min(1,bm/cu):1):null;
+  const ob=[];const base=+c.vencido||0;if(base>0.005)ob.push({n:0,label:'Vencido al corte',fecha:(c.vencidoDesde||corte),monto:base});
+  dues.forEach((d,i)=>ob.push({n:i+1,label:'Cuota '+(i+1),fecha:d,monto:Math.round((cu+(i===0?adj:0))*100)/100}));ob.forEach(o=>{o.rest=o.monto});
   const ps=S.pagos.filter(p=>p.creditoId===c.id&&(p.fecha||'')>=corte&&estadoPago(p)==='validado').sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')||(a.en||'').localeCompare(b.en||''));
-  const asig={},apl=[];for(const p of ps){let r=+p.monto||0;asig[p.id]=[];for(const o of ob){if(r<=0.005)break;const f=o.monto-o.pagado;if(f<=0.005)continue;const x=Math.min(f,r);o.pagado+=x;r-=x;asig[p.id].push({n:o.n,label:o.label,monto:x,completa:o.pagado>=o.monto-0.005});apl.push({fecha:p.fecha,o,x})}
-    if(r>0.005)asig[p.id].push({n:null,label:'Abono adelantado',monto:r,completa:true})}
-  return {ob,asig,ps,apl}}
-function moraCfg(){const m=S.mora||{};const t=+m.tasa||0;return {tasa:t,tipo:m.tipo==='diaria'?'diaria':'mensual',gracia:Math.max(0,+m.gracia||0),diaria:t<=0?0:(m.tipo==='diaria'?t/100:t/100/30)}}
-function balance(c,k){const {ob,asig,ps,apl}=aplicar(c,k),M=moraCfg(),t=today(),corte=c.corte||'2026-12-01';
-  const rest=(o,dia)=>o.monto-apl.filter(a=>a.o===o&&a.fecha<=dia).reduce((s,a)=>s+a.x,0);
-  const vencA=dia=>ob.filter(o=>o.fecha<=dia).reduce((s,o)=>s+Math.max(0,rest(o,dia)),0);
-  let mora=0;const moraDia={};
-  if(M.diaria>0&&ob.length){let dia=ob.map(o=>o.fecha<corte?corte:o.fecha).sort()[0];
-    while(dia<=t){let x=0;for(const o of ob){const ini=addDays(o.fecha<corte?corte:o.fecha,M.gracia);if(dia>ini)x+=Math.max(0,rest(o,addDays(dia,-1)))*M.diaria}
-      if(x>0){mora+=x;moraDia[dia]=x}dia=addDays(dia,1)}}
-  const ev=[];ob.forEach(o=>{if(o.fecha<=t)ev.push({fecha:o.fecha,t:0,o})});ps.forEach(p=>ev.push({fecha:p.fecha,t:1,p}));ev.sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.t-b.t);
-  const filas=[];let mAcc=0,pag=0,last=null;const saldo0=+c.saldo||0;
-  const moraEntre=(a,b)=>Object.entries(moraDia).filter(([d])=>(!a||d>a)&&d<=b).reduce((s,[,v])=>s+v,0);
-  for(const e of ev){const mi=moraEntre(last,e.fecha);if(mi>0.004){mAcc+=mi;const b=vencA(addDays(e.fecha,-1))+mAcc;filas.push({fecha:e.fecha,tipo:'mora',n:'',cuota:0,pct:M.tasa,interes:mi,acum:b,pago:0,pend:b,saldo:saldo0-pag+mAcc})}
-    if(e.t===0)filas.push({fecha:e.fecha,tipo:'cuota',n:e.o.label,cuota:e.o.monto,pct:0,interes:0,acum:vencA(e.fecha)+mAcc,pago:0,pend:vencA(e.fecha)+mAcc,saldo:saldo0-pag+mAcc});
-    else{const antes=vencA(addDays(e.fecha,-1))+mAcc;pag+=+e.p.monto||0;filas.push({fecha:e.fecha,tipo:'pago',n:(asig[e.p.id]||[]).map(a=>a.label).join(', '),cuota:0,pct:0,interes:0,acum:antes,pago:+e.p.monto||0,pend:vencA(e.fecha)+mAcc,saldo:saldo0-pag+mAcc,ref:e.p.referencia||''})}
-    last=e.fecha}
-  const mf=moraEntre(last,t);if(mf>0.004){mAcc+=mf;filas.push({fecha:t,tipo:'mora',n:'',cuota:0,pct:M.tasa,interes:mf,acum:vencA(t)+mAcc,pago:0,pend:vencA(t)+mAcc,saldo:saldo0-pag+mAcc})}
-  return {filas,mora:Math.round(mora*100)/100,asig,ps,ob,M}}
+  const activo=M.tasa>0&&r!=null,ev=[];
+  if(activo)ob.forEach(o=>{if(o.fecha>t)return;const ini=o.fecha<corte?corte:o.fecha;for(let k=1;k<240;k++){const f=addMonths(ini,k);if(f>t)break;ev.push({fecha:f,t:0,o})}});
+  ps.forEach(p=>ev.push({fecha:p.fecha,t:1,p}));ev.sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.t-b.t);
+  let pend=0,tot=0,pag=0;const asig={},dev=[];
+  for(const e of ev){if(e.t===0){const b=Math.round(e.o.rest*r*100)/100;if(b>0.005){const x=Math.round(b*M.tasa)/100;if(x>0){tot+=x;pend+=x;dev.push({fecha:e.fecha,o:e.o,base:b,monto:x})}}continue}
+    const p=e.p;let rem=+p.monto||0;asig[p.id]=[];const xm=Math.min(pend,rem);if(xm>0.005){pend-=xm;pag+=xm;rem-=xm;asig[p.id].push({n:'m',label:'Mora',monto:xm,completa:pend<0.005})}
+    for(const o of ob){if(rem<=0.005)break;if(o.rest<=0.005)continue;const x=Math.min(o.rest,rem);o.rest-=x;rem-=x;asig[p.id].push({n:o.n,label:o.label,monto:x,completa:o.rest<=0.005})}
+    if(rem>0.005)asig[p.id].push({n:null,label:'Abono adelantado',monto:rem,completa:true})}
+  const frac=activo&&ob.some(o=>o.fecha<=t&&o.rest>0.005);
+  return {mora:Math.round(tot*100)/100,pend:Math.round(pend*100)/100,pagada:Math.round(pag*100)/100,asig,ob,ps,dev,activo,r,frac,sinDesglose:M.tasa>0&&r==null}}
+function moraCfg(){const m=S.mora||{};return {tasa:m.tasa===undefined?1:Math.max(0,+m.tasa||0),tipo:'mensual',gracia:0}}
+function balance(c,k){const ME=k.me||moraEng(c,k.dues),t=today(),saldo0=+c.saldo||0,M=moraCfg();
+  const ev=[];ME.ob.forEach(o=>{if(o.fecha<=t)ev.push({fecha:o.fecha,t:0,o})});ME.dev.forEach(d=>ev.push({fecha:d.fecha,t:1,d}));ME.ps.forEach(p=>ev.push({fecha:p.fecha,t:2,p}));
+  ev.sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.t-b.t);
+  let venc=0,mp=0,cap=0;const filas=[];
+  for(const e of ev){if(e.t===0){venc+=e.o.monto;filas.push({fecha:e.fecha,tipo:'cuota',n:e.o.label,cuota:e.o.monto,pct:0,interes:0,acum:venc+mp,pago:0,pend:venc+mp,saldo:saldo0-cap+mp})}
+    else if(e.t===1){mp+=e.d.monto;filas.push({fecha:e.fecha,tipo:'mora',n:e.d.o.label,base:e.d.base,cuota:0,pct:M.tasa,interes:e.d.monto,acum:venc+mp,pago:0,pend:venc+mp,saldo:saldo0-cap+mp})}
+    else{const a=ME.asig[e.p.id]||[],xm=a.filter(x=>x.n==='m').reduce((s,x)=>s+x.monto,0),pg=+e.p.monto||0,antes=venc+mp;mp=Math.max(0,mp-xm);venc=Math.max(0,venc-(pg-xm));cap+=pg-xm;
+      filas.push({fecha:e.fecha,tipo:'pago',n:a.map(x=>x.label).join(', '),cuota:0,pct:0,interes:0,acum:antes,pago:pg,pend:venc+mp,saldo:saldo0-cap+mp,ref:e.p.referencia||''})}}
+  return {filas,mora:ME.mora,moraPend:ME.pend,asig:ME.asig,ps:ME.ps,ob:ME.ob,M,ME}}
 function resumenFin(c,k){const B=balance(c,k),todos=S.pagos.filter(p=>p.creditoId===c.id);const val=B.ps;const ult=[...val].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''))[0];
-  const pend=todos.filter(p=>estadoPago(p)==='pendiente');const cap=Math.max(0,(+c.saldo||0)-k.pagado);
-  return {B,financiado:+c.financiado||0,pagado:k.pagado,cap,venc:k.venc,mora:B.mora,deudaVenc:k.venc+B.mora,saldoAct:cap+B.mora,ult,pend,pendM:pend.reduce((s,p)=>s+(+p.monto||0),0)}}
+  const pend=todos.filter(p=>estadoPago(p)==='pendiente');const cap=Math.max(0,(+c.saldo||0)-(k.pagado-B.ME.pagada));
+  return {B,financiado:+c.financiado||0,pagado:k.pagado,cap,venc:k.venc,mora:B.mora,moraPend:B.moraPend,deudaVenc:k.venc+B.moraPend,saldoAct:cap+B.moraPend,ult,pend,pendM:pend.reduce((s,p)=>s+(+p.monto||0),0)}}
 const estLbl=e=>e==='pendiente'?'Por validar':e==='validado'?'Validado':'Rechazado',estCls=e=>e==='validado'?'t-ok':e==='rechazado'?'t-v':'t-p';
 function cuotaDePago(B,p){const a=B.asig[p.id];if(!a||!a.length)return estadoPago(p)==='validado'?'—':'Se asigna al validar';return a.map(x=>x.label+(x.n===null?'':(x.completa?'':' (parcial)'))).join(', ')}
-function seccionFinanciera(c,k){const R=resumenFin(c,k),B=R.B,id=esc(c.id),corte=dm(c.corte||'2026-12-01');
+function seccionFinanciera(c,k){const R=resumenFin(c,k),B=R.B,id=esc(c.id),corte=dm(c.corte||'2026-12-01');const tr=tramo(k),lg=legal(c,k),pv=preventiva(c,k),ctc=contacto(c),wa=String(ctc.tel||'').replace(/\D/g,'').replace(/^0/,'58');
+  const etapa=tr?`<div class="etapa ${lg&&!lg.ref?'bad':''}"><span class="lbl">Etapa de cobro</span><b>${esc(tr.l)} · día ${tr.d} de mora</b><span class="meta">${lg?(lg.ref?'Ya fue referido a Legal. ':'Corresponde remitir a Legal. '):''}${esc(tr.t)}</span>${wa?`<a class="btn o sm" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent(msgAtraso(c,k))}" target="_blank" rel="noopener">Enviar aviso de atraso</a>`:''}</div>`
+    :(pv&&k.prox?`<div class="etapa"><span class="lbl">Etapa de cobro</span><b>Cobranza preventiva · ${esc(pv.l.toLowerCase())}</b><span class="meta">La cuota del ${esc(dmy(k.prox))} todavía no está en mora. ${pv.hecha?'Ya se gestionó esta alerta.':'Falta registrar la gestión de esta alerta.'}</span>${wa?`<a class="btn o sm" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent(msgPreventivo(c,k))}" target="_blank" rel="noopener">Enviar recordatorio</a>`:''}</div>`:'');
   const pays=S.pagos.filter(p=>p.creditoId===c.id).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')||(a.en||'').localeCompare(b.en||''));
   const tv=pays.filter(p=>estadoPago(p)==='validado').reduce((s,p)=>s+(+p.monto||0),0),tp=R.pendM,tt=pays.filter(p=>estadoPago(p)!=='rechazado').reduce((s,p)=>s+(+p.monto||0),0);
-  const fila=f=>`<tr class="${f.tipo==='pago'?'bp':f.tipo==='mora'?'bm':''}"><td class="num">${esc(dmy(f.fecha))}</td><td>${f.tipo==='cuota'?esc(f.n):f.tipo==='pago'?'Pago'+(f.n?' · '+esc(f.n):''):'Interés de mora'}</td><td class="r num">${f.cuota?esc(usd(f.cuota)):'—'}</td><td class="r num">${f.tipo==='mora'?esc(String(f.pct).replace('.',','))+'%':'—'}</td><td class="r num">${f.interes?esc(usd(f.interes)):'—'}</td><td class="r num">${esc(usd(f.acum))}</td><td class="r num">${f.pago?esc(usd(f.pago)):'—'}</td><td class="r num"><b>${esc(usd(f.pend))}</b></td><td class="r num">${esc(usd(f.saldo))}</td></tr>`;
-  return `<h3 class="sec">Resumen financiero</h3>
+  const fila=f=>`<tr class="${f.tipo==='pago'?'bp':f.tipo==='mora'?'bm':''}"><td class="num">${esc(dmy(f.fecha))}</td><td>${f.tipo==='cuota'?esc(f.n):f.tipo==='pago'?'Pago'+(f.n?' · '+esc(f.n):''):'Mora · '+esc(f.n)+' (base '+esc(usd(f.base))+')'}</td><td class="r num">${f.cuota?esc(usd(f.cuota)):'—'}</td><td class="r num">${f.tipo==='mora'?esc(String(f.pct).replace('.',','))+'%':'—'}</td><td class="r num">${f.interes?esc(usd(f.interes)):'—'}</td><td class="r num">${esc(usd(f.acum))}</td><td class="r num">${f.pago?esc(usd(f.pago)):'—'}</td><td class="r num"><b>${esc(usd(f.pend))}</b></td><td class="r num">${esc(usd(f.saldo))}</td></tr>`;
+  return etapa+`<h3 class="sec">Resumen financiero</h3>
    <div class="kv fin"><div><span>Monto financiado</span><b>${esc(usd(R.financiado))}</b></div><div><span>Pagado desde el ${esc(corte)}</span><b>${esc(usd(R.pagado))}</b></div><div><span>Capital pendiente</span><b>${esc(usd(R.cap))}</b></div><div class="${R.venc>0.005?'v':''}"><span>Cuotas vencidas</span><b>${esc(usd(R.venc))}</b></div>
-   <div class="${R.mora>0.005?'v':''}"><span>Interés moratorio</span><b>${esc(usd(R.mora))}</b>${B.M.tasa?'':'<small class="meta">tasa sin configurar</small>'}</div><div class="${R.deudaVenc>0.005?'v':''}"><span>Deuda vencida total</span><b>${esc(usd(R.deudaVenc))}</b></div><div><span>Saldo deudor actualizado</span><b>${esc(usd(R.saldoAct))}</b></div><div><span>Último pago</span><b>${R.ult?esc(usd(R.ult.monto))+' · '+esc(dm(R.ult.fecha)):'—'}</b></div>
+   <div class="${R.moraPend>0.005?'v':''}"><span>Interés moratorio generado</span><b>${esc(usd(R.mora))}</b><small class="meta">${B.ME.sinDesglose?'falta el desglose de la cuota':R.mora>0.005?'pendiente '+esc(usd(R.moraPend)):'1 % mensual'}</small></div><div class="${R.deudaVenc>0.005?'v':''}"><span>Deuda vencida total</span><b>${esc(usd(R.deudaVenc))}</b></div><div><span>Saldo deudor actualizado</span><b>${esc(usd(R.saldoAct))}</b></div><div><span>Último pago</span><b>${R.ult?esc(usd(R.ult.monto))+' · '+esc(dm(R.ult.fecha)):'—'}</b></div>
    <div><span>Por validar</span><b>${R.pend.length?esc(usd(R.pendM))+' · '+R.pend.length:'—'}</b></div></div>
    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px"><h3 class="sec" style="margin:0">Historial de pagos</h3><button class="btn o sm" data-fxl="${id}">Descargar Excel</button></div>
    ${pays.length?`<div class="tbl" style="margin-top:8px"><table class="hp"><thead><tr><th scope="col">Fecha de pago</th><th scope="col">N.º de cuota</th><th scope="col">Referencia</th><th scope="col">Método</th><th scope="col" class="r">Monto</th><th scope="col">Estado</th><th scope="col"><span class="vh">Comprobante</span></th></tr></thead><tbody>
@@ -347,37 +363,37 @@ function seccionFinanciera(c,k){const R=resumenFin(c,k),B=R.B,id=esc(c.id),corte
    <p class="meta" style="margin:8px 0 0">Validado ${esc(usd(tv))} · por validar ${esc(usd(tp))} · total registrado ${esc(usd(tt))} · ${pays.length} ${pays.length===1?'operación':'operaciones'}</p>`:'<p class="meta">Todavía no hay pagos registrados.</p>'}
    <details class="bal"><summary><h3 class="sec" style="margin:0">Balance financiero</h3><span class="meta">Evolución de la deuda desde el ${esc(corte)}</span></summary>
     ${B.filas.length?`<div class="tbl" style="margin-top:8px"><table class="bt2"><thead><tr><th scope="col">Fecha</th><th scope="col">Movimiento</th><th scope="col" class="r">Monto de cuota</th><th scope="col" class="r">Interés (%)</th><th scope="col" class="r">Monto del interés</th><th scope="col" class="r">Deuda acumulada</th><th scope="col" class="r">Pago o abono</th><th scope="col" class="r">Deuda pendiente</th><th scope="col" class="r">Saldo deudor total</th></tr></thead><tbody>${B.filas.map(fila).join('')}</tbody></table></div>`:'<p class="meta">Aún no hay cuotas vencidas ni pagos que mostrar.</p>'}
-    <p class="meta" style="margin:8px 0 0">${B.M.tasa?`Mora: ${esc(String(B.M.tasa).replace('.',','))}% ${B.M.tipo==='diaria'?'diario':'mensual'} sobre cuotas vencidas${B.M.gracia?', después de '+B.M.gracia+' días de gracia':''}. `:'La tasa de mora no está configurada, por eso el interés sale en cero. '}Los pagos validados se aplican a la cuota más antigua. Las referencias están en el historial de pagos.</p>
+    <p class="meta" style="margin:8px 0 0">Política de cobro: mora del ${esc(String(B.M.tasa).replace('.',','))} % mensual desde el día de cobro, sin período de gracia, sobre capital y otros gastos vencidos (sin intereses, sin mora anterior y sin capital futuro). Se liquidan solo los meses completos; ${B.ME.frac?'la fracción del mes en curso queda pendiente del método de prorrateo que defina Finanzas. ':''}Los pagos cubren primero la mora y luego la cuota más antigua.${B.ME.sinDesglose?' <b>Para calcular la mora falta cargar en el crédito el monto de capital + otros gastos de cada cuota.</b>':''}</p>
     ${S.super||isVal()?`<button class="btn o sm" style="margin-top:8px" data-mora="1">Configurar mora</button>`:''}</details>`}
 async function excelFicha(id){const c=S.cred.find(x=>x.id===id);if(!c||!window.XLSX){toast('No se pudo preparar el Excel.');return}const k=calc(c),B=balance(c,k);
   const pays=S.pagos.filter(p=>p.creditoId===id).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
   const wb=XLSX.utils.book_new(),add=(n,rows)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=rows[0].map((h,i)=>({wch:Math.min(40,Math.max(10,...rows.map(r=>String(r[i]??'').length+2)))}));XLSX.utils.book_append_sheet(wb,ws,n)};
   add('Historial de pagos',[['Fecha de pago','N.º de cuota','Referencia','Método','Monto US$','Estado','Recibo','Registró','Fecha de registro'],...pays.map(p=>{const v=S.val[p.id]||{};return [dmy(p.fecha),cuotaDePago(B,p),p.referencia||'',p.metodo||'',+p.monto||0,estLbl(estadoPago(p)),v.recibo?fmtN(v.recibo.numero):'',nameOf(p.por),p.en?dmy(localDay(p.en))+' '+localTime(p.en):'']})]);
-  add('Balance financiero',[['Fecha','Movimiento','Monto de cuota','Interés (%)','Monto del interés','Deuda acumulada','Pago o abono','Deuda pendiente','Saldo deudor total'],...B.filas.map(f=>[dmy(f.fecha),f.tipo==='cuota'?f.n:f.tipo==='pago'?'Pago '+f.n:'Interés de mora',f.cuota||'',f.tipo==='mora'?f.pct/100:'',f.interes||'',f.acum,f.pago||'',f.pend,f.saldo])]);
+  add('Balance financiero',[['Fecha','Movimiento','Monto de cuota','Interés (%)','Monto del interés','Deuda acumulada','Pago o abono','Deuda pendiente','Saldo deudor total'],...B.filas.map(f=>[dmy(f.fecha),f.tipo==='cuota'?f.n:f.tipo==='pago'?'Pago '+f.n:'Mora · '+f.n+' (base '+f.base+')',f.cuota||'',f.tipo==='mora'?f.pct/100:'',f.interes||'',f.acum,f.pago||'',f.pend,f.saldo])]);
   try{await downloads.save({filename:'Historial_'+(c.cliente||'cliente').replace(/\s+/g,'_')+'_'+today()+'.xlsx',data:new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})])});toast('Excel descargado.')}catch(er){if(er.code!=='declined')toast('No se pudo descargar.')}}
 function formMora(){const m=moraCfg();
-  open('Interés de mora',`<form class="form" id="fm" novalidate><div class="two"><div class="f"><label for="m_t">Tasa (%)</label><input id="m_t" inputmode="decimal" value="${m.tasa?esc(String(m.tasa).replace('.',',')):''}" placeholder="0"></div><div class="f"><label for="m_k">Tipo</label><select id="m_k"><option value="mensual" ${m.tipo==='mensual'?'selected':''}>Mensual</option><option value="diaria" ${m.tipo==='diaria'?'selected':''}>Diaria</option></select></div></div>
-   <div class="f"><label for="m_g">Días de gracia</label><input id="m_g" inputmode="numeric" value="${m.gracia||0}"><span class="hint">0 = la mora corre desde el primer día de atraso.</span></div></form>`,
+  open('Tasa de mora',`<p class="meta" style="margin:-6px 0 14px">Según el manual de políticas confirmado por Dirección el 02/12/2026: 1 % mensual, sin período de gracia, desde el día de cobro.</p><form class="form" id="fm" novalidate><div class="f"><label for="m_t">Tasa mensual (%)</label><input id="m_t" inputmode="decimal" value="${esc(String(m.tasa).replace('.',','))}"><span class="hint">Cámbiala solo si Dirección modifica la política.</span></div></form>`,
    `<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fm" id="m_s">Guardar</button>`);
-  $('fm').onsubmit=async e=>{e.preventDefault();const t=parseNum($('m_t').value)||0,g=Math.max(0,Math.round(parseNum($('m_g').value)||0));$('m_s').disabled=true;
-    try{await db.doc('config/mora').set({tasa:t,tipo:$('m_k').value,gracia:g,por:S.uid,en:nowIso()});close();toast('Tasa de mora guardada.')}catch(er){$('m_s').disabled=false;toast('No se pudo guardar. Solo Administración puede cambiarla.')}}}
+  $('fm').onsubmit=async e=>{e.preventDefault();const t=parseNum($('m_t').value);if(!(t>=0)){$('m_t').setAttribute('aria-invalid','true');return}$('m_s').disabled=true;
+    try{await db.doc('config/mora').set({tasa:t,tipo:'mensual',gracia:0,por:S.uid,en:nowIso()});close();toast('Tasa de mora guardada.')}catch(er){$('m_s').disabled=false;toast('No se pudo guardar. Solo Administración puede cambiarla.')}}}
 /* ---- gestiones ---- */
 function formGestion(id){const c=S.cred.find(x=>x.id===id)||cn(id);const k=c.id?calc(c):null;const pv=c.id&&k?preventiva(c,k):null,sg=c.id&&k?sinGestion(c,k):null;let auto='';
   const body=`<p class="meta" style="margin:-6px 0 14px">${esc(c.cliente)}${k&&k.venc>0.005?' · vencido '+esc(usd(k.venc))+(k.desde?', '+(-daysTo(k.desde))+' días de atraso':''):''}${pv?' · alerta '+esc(pv.l.toLowerCase()):''}</p><form class="form" id="fg" novalidate>
    <fieldset class="f" style="border:0;padding:0;margin:0"><legend class="lb" style="padding:0;margin-bottom:6px;font-weight:700;font-size:14px">Canal de contacto</legend><div class="radios">${CANALES.map((m,i)=>`<label><input type="radio" name="g_t" value="${m}" ${i===0?'checked':''}><span>${m}</span></label>`).join('')}</div></fieldset>
    <fieldset class="f" style="border:0;padding:0;margin:0"><legend class="lb" style="padding:0;margin-bottom:6px;font-weight:700;font-size:14px">Resultado</legend><div class="radios">${RESULTADOS.map(m=>`<label><input type="radio" name="g_r" value="${m}"><span>${m}</span></label>`).join('')}</div><span class="er" id="e_r" hidden>Elige el resultado de la gestión.</span></fieldset>
-   <div class="two" id="promBox" hidden><div class="f"><label for="g_f">Fecha prometida</label><input id="g_f" type="date" min="${today()}" aria-describedby="e_f"><span class="er" id="e_f" hidden></span></div><div class="f"><label for="g_m">Monto comprometido</label><div class="money"><input id="g_m" type="text" inputmode="decimal" placeholder="0,00" aria-describedby="e_m"></div><span class="er" id="e_m" hidden>Indica el monto comprometido.</span></div></div>
+   <div class="two" id="promBox" hidden><div class="f"><label for="g_f">Fecha prometida</label><input id="g_f" type="date" min="${today()}" aria-describedby="e_f"><span class="er" id="e_f" hidden></span></div><div class="f"><label for="g_m">Monto comprometido</label><div class="money"><input id="g_m" type="text" inputmode="decimal" placeholder="0,00" aria-describedby="e_m"></div><span class="er" id="e_m" hidden>Indica el monto comprometido.</span></div><fieldset class="f" style="border:0;padding:0;margin:0;grid-column:1/-1"><legend style="padding:0;margin-bottom:6px;font-weight:700;font-size:14px">Conceptos que cubrirá</legend><div class="radios">${['Mora','Cuota vencida','Cuota próxima','Otros gastos'].map(m=>`<label><input type="checkbox" name="g_c" value="${m}"><span>${m}</span></label>`).join('')}</div><span class="er" id="e_c" hidden>Marca al menos un concepto.</span></fieldset></div>
    <div class="f"><label for="g_n">Observaciones</label><textarea id="g_n" rows="3" placeholder="Elige un resultado para ver la nota sugerida"></textarea><span class="hint">La nota sugerida se puede editar.</span></div>
-   <div class="f"><label for="g_p">Próxima gestión <span class="hint">(opcional)</span></label><input id="g_p" type="date" min="${today()}"></div>
-   <p class="hint" style="margin:0">Registrar "Pago parcial" o "Pagó completo" no cambia el saldo: el pago se registra aparte y Administración lo valida.</p></form>`;
+   <div class="f"><label for="g_p">Próxima gestión</label><input id="g_p" type="date" min="${today()}" aria-describedby="e_p"><span class="er" id="e_p" hidden>Indica la fecha de la próxima gestión.</span></div>
+   <p class="hint" style="margin:0">Registrar "Pago parcial" o "Pagó completo" no cambia el saldo: el pago se registra aparte y lo confirma otra persona. La promesa no cambia la fecha de cobro, la tasa ni los saldos. Cobranza no puede conceder gracia, descuentos ni cambios de tasa sin autorización documentada.</p></form>`;
   open('Anotar gestión',body,`<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fg" id="g_s">Guardar gestión</button>`);
   const sync=()=>{const r=document.querySelector('input[name=g_r]:checked');const v=r?r.value:'';$('promBox').hidden=v!=='Promesa de pago';if(r)$('e_r').hidden=true;const n=$('g_n');if(v&&(n.value.trim()===''||n.value===auto)){auto=NOTAS[v]||'';n.value=auto}};
   document.querySelectorAll('input[name=g_r]').forEach(r=>r.onchange=sync);
   $('fg').onsubmit=async e=>{e.preventDefault();const r=document.querySelector('input[name=g_r]:checked');if(!r){$('e_r').hidden=false;document.querySelector('input[name=g_r]').focus();return}
     const res=r.value,pf=$('g_f').value,pm=parseMonto($('g_m').value);
-    if(res==='Promesa de pago'){if(!pf){$('e_f').hidden=false;$('e_f').textContent='Indica para cuándo se comprometió a pagar.';$('g_f').setAttribute('aria-invalid','true');$('g_f').focus();return}if(!(pm>0)){$('e_m').hidden=false;$('g_m').setAttribute('aria-invalid','true');$('g_m').focus();return}}
+    if(res==='Promesa de pago'){if(!pf){$('e_f').hidden=false;$('e_f').textContent='Indica para cuándo se comprometió a pagar.';$('g_f').setAttribute('aria-invalid','true');$('g_f').focus();return}if(!(pm>0)){$('e_m').hidden=false;$('g_m').setAttribute('aria-invalid','true');$('g_m').focus();return}if(!document.querySelector('input[name=g_c]:checked')){$('e_c').hidden=false;return}}
+    if(res!=='Pagó completo'&&!$('g_p').value){$('e_p').hidden=false;$('g_p').setAttribute('aria-invalid','true');$('g_p').focus();return}
     $('g_s').disabled=true;
-    const o={creditoId:id,tipo:document.querySelector('input[name=g_t]:checked').value,resultado:res,promesaFecha:res==='Promesa de pago'?pf:'',promesaMonto:res==='Promesa de pago'?pm:0,nota:$('g_n').value.trim(),proxGestion:$('g_p').value||'',vencido:k?Math.round(k.venc*100)/100:0,diasMora:k&&k.venc>0.005&&k.desde?-daysTo(k.desde):0,alerta:pv?pv.l:'',fecha:today(),por:S.uid,en:nowIso()};
+    const o={creditoId:id,tipo:document.querySelector('input[name=g_t]:checked').value,resultado:res,promesaFecha:res==='Promesa de pago'?pf:'',promesaMonto:res==='Promesa de pago'?pm:0,promesaConceptos:res==='Promesa de pago'?[...document.querySelectorAll('input[name=g_c]:checked')].map(x=>x.value):[],nota:$('g_n').value.trim(),proxGestion:$('g_p').value||'',vencido:k?Math.round(k.venc*100)/100:0,diasMora:k&&k.venc>0.005&&k.desde?-daysTo(k.desde):0,alerta:pv?pv.l:'',fecha:today(),por:S.uid,en:nowIso()};
     try{await db.collection('gestiones').add(o);close();toast('Gestión guardada.')}catch(er){$('g_s').disabled=false;toast('No se pudo guardar la gestión. Inténtalo de nuevo.')}};
 }
 /* ---- reportes ---- */
@@ -425,7 +441,7 @@ function formDest(t){const v=(S.repDest||{})[t]||'';open('Destinatarios · '+RTN
   $('fd2').onsubmit=async e=>{e.preventDefault();const l=$('d_e').value.split(/[,;\s]+/).filter(Boolean);if(l.some(x=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))){$('e_de').hidden=false;return}$('d_s2').disabled=true;
     try{await db.doc('config/reportes').set({...(S.repDest||{}),[t]:l.join(', '),por:S.uid,en:nowIso()});close();toast('Destinatarios guardados.')}catch(er){$('d_s2').disabled=false;toast('No se pudo guardar. Solo Administración puede cambiarlos.')}}}
 
-const FIELDS=[['cliente','Cliente','text',1],['cedula','CI / RIF','text'],['correo','Correo','email'],['telefono','Teléfono','tel'],['direccion','Dirección','text'],['fechaVenta','Fecha de venta','date'],['precio','Precio de venta (US$)','number'],['financiado','Monto financiado (US$)','number'],['vehiculo','Vehículo','text'],['anio','Año','number'],['placa','Placa','text'],['origen','Cartera','sel'],['cuota','Cuota mensual (US$)','number'],['dia','Día de cobro','number'],['proximo','Fecha de la próxima cuota','date'],['cuotasRest','Cuotas que faltan','number'],['vencido','Vencido al corte (US$)','number'],['vencidoDesde','Vencido desde','date'],['ajuste','Ajuste a la próxima cuota (US$)','number'],['saldo','Saldo al corte (US$)','number'],['corte','Fecha de corte','date']];
+const FIELDS=[['cliente','Cliente','text',1],['cedula','CI / RIF','text'],['correo','Correo','email'],['telefono','Teléfono','tel'],['direccion','Dirección','text'],['fechaVenta','Fecha de venta','date'],['precio','Precio de venta (US$)','number'],['financiado','Monto financiado (US$)','number'],['vehiculo','Vehículo','text'],['anio','Año','number'],['placa','Placa','text'],['origen','Cartera','sel'],['cuota','Cuota mensual (US$)','number'],['baseMora','Capital + otros gastos por cuota (base de mora, US$)','number'],['dia','Día de cobro','number'],['proximo','Fecha de la próxima cuota','date'],['cuotasRest','Cuotas que faltan','number'],['vencido','Vencido al corte (US$)','number'],['vencidoDesde','Vencido desde','date'],['ajuste','Ajuste a la próxima cuota (US$)','number'],['saldo','Saldo al corte (US$)','number'],['corte','Fecha de corte','date']];
 function formCredito(id){
   const c=id?S.cred.find(x=>x.id===id):{origen:'Llévatelo',corte:today(),proximo:today(),cuotasRest:0,vencido:0,ajuste:0};
   const body=`<p class="meta" style="margin:-6px 0 14px">Los pagos validados desde la fecha de corte se descuentan solos. Un ajuste negativo es un adelanto; uno positivo, un faltante que se suma a la próxima cuota.</p><form class="form" id="fc" novalidate><div class="two">${FIELDS.map(([k,l,t,req])=>`<div class="f"><label for="c_${k}">${l}</label>${t==='sel'?`<select id="c_${k}"><option ${c[k]==='Llévatelo'?'selected':''}>Llévatelo</option><option ${c[k]==='Vegas'?'selected':''}>Vegas</option></select>`:`<input id="c_${k}" type="${t}" ${t==='number'?'step="0.01" inputmode="decimal"':''} ${req?'required':''} value="${esc(c[k]??'')}">`}</div>`).join('')}
@@ -467,7 +483,8 @@ function letras(n){
 }
 function alloc(c,monto){
   const k=calc(c),L=[];let r=Math.round(monto*100)/100;
-  if(k.sinPlan)return [['Abono al saldo del vehículo '+(c.placa||''),r]];
+  const mp=k.me?k.me.pend:0;if(mp>0.005&&r>0){const a=Math.min(r,mp);L.push(['Pago de interés de mora'+(a+0.005<mp?' (parcial)':''),a]);r-=a}
+  if(k.sinPlan){if(r>0.005)L.push(['Abono al saldo del vehículo '+(c.placa||''),r]);return L.map(([d,m])=>[d,Math.round(m*100)/100])}
   if(k.venc>0.005&&r>0){const a=Math.min(r,k.venc);L.push([(a+0.005<k.venc?'Abono parcial a cuota vencida':'Pago de cuota vencida')+(k.desde?' de '+mesDe(k.desde):''),a]);r-=a}
   if(r>0.005&&k.prox){const a=Math.min(r,k.mprox);L.push([(a+0.005<k.mprox?'Abono parcial a cuota financiera de ':'Pago de cuota financiera de ')+mesDe(k.prox)+' (vence '+dmy(k.prox)+')',a]);r-=a}
   if(r>0.005)L.push(['Abono adelantado a cuotas siguientes / aporte extra a capital',r]);
@@ -536,7 +553,7 @@ async function bajarRecibo(pid){
   catch(er){if(er&&er.code==='declined')return false;toast('No se pudo generar el recibo. Inténtalo de nuevo.');return false}
 }
 function formValidar(pid){
-  const p=S.pagos.find(x=>x.id===pid);if(!p)return;const c=S.cred.find(x=>x.id===p.creditoId)||cn(p.creditoId);
+  const p=S.pagos.find(x=>x.id===pid);if(!p)return;if(p.por&&p.por===S.uid){toast('Tú registraste este pago: según la política, lo debe confirmar otra persona.');return}const c=S.cred.find(x=>x.id===p.creditoId)||cn(p.creditoId);
   const L=alloc(c,+p.monto||0),num=nextRecibo();let tasa='';try{tasa=localStorage.getItem('cob_tasa')||''}catch{}
   const obs='Pago recibido por '+p.metodo+(p.referencia?', referencia '+p.referencia:'')+', el '+dmy(p.fecha)+'.'+(p.nota?' '+p.nota:'');
   const falta=!c.cedula||!c.direccion;
@@ -1034,7 +1051,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261202h';
+const APP_V='20261202i';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
