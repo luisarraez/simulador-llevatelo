@@ -604,6 +604,7 @@ function formRes(id){const a=anGet(id);if(!a)return;const r=a.resultado||{};
 window.cycSyncAnalisis=async(lista,opt)=>{
   if(!fs||!S.uid||!(S.super||S.mods.includes('credito')||S.mods.includes('admin')))throw new Error('Sin sesión o sin permiso para Crédito');
   if(!Array.isArray(lista))throw new Error('La lista debe ser un arreglo');
+  llvTouch();
   const completa=!opt||opt.completa!==false,now=nowIso(),col=fs.collection(PFX+'analisis');
   const t=(v,n)=>String(v??'').trim().slice(0,n),m=v=>{if(v==null||v==='')return null;const x=parseNum(v);return isFinite(x)?x:null};
   const snap=await col.get(),cur={};snap.forEach(d=>{if(d.id!=='_sync')cur[d.id]=d.data()});
@@ -855,7 +856,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261202b';
+const APP_V='20261202c';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
@@ -946,7 +947,11 @@ async function vigilarEquipo(em){
   devUnsub=ref.onSnapshot(d=>{const e=d.exists?d.data().estado:'eliminado';
     if(e==='aprobado'){S.devOk=true;entrar()}else{S.devOk=false;if(started){unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];started=false;S.loaded=false;$('app').hidden=true}gate(e==='pendiente'?'device':'devoff')}},()=>gate('error','No se pudo verificar este equipo.'));
 }
+/* El simulador de aliados (mismo dominio) cierra la sesión tras 2 h sin actividad; marcamos actividad aquí también. */
+function llvTouch(){try{localStorage.setItem('llv-act',String(Date.now()))}catch(e){}}
+llvTouch();{let l=0;['pointerdown','keydown','scroll','touchstart'].forEach(ev=>addEventListener(ev,()=>{const n=Date.now();if(n-l>30000){l=n;llvTouch()}},{passive:true}))}
 async function onUser(u){
+  if(u)llvTouch();
   if(perfilUnsub){perfilUnsub();perfilUnsub=null}
   if(!u)return gate('login');
   const em=(u.email||'').toLowerCase();
