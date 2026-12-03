@@ -542,7 +542,7 @@ function anCard(a,cu){
     <div class="meta">${a.cedula?'CI '+esc(a.cedula):'Sin cédula'}${a.dashminId?' · '+esc(a.dashminId):''}${fecha?' · recibida '+esc(fecha):''}</div>
     <div class="meta">${esc(a.correo||'')}${a.correo&&a.telefono?' · ':''}${esc(a.telefono||'')}</div>
     ${c&&c.nota?`<div class="meta" style="margin-top:4px">Nota de cumplimiento: ${esc(c.nota)}</div>`:''}</div></div>
-   ${cu?'':`<div><span class="lbl">Capacidad mensual</span>${cap==null?'<span class="meta">Sin datos</span>':`<div class="amt">${esc(usd(cap))}</div><div style="margin-top:4px">${nc?'<span class="tag t-v">Menos de US$300</span>':'<span class="tag t-ok">Califica</span>'}</div>`}
+   ${cu?'':`<div><span class="lbl">Capacidad mensual</span>${cap==null?'<span class="meta">Sin datos</span>':`<div class="acap">${esc(usd(cap))}</div><div style="margin-top:4px">${nc?'<span class="tag t-v">Menos de US$300</span>':'<span class="tag t-ok">Califica</span>'}</div>`}
     <div class="meta" style="margin-top:6px">Ingreso ${a.ingresos!=null&&a.ingresos!==''?esc(usd(a.ingresos)):'—'} · gastos ${a.gastos!=null&&a.gastos!==''?esc(usd(a.gastos)):'—'}</div></div>`}
    <div><span class="lbl">Estado</span>${badge}${by}${next?`<div class="next">${next}</div>`:''}</div>
    <div class="act">${act}</div>
@@ -885,7 +885,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261202d';
+const APP_V='20261202e';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
