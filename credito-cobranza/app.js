@@ -482,16 +482,23 @@ const seeAnalisis=()=>S.super||['credito','admin','cumplimiento'].some(m=>S.mods
 function capacidad(i,g){i=+i||0;g=+g||0;if(!i)return null;return Math.round(Math.max(0,Math.min(i*0.3,(i-g)*0.7))*100)/100}
 function capOf(a){const c=capacidad(a.ingresos,a.gastos);return c!=null?c:(a.capacidadDashmin!=null&&a.capacidadDashmin!==''?+a.capacidadDashmin:null)}
 const est=a=>a.estado||'por_aprobar';
+const noCal=a=>{const c=a.resultado&&a.resultado.capacidad!=null?+a.resultado.capacidad:capOf(a);return c!=null&&c<300};
 const AN_FN={
-  por_aprobar:a=>est(a)==='por_aprobar'&&a.enDashmin!==false,
+  por_aprobar:a=>est(a)==='por_aprobar'&&a.enDashmin!==false&&!noCal(a),
+  no_califica:a=>est(a)==='por_aprobar'&&a.enDashmin!==false&&noCal(a),
   documentos_aprobados:a=>est(a)==='documentos_aprobados',
   cumplimiento_ok:a=>est(a)==='cumplimiento_ok',
   resultado:a=>est(a)==='resultado',
   rechazado_cumplimiento:a=>est(a)==='rechazado_cumplimiento',
   fuera:a=>est(a)==='por_aprobar'&&a.enDashmin===false,
   revisadas:a=>['cumplimiento_ok','rechazado_cumplimiento','resultado'].includes(est(a))&&!!a.cumplimiento};
-const AN_F=[['por_aprobar','Por aprobar'],['documentos_aprobados','En cumplimiento'],['cumplimiento_ok','Listas para Acredita'],['resultado','Con resultado'],['rechazado_cumplimiento','Rechazadas por cumplimiento'],['fuera','Ya no están en Por aprobar']];
+const STEPS=[['por_aprobar','Paso 1','Revisión de documentos','Crédito revisa los 8 documentos'],['documentos_aprobados','Paso 2','Cumplimiento','Agile Check y veredicto'],['cumplimiento_ok','Paso 3','Acredita','Envío del link y puntaje'],['resultado','Paso 4','Decisión','Resultado final']];
+const SUBF=[['no_califica','No califican por capacidad'],['rechazado_cumplimiento','Rechazadas por cumplimiento'],['fuera','Ya no están en Por aprobar']];
+const AN_F=[...STEPS,...SUBF];
 const CU_F=[['documentos_aprobados','Por revisar'],['revisadas','Revisadas']];
+const IC={ia:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>'};
+const alertHi=x=>/no llega|no califica|no coincide|OFAC|sancion|baja|inválid|9 dígitos|PEP|DGCIM|SEBIN/i.test(x);
+const fmtF=s=>s?dmy(String(s).slice(0,10)):'';
 const DEC={aprobado:['Aprobado','t-ok'],condicional:['Aprobado con condiciones','t-p'],rechazado:['Rechazado','t-v']};
 function decidir(r){
   if(r.capacidad!=null&&r.capacidad<300)return ['rechazado','Capacidad menor a US$300 al mes'];
@@ -506,69 +513,91 @@ function acredMsg(a,link){const n=String(a.nombre||'').trim().split(/\s+/)[0]||'
 function credito(){
   if(!seeAnalisis())return creditoScore();
   const n=anList().filter(AN_FN.por_aprobar).length;
-  const seg=`<div class="chips" role="group" aria-label="Secciones de Crédito" style="margin-bottom:14px"><button class="chip" data-ct="sol" aria-pressed="${S.ct!=='score'}">Análisis de solicitudes <span class="c">${n}</span></button><button class="chip" data-ct="score" aria-pressed="${S.ct==='score'}">Score de cartera</button></div>`;
+  const seg=`<div class="chips" role="group" aria-label="Secciones de Crédito" style="margin-bottom:14px;flex-wrap:wrap"><button class="chip" data-ct="sol" aria-pressed="${S.ct!=='score'}">Análisis de solicitudes <span class="c">${n}</span></button><button class="chip" data-ct="score" aria-pressed="${S.ct==='score'}">Score de cartera</button></div>`;
   return seg+(S.ct==='score'?creditoScore():analisis(false));
 }
 function cumplimiento(){return analisis(true)}
+function anCard(a,cu){
+  const e=est(a),id=esc(a.id),c=a.cumplimiento,l=a.linkEnviado,r=a.resultado,nc=noCal(a);
+  const cap=r&&r.capacidad!=null?+r.capacidad:capOf(a);
+  const quien=(p,en)=>p?`<div class="meta">${esc(nameOf(p))} · ${esc(dmy(localDay(en)))}</div>`:'';
+  let badge,next='';
+  if(e==='resultado'&&r){const d=DEC[r.decision]||['—','t-n'];badge=`<span class="tag ${d[1]}">${d[0]}</span>`;next=`Puntaje Acredita ${esc(r.score)} · ${esc(r.motivo||'')}`}
+  else if(e==='rechazado_cumplimiento'){badge='<span class="tag t-v">Rechazada por cumplimiento</span>';next='Solicitud cerrada'}
+  else if(e==='cumplimiento_ok'){badge=`<span class="tag t-ok">Cumplimiento aprobado</span>${c&&c.pep?' <span class="tag t-b">PEP</span>':''}`;next=nc?'':(l&&l.en?`Link enviado el ${esc(dm(localDay(l.en)))} · Siguiente: cargar el puntaje`:'Siguiente: enviar el link de Acredita')}
+  else if(e==='documentos_aprobados'){badge='<span class="tag t-b">Documentos aprobados</span>';next='Siguiente: veredicto de Cumplimiento'}
+  else{badge='<span class="tag t-n">Por aprobar</span>';next=a.enDashmin===false?'Ya no aparece en Por aprobar en dashmin':(nc?'':'Siguiente: Crédito revisa los documentos en dashmin')}
+  const by=e==='documentos_aprobados'?quien(a.docsPor,a.docsEn):(['cumplimiento_ok','rechazado_cumplimiento'].includes(e)&&c?quien(c.por,c.en):(e==='resultado'&&r?quien(r.por,r.en):''));
+  const blockMsg='<div class="block" role="note">No califica: capacidad menor a US$300 al mes</div>';
+  let act='';
+  if(cu){if(canCump()&&['documentos_aprobados','cumplimiento_ok','rechazado_cumplimiento'].includes(e))act=`<button class="btn ${e==='documentos_aprobados'?'':'o '}sm" data-cump="${id}">${e==='documentos_aprobados'?'Dar veredicto':'Cambiar veredicto'}</button>`}
+  else if(e==='por_aprobar'){act=nc?blockMsg:(canDocs()?`<button class="btn sm" data-docok="${id}">Documentos aprobados</button>`:'')}
+  else if(e==='documentos_aprobados'){act=(canCump()?`<button class="btn sm" data-cump="${id}">Veredicto de cumplimiento</button>`:'')+(canDocs()?`<button class="btn o sm" data-docundo="${id}">Deshacer aprobación</button>`:'')}
+  else if(e==='cumplimiento_ok'){act=nc?blockMsg:(canDocs()?`<button class="btn sm" data-anlink="${id}">${l&&l.en?'Reenviar link':'Enviar link de Acredita'}</button><button class="btn o sm" data-anres="${id}">Cargar puntaje</button>`:'')}
+  else if(e==='resultado'){act=canDocs()?`<button class="btn o sm" data-anres="${id}">Editar resultado</button>`:''}
+  const al=a.alertas||[];
+  const fecha=fmtF(a.fechaSolicitud)||(a.creado?dmy(localDay(a.creado)):'');
+  return `<li class="anc${cu?' cu':''}">
+   <div class="who"><span class="av" aria-hidden="true">${esc(initials(a.nombre))}</span><div><div class="nm">${esc(a.nombre||'Sin nombre')}</div>
+    <div class="meta">${a.cedula?'CI '+esc(a.cedula):'Sin cédula'}${a.dashminId?' · '+esc(a.dashminId):''}${fecha?' · recibida '+esc(fecha):''}</div>
+    <div class="meta">${esc(a.correo||'')}${a.correo&&a.telefono?' · ':''}${esc(a.telefono||'')}</div>
+    ${c&&c.nota?`<div class="meta" style="margin-top:4px">Nota de cumplimiento: ${esc(c.nota)}</div>`:''}</div></div>
+   ${cu?'':`<div><span class="lbl">Capacidad mensual</span>${cap==null?'<span class="meta">Sin datos</span>':`<div class="amt">${esc(usd(cap))}</div><div style="margin-top:4px">${nc?'<span class="tag t-v">Menos de US$300</span>':'<span class="tag t-ok">Califica</span>'}</div>`}
+    <div class="meta" style="margin-top:6px">Ingreso ${a.ingresos!=null&&a.ingresos!==''?esc(usd(a.ingresos)):'—'} · gastos ${a.gastos!=null&&a.gastos!==''?esc(usd(a.gastos)):'—'}</div></div>`}
+   <div><span class="lbl">Estado</span>${badge}${by}${next?`<div class="next">${next}</div>`:''}</div>
+   <div class="act">${act}</div>
+   ${al.length||a.resumenIA?`<div class="alrt">${al.length?`<ul aria-label="Alertas">${al.map(x=>`<li class="${alertHi(x)?'hi':''}"><i aria-hidden="true"></i><span><span class="vh">${alertHi(x)?'Alerta importante: ':'Revisar: '}</span>${esc(x)}</span></li>`).join('')}</ul>`:'<span class="meta" style="flex:1">Sin alertas</span>'}${a.resumenIA?`<button class="ia" data-ia="${id}">${IC.ia}Ver análisis IA</button>`:''}</div>`:''}
+  </li>`;
+}
 function analisis(cu){
   const all=anList(),q=S.q.trim().toLowerCase(),F=cu?CU_F:AN_F,fk=cu?'cuf':'anf';
   const f=F.some(x=>x[0]===S[fk])?S[fk]:F[0][0];
   const sync=S.an.find(a=>a.id==='_sync');
-  const list=all.filter(AN_FN[f]).filter(a=>!q||((a.nombre||'')+' '+(a.cedula||'')+' '+(a.correo||'')).toLowerCase().includes(q))
-    .sort((x,y)=>(y.fechaSolicitud||'').localeCompare(x.fechaSolicitud||'')||(x.nombre||'').localeCompare(y.nombre||''));
-  const quien=(p,en)=>`<span class="meta">${esc(nameOf(p))}, ${esc(dmy(localDay(en)))}</span>`;
-  const estado=a=>{const e=est(a),c=a.cumplimiento;
-    if(e==='resultado'&&a.resultado){const r=a.resultado,d=DEC[r.decision]||['—','t-n'];return `<span class="tag ${d[1]}">${d[0]}</span><br><span class="meta">Puntaje ${esc(r.score)} · ${esc(r.motivo||'')}</span>`}
-    if(e==='rechazado_cumplimiento')return `<span class="tag t-v">Rechazado por cumplimiento</span><br>${c?quien(c.por,c.en):''}`;
-    if(e==='cumplimiento_ok'){const l=a.linkEnviado;return `<span class="tag t-ok">Cumplimiento aprobado</span>${c&&c.pep?' <span class="tag t-b">PEP</span>':''}<br>${c?quien(c.por,c.en):''}<br>${l&&l.en?`<span class="tag t-ok">Link enviado ${esc(dm(localDay(l.en)))}</span>`:'<span class="tag t-p">Falta enviar link de Acredita</span>'}`}
-    if(e==='documentos_aprobados')return `<span class="tag t-b">Documentos aprobados</span><br>${quien(a.docsPor,a.docsEn)}<br><span class="tag t-p">Esperando cumplimiento</span>`;
-    return `<span class="tag t-n">Por aprobar</span>${a.enDashmin===false?'<br><span class="meta">Ya no aparece en Por aprobar en dashmin</span>':''}`};
-  const col=b=>`<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start">${b.filter(Boolean).join('')}</div>`;
-  const accion=a=>{const e=est(a),id=esc(a.id);
-    if(cu)return canCump()&&['documentos_aprobados','cumplimiento_ok','rechazado_cumplimiento'].includes(e)?`<button class="btn ${e==='documentos_aprobados'?'':'o '}sm" data-cump="${id}">${e==='documentos_aprobados'?'Dar veredicto':'Cambiar veredicto'}</button>`:'';
-    if(e==='por_aprobar')return canDocs()?`<button class="btn sm" data-docok="${id}">Documentos aprobados</button>`:'';
-    if(e==='documentos_aprobados')return col([canCump()?`<button class="btn sm" data-cump="${id}">Veredicto de cumplimiento</button>`:'',canDocs()?`<button class="lnk meta" data-docundo="${id}">Deshacer aprobación</button>`:'']);
-    if(e==='cumplimiento_ok')return canDocs()?col([`<button class="btn sm" data-anlink="${id}">${a.linkEnviado&&a.linkEnviado.en?'Reenviar link':'Enviar link de Acredita'}</button>`,`<button class="btn o sm" data-anres="${id}">Cargar resultado</button>`]):'';
-    if(e==='resultado')return canDocs()?`<button class="btn o sm" data-anres="${id}">Editar resultado</button>`:'';
-    return ''};
-  const cap=a=>{const c=a.resultado&&a.resultado.capacidad!=null?+a.resultado.capacidad:capOf(a);if(c==null)return '<span class="meta">Sin datos</span>';return `<b>${esc(usd(c))}</b><br>${c>=300?'<span class="tag t-ok">Califica</span>':'<span class="tag t-v">Menos de US$300</span>'}`};
-  const nota=cu?'Aquí llegan las solicitudes con documentos aprobados por Crédito. Revisa al cliente en Agile Check y da tu veredicto. Si es PEP, haz la verificación más estricta antes de aprobar. Solo a los aprobados por cumplimiento se les envía el link de Acredita.'
-    :'Proceso manual por ahora: 1) Crédito revisa los 8 documentos en dashmin y marca "Documentos aprobados". 2) Cumplimiento da su veredicto. 3) Si cumplimiento aprueba, Crédito envía el link de Acredita por WhatsApp y correo. 4) Crédito carga el puntaje: 600 o más, aprobado; de 400 a 599, aprobado con 50% de inicial, 24 meses y fiador; menos de 400, rechazado. En dashmin la solicitud sigue en Por aprobar hasta que Ticz agregue el estado nuevo.';
-  return `<div class="fhead"><div><h2 style="font-size:28px">${cu?'Cumplimiento':'Análisis de solicitudes'}</h2><p class="meta" style="margin:4px 0 0">${cu?'Veredicto de cumplimiento antes de enviar Acredita.':'Solicitudes que están en Por aprobar en dashmin. '+(sync&&sync.sincronizado?'Última revisión: '+esc(dmy(localDay(sync.sincronizado)))+' a las '+esc(localTime(sync.sincronizado))+'.':'Todavía no se ha hecho la primera revisión.')}</p></div></div>
-  <div class="note" style="background:var(--gray);color:var(--ink)">${nota}</div>
-  <div class="chips" role="group" aria-label="Filtrar solicitudes">${F.map(([k,l])=>`<button class="chip" data-${fk}="${k}" aria-pressed="${f===k}">${l} <span class="c">${all.filter(AN_FN[k]).length}</span></button>`).join('')}</div>
-  <div class="tool"><div class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><label class="vh" for="q">Buscar solicitud</label><input id="q" type="search" placeholder="Buscar por nombre, cédula o correo" value="${esc(S.q)}" autocomplete="off">${S.q?'<button class="clr" id="qclr" aria-label="Borrar búsqueda">×</button>':''}</div></div>
-  ${list.length?`<div class="tbl"><table><thead><tr><th scope="col">Cliente</th>${cu?'':'<th scope="col" class="r">Ingresos y gastos</th><th scope="col">Capacidad mensual</th>'}<th scope="col">Solicitud</th><th scope="col">Estado</th><th scope="col"><span class="vh">Acción</span></th></tr></thead><tbody>
-  ${list.map(a=>`<tr><td><b>${esc(a.nombre||'Sin nombre')}</b><br><span class="meta">${a.cedula?'CI '+esc(a.cedula):'Sin cédula'}${a.ciudad?' · '+esc(a.ciudad):''}</span><br><span class="meta">${esc(a.correo||'')}${a.correo&&a.telefono?' · ':''}${esc(a.telefono||'')}</span>${a.cumplimiento&&a.cumplimiento.nota?`<br><span class="meta">Cumplimiento: ${esc(a.cumplimiento.nota)}</span>`:''}${(a.alertas||[]).length?`<div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">${a.alertas.slice(0,4).map(x=>`<span class="tag t-p" style="white-space:normal;line-height:1.35;padding:3px 10px">${esc(x)}</span>`).join('')}</div>`:''}${a.resumenIA?`<button class="lnk meta" style="margin-top:6px" data-ia="${esc(a.id)}">Ver análisis IA</button>`:''}</td>
-   ${cu?'':`<td class="r num">${a.ingresos!=null&&a.ingresos!==''?esc(usd(a.ingresos)):'—'}<br><span class="meta">gastos ${a.gastos!=null&&a.gastos!==''?esc(usd(a.gastos)):'—'}</span></td><td class="num">${cap(a)}</td>`}
-   <td class="meta">${a.fechaSolicitud?esc(dmy(String(a.fechaSolicitud).slice(0,10))):'—'}</td><td>${estado(a)}</td><td>${accion(a)}</td></tr>`).join('')}
-  </tbody></table></div>`:`<div class="empty"><b>${all.length?'Nada en este filtro':'Sin solicitudes todavía'}</b>${all.length?'Prueba con otro filtro o búsqueda.':'Aparecerán aquí cuando se haga la primera revisión de dashmin.'}</div>`}`;
+  const list=all.filter(AN_FN[f]).filter(a=>!q||((a.nombre||'')+' '+(a.cedula||'')+' '+(a.correo||'')+' '+(a.dashminId||'')).toLowerCase().includes(q))
+    .sort((x,y)=>(y.fechaSolicitud||y.creado||'').localeCompare(x.fechaSolicitud||x.creado||'')||(x.nombre||'').localeCompare(y.nombre||''));
+  const cnt=k=>all.filter(AN_FN[k]).length;
+  const head=`<div class="anh"><div><h2>${cu?'Cumplimiento':'Análisis de solicitudes'}</h2><p class="meta" style="margin:4px 0 0">${cu?'Revisa en Agile Check y da tu veredicto antes de que se envíe Acredita.':'Solicitudes de dashmin en Por aprobar. '+(sync&&sync.sincronizado?'Última revisión: '+esc(dmy(localDay(sync.sincronizado)))+', '+esc(localTime(sync.sincronizado))+'.':'Aún sin revisión.')}</p></div></div>`;
+  const how=cu?`<details class="how"><summary>Cómo dar el veredicto</summary><ol><li>Busca al cliente en Agile Check con nombre y cédula.</li><li>Sin coincidencias: Sí, apto. Coincidencia en listas restrictivas: No, se rechaza.</li><li>Si es PEP, haz la verificación más estricta (cargo, origen de fondos, medios adversos) antes de aprobar y márcalo.</li><li>Solo a los aprobados se les envía el link de Acredita.</li></ol></details>`
+    :`<details class="how"><summary>Cómo funciona el proceso</summary><ol><li>Crédito revisa los 8 documentos en dashmin y marca "Documentos aprobados". Con capacidad menor a US$300 la solicitud no avanza.</li><li>Cumplimiento revisa en Agile Check y da su veredicto.</li><li>Si cumplimiento aprueba, Crédito envía el link de Acredita por WhatsApp y correo.</li><li>Crédito carga el puntaje: 600 o más, aprobado; de 400 a 599, aprobado con 50% de inicial, máximo 24 meses y fiador; menos de 400, rechazado.</li></ol><p class="meta" style="margin:0 0 16px">En dashmin la solicitud sigue en Por aprobar hasta que Ticz agregue el estado nuevo.</p></details>`;
+  const nav=cu?`<div class="chips" role="group" aria-label="Filtrar solicitudes" style="flex-wrap:wrap">${F.map(([k,l])=>`<button class="chip" data-cuf="${k}" aria-pressed="${f===k}">${l} <span class="c">${cnt(k)}</span></button>`).join('')}</div>`
+    :`<ol class="pipe" aria-label="Etapas del análisis">${STEPS.map(([k,s,l,w])=>`<li><button data-anf="${k}" aria-pressed="${f===k}"><span class="ps">${s}</span><span class="pn">${cnt(k)}</span><span class="pl">${l}</span><span class="pw">${w}</span></button></li>`).join('')}</ol>
+     <div class="sub" role="group" aria-label="Otros filtros">${SUBF.map(([k,l])=>`<button data-anf="${k}" aria-pressed="${f===k}">${l} (${cnt(k)})</button>`).join('')}</div>`;
+  const search=`<div class="tool"><div class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><label class="vh" for="q">Buscar solicitud</label><input id="q" type="search" placeholder="Buscar por nombre, cédula, correo o ID" value="${esc(S.q)}" autocomplete="off">${S.q?'<button class="clr" id="qclr" aria-label="Borrar búsqueda">×</button>':''}</div></div>`;
+  const fx=F.find(x=>x[0]===f)||[];const fl=fx[2]||fx[1]||'';
+  const body=list.length?`<ul class="anl" aria-label="${esc(fl)}">${list.map(a=>anCard(a,cu)).join('')}</ul>`
+    :`<div class="empty"><b>${all.length?'No hay solicitudes aquí':'Sin solicitudes todavía'}</b>${all.length?(q?'Prueba con otra búsqueda.':'Cuando una solicitud llegue a esta etapa aparecerá aquí.'):'Aparecerán cuando se haga la primera revisión de dashmin.'}</div>`;
+  return head+how+nav+search+body;
 }
 const hist=(a,estado,nota)=>[...(a.historial||[]),{estado,fecha:nowIso(),por:S.uid,...(nota?{nota}:{})}].slice(-50);
 function verIA(id){const a=anGet(id);if(!a)return;open('Análisis IA · '+esc(a.nombre||''),`<p class="meta" style="margin:-6px 0 12px">Base para el analista, hecha con los datos de dashmin${a.analisisIAEn?' el '+esc(dmy(localDay(a.analisisIAEn)))+' a las '+esc(localTime(a.analisisIAEn)):''}. No reemplaza la revisión de los documentos.</p>${(a.alertas||[]).length?`<h3 class="sec">Alertas</h3><ul style="margin:0 0 12px;padding-left:18px">${a.alertas.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<h3 class="sec">Resumen</h3><div style="white-space:pre-wrap;line-height:1.5">${esc(a.resumenIA||'')}</div>`,`<button class="btn" type="button" data-close>Cerrar</button>`)}
-function formDocs(id){const a=anGet(id);if(!a)return;
-  open('Documentos aprobados',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)}${a.cedula?' · CI '+esc(a.cedula):''}. Confirma que revisaste los 8 documentos en dashmin y están bien. La solicitud pasa a Cumplimiento.</p><form class="form" id="fd" novalidate><div class="f"><label for="d_n">Nota <span class="hint">(opcional)</span></label><textarea id="d_n" placeholder="Ej.: ingresos respaldados con estados de cuenta"></textarea></div></form>`,
-   `<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fd" id="d_s">Marcar documentos aprobados</button>`);
-  $('fd').onsubmit=async e=>{e.preventDefault();$('d_s').disabled=true;const nota=$('d_n').value.trim().slice(0,500);
-    try{await db.doc('analisis/'+id).update({estado:'documentos_aprobados',docsPor:S.uid,docsEn:nowIso(),notaDocs:nota,historial:hist(a,'documentos_aprobados',nota)});close();toast('Documentos aprobados. La solicitud pasó a Cumplimiento.')}
+function anCtx(a){const al=a.alertas||[];return al.length?`<div class="ctx"><b style="font-size:14px">Alertas del análisis IA</b><ul>${al.map(x=>`<li class="meta">${alertHi(x)?'● ':'○ '}${esc(x)}</li>`).join('')}</ul>${a.resumenIA?`<details style="margin-top:8px"><summary class="lnk meta" style="cursor:pointer">Ver análisis completo</summary><div style="white-space:pre-wrap;margin-top:8px;font-size:14px;line-height:1.5">${esc(a.resumenIA)}</div></details>`:''}</div>`:''}
+function formDocs(id){const a=anGet(id);if(!a)return;if(noCal(a)){toast('No califica: capacidad menor a US$300 al mes.');return}
+  open('Aprobar documentos',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)}${a.cedula?' · CI '+esc(a.cedula):''}</p>${anCtx(a)}<form class="form" id="fd" novalidate><label class="tgl"><input type="checkbox" id="d_ok"><span><b>Revisé los 8 documentos en dashmin y están correctos</b><small>La solicitud pasa a Cumplimiento.</small></span></label><div class="f"><label for="d_n">Nota para Cumplimiento <span class="hint">(opcional)</span></label><textarea id="d_n" rows="3" placeholder="Ej.: ingresos respaldados con estados de cuenta"></textarea></div></form>`,
+   `<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fd" id="d_s" disabled>Aprobar documentos</button>`);
+  $('d_ok').addEventListener('change',()=>{$('d_s').disabled=!$('d_ok').checked});
+  $('fd').onsubmit=async e=>{e.preventDefault();if(!$('d_ok').checked)return;$('d_s').disabled=true;const nota=$('d_n').value.trim().slice(0,500);
+    try{await db.doc('analisis/'+id).update({estado:'documentos_aprobados',docsPor:S.uid,docsEn:nowIso(),notaDocs:nota,historial:hist(a,'documentos_aprobados',nota)});close();toast('Documentos aprobados. Pasó a Cumplimiento.')}
     catch(er){$('d_s').disabled=false;toast('No se pudo guardar. Revisa tu conexión o permisos.')}};
 }
 async function undoDocs(id){const a=anGet(id);if(!a)return;
   try{await db.doc('analisis/'+id).update({estado:'por_aprobar',docsPor:'',docsEn:'',historial:hist(a,'por_aprobar','Se deshizo la aprobación de documentos')});toast('La solicitud volvió a Por aprobar.')}catch(er){toast('No se pudo deshacer.')}}
-function formCump(id){const a=anGet(id);if(!a)return;const c=a.cumplimiento||{};
-  open('Veredicto de cumplimiento',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)}${a.cedula?' · CI '+esc(a.cedula):''}${a.correo?' · '+esc(a.correo):''}</p><form class="form" id="fk" novalidate>
-   <fieldset class="f" style="border:0;padding:0;margin:0 0 12px"><legend style="padding:0;margin-bottom:6px;font-weight:700;font-size:14px">¿Pasa cumplimiento?</legend>
-    <label style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="radio" name="k_v" value="si" ${c.veredicto!=='no'?'checked':''}> Sí, apto para continuar</label>
-    <label style="display:flex;gap:8px;align-items:center"><input type="radio" name="k_v" value="no" ${c.veredicto==='no'?'checked':''}> No, se rechaza</label></fieldset>
-   <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="k_p" ${c.pep?'checked':''}> Es PEP (pasó la verificación más estricta)</label>
-   <div class="f"><label for="k_n">Nota <span class="hint">(opcional; el cliente no la ve)</span></label><textarea id="k_n" placeholder="Ej.: sin coincidencias en Agile Check">${esc(c.nota||'')}</textarea></div></form>`,
+function formCump(id){const a=anGet(id);if(!a)return;const c=a.cumplimiento||{};const v0=c.veredicto||'';
+  open('Veredicto de cumplimiento',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)}${a.cedula?' · CI '+esc(a.cedula):''}${a.correo?' · '+esc(a.correo):''}</p>${anCtx(a)}<form class="form" id="fk" novalidate>
+   <fieldset class="rcs"><legend>¿Pasa cumplimiento?</legend>
+    <label class="rcard ok"><input type="radio" name="k_v" value="si" ${v0==='si'?'checked':''}><span><b>Sí, apto para continuar</b><small>Sin coincidencias, o PEP que pasó la verificación más estricta. Se habilita el envío de Acredita.</small></span></label>
+    <label class="rcard no"><input type="radio" name="k_v" value="no" ${v0==='no'?'checked':''}><span><b>No, se rechaza</b><small>Coincidencia en listas restrictivas u otro impedimento. La solicitud se cierra y el cliente no ve el motivo.</small></span></label>
+   </fieldset><span class="er" id="e_kv" hidden>Elige si pasa o no cumplimiento.</span>
+   <label class="tgl"><input type="checkbox" id="k_p" ${c.pep?'checked':''}><span><b>Es PEP</b><small>Márcalo solo si ya hiciste la verificación más estricta.</small></span></label>
+   <div class="f"><label for="k_n">Nota interna <span class="hint">(opcional; el cliente no la ve)</span></label><textarea id="k_n" rows="3" placeholder="Ej.: sin coincidencias en Agile Check">${esc(c.nota||'')}</textarea></div></form>`,
    `<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fk" id="k_s">Guardar veredicto</button>`);
-  $('fk').onsubmit=async e=>{e.preventDefault();const v=document.querySelector('input[name=k_v]:checked').value,nota=$('k_n').value.trim().slice(0,500);$('k_s').disabled=true;
-    const nuevo=v==='si'?'cumplimiento_ok':'rechazado_cumplimiento';
+  const sync=()=>{const s=document.querySelector('input[name=k_v]:checked'),b=$('k_s');b.classList.toggle('redf',!!s&&s.value==='no');b.textContent=!s?'Guardar veredicto':s.value==='si'?'Aprobar cumplimiento':'Rechazar solicitud';if(s)$('e_kv').hidden=true};
+  document.querySelectorAll('input[name=k_v]').forEach(r=>r.addEventListener('change',sync));sync();
+  $('fk').onsubmit=async e=>{e.preventDefault();const sel=document.querySelector('input[name=k_v]:checked');if(!sel){$('e_kv').hidden=false;document.querySelector('input[name=k_v]').focus();return}
+    const v=sel.value,nota=$('k_n').value.trim().slice(0,500);$('k_s').disabled=true;const nuevo=v==='si'?'cumplimiento_ok':'rechazado_cumplimiento';
     try{await db.doc('analisis/'+id).update({estado:est(a)==='resultado'&&v==='si'?'resultado':nuevo,cumplimiento:{veredicto:v,pep:$('k_p').checked,nota,por:S.uid,en:nowIso()},historial:hist(a,nuevo,nota)});close();toast(v==='si'?'Cumplimiento aprobado. Crédito ya puede enviar el link de Acredita.':'Solicitud rechazada por cumplimiento.')}
     catch(er){$('k_s').disabled=false;toast('No se pudo guardar el veredicto.')}};
 }
-function formLink(id){const a=anGet(id);if(!a)return;let saved='';try{saved=localStorage.getItem('cyc_acred')||''}catch{}const link=S.acredLink||saved;
+function formLink(id){const a=anGet(id);if(!a)return;if(noCal(a)){toast('No califica: capacidad menor a US$300 al mes.');return}let saved='';try{saved=localStorage.getItem('cyc_acred')||''}catch{}const link=S.acredLink||saved;
   open('Enviar link de Acredita',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)} · ${esc(a.telefono||'sin teléfono')} · ${esc(a.correo||'sin correo')}</p><form class="form" id="fl" novalidate>
    <div class="f"><label for="l_link">Enlace de Acredita</label><input id="l_link" type="url" inputmode="url" placeholder="https://" value="${esc(link)}"><span class="hint">Se guarda para los próximos envíos.</span></div>
    <div class="f"><label for="l_msg">Mensaje</label><textarea id="l_msg" rows="7">${esc(acredMsg(a,link))}</textarea></div>
@@ -584,8 +613,8 @@ async function saveAcred(v){try{localStorage.setItem('cyc_acred',v)}catch{}if(/^
 function linkVals(a){const v=$('l_link')?$('l_link').value.trim():'';saveAcred(v);return $('l_msg')?$('l_msg').value:acredMsg(a,v)}
 function openWa(id){const a=anGet(id);if(!a)return;window.open('https://wa.me/'+waNum(a.telefono)+'?text='+encodeURIComponent(linkVals(a)),'_blank','noopener')}
 function openMail(id){const a=anGet(id);if(!a)return;location.href='mailto:'+encodeURIComponent(a.correo)+'?subject='+encodeURIComponent('Llévatelo: siguiente paso de tu solicitud')+'&body='+encodeURIComponent(linkVals(a))}
-function formRes(id){const a=anGet(id);if(!a)return;const r=a.resultado||{};
-  open(a.resultado?'Editar resultado':'Cargar resultado de Acredita',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)}${a.cedula?' · CI '+esc(a.cedula):''} · ingreso declarado ${a.ingresos!=null&&a.ingresos!==''?esc(usd(a.ingresos)):'—'}, gastos ${a.gastos!=null&&a.gastos!==''?esc(usd(a.gastos)):'—'}</p><form class="form" id="fx" novalidate>
+function formRes(id){const a=anGet(id);if(!a)return;if(noCal(a)&&!a.resultado){toast('No califica: capacidad menor a US$300 al mes.');return}const r=a.resultado||{};
+  open(a.resultado?'Editar resultado':'Cargar puntaje de Acredita',`<p class="meta" style="margin:-6px 0 14px">${esc(a.nombre)}${a.cedula?' · CI '+esc(a.cedula):''} · ingreso declarado ${a.ingresos!=null&&a.ingresos!==''?esc(usd(a.ingresos)):'—'}, gastos ${a.gastos!=null&&a.gastos!==''?esc(usd(a.gastos)):'—'}</p><form class="form" id="fx" novalidate>
    <div class="two"><div class="f"><label for="x_s">Puntaje de Acredita (0 a 999)</label><input id="x_s" inputmode="numeric" value="${esc(r.score??'')}" aria-describedby="e_xs"><span class="er" id="e_xs" hidden>Escribe un puntaje entre 0 y 999.</span></div>
    <div class="f"><label for="x_d">Fecha del resultado</label><input id="x_d" type="date" value="${esc(r.fecha||today())}" max="${today()}"></div></div>
    <div class="f"><label for="x_i">Ingreso verificado <span class="hint">(opcional, USD según estados de cuenta)</span></label><input id="x_i" inputmode="decimal" value="${esc(r.ingresoVer??'')}"></div>
@@ -856,7 +885,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261202c';
+const APP_V='20261202d';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
