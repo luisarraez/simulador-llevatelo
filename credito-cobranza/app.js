@@ -497,7 +497,7 @@ const SUBF=[['no_califica','No califican por capacidad'],['rechazado_cumplimient
 const AN_F=[...STEPS,...SUBF];
 const CU_F=[['documentos_aprobados','Por revisar'],['revisadas','Revisadas']];
 const IC={ia:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>'};
-const alertHi=x=>/no llega|no califica|no coincide|OFAC|sancion|baja|inválid|9 dígitos|PEP|DGCIM|SEBIN/i.test(x);
+const alertHi=x=>/^!|no llega|no califica|no coincide|Didit leyó|facial baja|OFAC|sancion|9 dígitos|PEP|DGCIM|SEBIN/i.test(x);
 const fmtF=s=>s?dmy(String(s).slice(0,10)):'';
 const DEC={aprobado:['Aprobado','t-ok'],condicional:['Aprobado con condiciones','t-p'],rechazado:['Rechazado','t-v']};
 function decidir(r){
@@ -885,7 +885,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261202e';
+const APP_V='20261202f';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
