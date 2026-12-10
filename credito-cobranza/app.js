@@ -1155,7 +1155,7 @@ function balanceHtml(c,k){const L=libro(c,k),R=resumenFin(c,k),corte=dm(c.corte|
 function condHtml(c,k){const s=S.scores[c.id]||{},sc=s.score!=null?+s.score:null,b=banda(sc);const v=x=>x!=null&&x!==''&&x!==0?esc(x):'<span class="meta">Sin cargar</span>';
   const it=(l,x)=>`<div><span>${l}</span><b>${x}</b></div>`;
   return `<div class="xcd"><div class="xcl">
-    <section class="blk"><h4>Financiamiento</h4><div class="kv x3">${it('Fecha del financiamiento',c.fechaVenta?esc(dmy(c.fechaVenta)):v(''))}${it('Precio de venta',+c.precio?esc(usd(c.precio)):v(''))}${it('Monto financiado',+c.financiado?esc(usd(c.financiado)):v(''))}${it('Tasa anual',+c.tasa?esc(String(c.tasa).replace('.',','))+' %':v(''))}${it('Cuota mensual',+c.cuota?esc(usd(c.cuota)):v(''))}${it('Plazo',+c.plazo?esc(c.plazo)+' cuotas':v(''))}${it('Cuotas por pagar',esc(c.cuotasRest||0))}${it('Día de cobro',c.dia?esc(c.dia):v(''))}${it('Saldo al '+esc(dm(c.corte||'2026-12-01')),esc(usd(c.saldo)))}</div>
+    <section class="blk"><h4>Financiamiento</h4><div class="kv x3">${it('Fecha del financiamiento',c.fechaVenta?esc(dmy(c.fechaVenta)):v(''))}${it('Precio de venta',+c.precio?esc(usd(c.precio)):v(''))}${it('Monto financiado',+c.financiado?esc(usd(c.financiado)):v(''))}${it('Tasa anual',+c.tasa?esc(String(c.tasa).replace('.',','))+' %':(c.tasa===0&&+c.plazo>0?'0 % (sin interés)':v('')))}${it('Cuota mensual',+c.cuota?esc(usd(c.cuota)):v(''))}${it('Plazo',+c.plazo?esc(c.plazo)+' cuotas':v(''))}${it('Cuotas por pagar',esc(c.cuotasRest||0))}${it('Día de cobro',c.dia?esc(c.dia):v(''))}${it('Saldo al '+esc(dm(c.corte||'2026-12-01')),esc(usd(c.saldo)))}</div>
      <p class="meta" style="margin:6px 0 0;font-size:12px">Cartera ${esc(c.origen||'')}${c.origen==='Vegas'?' · asumida de Vegas, sin interés de mora':' · mora del '+esc(String(moraCfg().tasa).replace('.',','))+' % mensual sin gracia'}${c.obs?' · '+esc(c.obs):''}</p></section>
     <section class="blk"><h4>Pago</h4><div class="kv x3">${it('Moneda',esc(c.moneda||'USD'))}${it('Cuenta habilitada',v(c.cuentaPago))}${it('Cobro especial',c.ce?'Sí · '+esc(c.ceGestor||''):'No')}</div></section>
     <section class="blk"><h4>Responsables</h4><div class="kv x3">${it('Asesor comercial',v(c.asesor))}${it('Aprobación de Riesgo',v(c.aprobo))}${it('Analista de cobranza',v(c.analista||(c.ce?c.ceGestor:'')))}</div>${isVal()?'<p class="meta" style="margin:6px 0 0;font-size:12px">Los datos que faltan se cargan en Editar crédito.</p>':''}</section>
@@ -1269,7 +1269,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261210a';
+const APP_V='20261210b';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
