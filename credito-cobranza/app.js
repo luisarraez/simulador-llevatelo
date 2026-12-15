@@ -58,6 +58,7 @@ function calc(c){
 }
 
 function kpis(){
+  if(soloCump()){$('kpis').innerHTML='';$('npend').hidden=true;const n=anList().length;$('sub').textContent='Cumplimiento · '+n+' '+(n===1?'solicitud':'solicitudes');return}
   let v=0,nv=0,m=0;S.cred.forEach(c=>{const k=calc(c);v+=k.venc;if(k.venc>0.005)nv++;m+=k.mes});
   const fm=today().slice(0,7),mn=MES[+fm.slice(5,7)-1];
   const cobL=S.pagos.filter(p=>estadoPago(p)==='validado'&&(p.fecha||'').slice(0,7)===fm);
@@ -551,6 +552,7 @@ function creditoScore(){
 }
 /* ===== Análisis de solicitudes (Crédito + Cumplimiento) ===== */
 const canDocs=()=>S.super||(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
+const soloCump=()=>!S.super&&S.mods.length===1&&S.mods[0]==='cumplimiento';
 const canCump=()=>S.super||(S.role==='cumplimiento'&&S.mods.includes('cumplimiento'));
 const seeAnalisis=()=>S.super||['credito','admin','cumplimiento'].some(m=>S.mods.includes(m));
 function capacidad(i,g){i=+i||0;g=+g||0;if(!i)return null;return Math.round(Math.max(0,Math.min(i*0.3,(i-g)*0.7))*100)/100}
@@ -1273,20 +1275,23 @@ async function autoSeed(){if(!S.super||!S.loaded||S.importing||!S.seedJson)retur
 function startData(){
   started=true;
   const timer=setTimeout(()=>{if(!S.loaded)$('main').innerHTML='<div class="empty"><b>Sin conexión todavía</b>No se pudo conectar con la base de datos. La app sigue intentando; revisa tu internet.</div>'},10000);
-  let got=0;const N=S.super?10:8;const done=()=>{if(++got>=N&&!S.loaded){S.loaded=true;clearTimeout(timer)}};
+  let got=0;const N=soloCump()?2:S.super?10:8;const done=()=>{if(++got>=N&&!S.loaded){S.loaded=true;clearTimeout(timer)}};
   let rt=0;const sched=()=>{S.ver=(S.ver||0)+1;cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{names();render();if(S.panel==='x'&&S.xid&&$('sheet').classList.contains('on')&&!$('panel').contains(document.activeElement&&document.activeElement.matches('input,textarea,select')?document.activeElement:null))detalle(S.xid,null,true);autoSeed()})};
   const sub=(col,fn)=>{let first=true;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));if(first){first=false;done()}sched()},err=>{if(first){first=false;done()}console.error(col,err);toast('Sin permiso para leer '+col+'.')})};
+  if(soloCump()){sub('analisis',a=>S.an=a);sub('perfiles',a=>S.perfiles=a);render();return}
   sub('creditos',a=>S.cred=a);sub('pagos',a=>S.pagos=a);sub('validaciones',a=>{S.val={};a.forEach(v=>S.val[v.id]=v)});sub('gestiones',a=>{S.gestAll=a;S.gest=a.filter(g=>!g.borrado)});sub('reportes',a=>{S.reps={};a.forEach(v=>S.reps[v.id]=v)});sub('scores',a=>{S.scores={};a.forEach(v=>S.scores[v.id]=v)});if(seeAnalisis())sub('analisis',a=>S.an=a);
   sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.mora=(a.find(x=>x.id==='mora')||{});S.driveCfg=(a.find(x=>x.id==='drive')||null);S.cobCfg=(a.find(x=>x.id==='cobranza')||{});S.repDest=(a.find(x=>x.id==='reportes')||{});S.acredLink=((a.find(x=>x.id==='acredita')||{}).link)||'';S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.filter(x=>/^(seed|patch)/.test(x.id)&&x.json).sort((x,y)=>((x.id==='seed'?'0':'1')+x.id).localeCompare((y.id==='seed'?'0':'1')+y.id))[0];S.seedJson=sd&&sd.json||null;S.seedId=sd&&sd.id;const gs=a.find(x=>x.id==='gestores');let gl=gs&&gs.lista;if(!gl&&gs&&gs.json){try{gl=JSON.parse(gs.json)}catch(e){}}S.gestores=gl||S.gestores||{Mariel:'',Jorge:'',Juan:''}});if(S.super){sub('solicitudes',a=>S.solicitudes=a);sub('dispositivos',a=>S.devs=a)}
   render();
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261210c';
+const APP_V='20261215a';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
 const DOMINIO='@llevatelo.com.ve',SUPER='luis@llevatelo.com.ve',PFX='cyc_';
+/* Correos fuera del dominio autorizados como caso excepcional, con los únicos módulos que pueden tener. */
+const EXCEP={'jaregon5@gmail.com':['cumplimiento']};
 const MODS=[['cobranza','Cobranza','Cartera, registro de pagos y gestiones, reporte diario'],['credito','Crédito','Análisis de solicitudes, score y comportamiento de pago'],['admin','Administración','Validar pagos, emitir recibos y editar créditos'],['finanzas','Finanzas','Indicadores, flujo esperado e informes (solo lectura)'],['cumplimiento','Cumplimiento','Veredicto de cumplimiento (Agile Check y PEP) antes de enviar Acredita']];
 let fs=null,auth=null,started=false,unsubs=[];
 firebase.initializeApp(FB);
@@ -1310,7 +1315,7 @@ async function guardarValidacion(pid,vdoc){
   return fs.runTransaction(async tx=>{const cs=await tx.get(cref);let m=RECIBO_BASE;Object.values(S.val).forEach(v=>{const n=v.recibo&&+v.recibo.numero;if(n>m)m=n});const n=Math.max(m,cs.exists?(+cs.data().ultimo||0):0)+1;
     vdoc.recibo.numero=n;tx.set(cref,{ultimo:n,en:nowIso(),por:S.uid});tx.set(vref,vdoc);return n})}
 /* ---- pantallas de acceso ---- */
-const corp=e=>String(e||'').toLowerCase().trim().endsWith(DOMINIO);
+const corp=e=>{const x=String(e||'').toLowerCase().trim();return x.endsWith(DOMINIO)||!!EXCEP[x]};
 const authErr=c=>({'auth/email-already-in-use':'Ese correo ya tiene una cuenta. Inicia sesión.','auth/invalid-credential':'Correo o contraseña incorrectos.','auth/wrong-password':'Correo o contraseña incorrectos.','auth/user-not-found':'No hay una cuenta con ese correo. Crea una.','auth/weak-password':'La contraseña debe tener al menos 8 caracteres.','auth/invalid-email':'Escribe un correo válido.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','auth/network-request-failed':'Sin conexión. Revisa tu internet.'}[c]||'No se pudo completar. Inténtalo de nuevo.');
 function gate(view,extra){
   document.body.classList.add('gated');const g=$('gate');g.hidden=false;
@@ -1389,8 +1394,8 @@ async function onUser(u){
   perfilUnsub=pref.onSnapshot(async d=>{
     if(!d.exists){try{await fs.collection(PFX+'solicitudes').doc(em).set({email:em,nombre:u.displayName||em,creado:nowIso()})}catch(x){}return gate('wait')}
     const p=d.data();if(!p.activo)return gate('off');
-    S.me=p;S.uid=em;S.super=em===SUPER||!!p.superadmin;
-    S.mods=S.super?MODS.map(m=>m[0]):MODS.map(m=>m[0]).filter(m=>(p.modulos||[]).includes(m));
+    S.me=p;S.uid=em;S.super=!EXCEP[em]&&(em===SUPER||!!p.superadmin);
+    S.mods=S.super?MODS.map(m=>m[0]):MODS.map(m=>m[0]).filter(m=>(p.modulos||[]).includes(m)&&(!EXCEP[em]||EXCEP[em].includes(m)));
     if(!S.mods.length)return gate('wait');
     S.canEdit=S.mods.includes('admin');S.canWrite=S.mods.includes('cobranza')||S.mods.includes('admin');
     if(!S.devOk){vigilarEquipo(em);return}
@@ -1442,6 +1447,7 @@ function formPerfil(id,nombre){
   $('fpf').onsubmit=async e=>{e.preventDefault();const em=$('pf_e').value.trim().toLowerCase(),er=$('pf_er');
     if(!corp(em)||!/^[^@\s]+@/.test(em)){er.hidden=false;er.textContent='Debe ser un correo '+DOMINIO+'.';$('pf_e').setAttribute('aria-invalid','true');$('pf_e').focus();return}
     const mods=[...document.querySelectorAll('input[name=pf_m]:checked')].map(x=>x.value),sup=esLuis||$('pf_s').checked,act=esLuis||$('pf_a').checked;
+    if(EXCEP[em]&&(sup||mods.some(m=>!EXCEP[em].includes(m)))){er.hidden=false;er.textContent='Este correo es una excepción fuera del dominio: solo puede tener el módulo '+EXCEP[em].map(m=>(MODS.find(x=>x[0]===m)||[0,m])[1]).join(', ')+' y no puede ser superadministrador.';return}
     if(!mods.length&&!sup){er.hidden=false;er.textContent='Asigna al menos un módulo.';return}
     $('pf_ok').disabled=true;
     try{await fs.collection(PFX+'perfiles').doc(em).set({email:em,nombre:$('pf_n').value.trim()||em,modulos:esLuis?MODS.map(m=>m[0]):mods,superadmin:sup,activo:act,actualizadoPor:S.uid,actualizado:nowIso()});
