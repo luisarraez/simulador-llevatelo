@@ -134,6 +134,8 @@ service cloud.firestore {
     match /cyc_validaciones/{id} {
       allow read: if cycOper();
       allow write: if cycMod('admin');
+      // Cobranza también emite recibos de pagos que ya están en el Drive.
+      allow create: if cycCob() && request.resource.data.estado == 'validado' && request.resource.data.recibo is map && request.resource.data.por == email();
     }
     match /cyc_gestiones/{id} {
       allow read: if cycOper();
@@ -166,7 +168,9 @@ service cloud.firestore {
     }
     match /cyc_config/{id} {
       allow read: if cycOper();
-      allow write: if cycMod('admin');
+      allow write: if cycMod('admin')
+        || (cycCob() && id == 'recibos' && request.resource.data.keys().hasOnly(['ultimo', 'en', 'por']) && request.resource.data.ultimo is int
+          && (resource == null || request.resource.data.ultimo > resource.data.ultimo));
     }
 
     // Equipos autorizados: cada persona queda atada a los navegadores que aprueba un superadministrador.

@@ -111,6 +111,7 @@ function payCard(p){
   const tag=p.fuente==='drive'?'<span class="tag t-b">Cargado por Víctor</span>':e==='validado'?'<span class="tag t-ok">En el Drive</span>':e==='rechazado'?'<span class="tag t-v">Rechazado</span>':'<span class="tag t-p">Falta en el Drive</span>';
   const k=S.cred.find(x=>x.id===p.creditoId)?calc(c):null;
   let acts='';
+  if(e==='validado'&&!(v&&v.recibo)&&(isVal()||isCob()))acts+=`<button class="btn sm" data-emit="${esc(p.id)}">Emitir recibo</button>`;
   if(e==='validado'&&v&&v.recibo)acts+=`<button class="btn sm" data-rec="${esc(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Recibo N° ${fmtN(v.recibo.numero)}</button>`;
   if(e==='pendiente'&&(isCob()||isVal()))acts=`<button class="btn o sm" data-del="${esc(p.id)}">Eliminar</button>`;
   return `<article class="pay">${shot}<div>
@@ -121,7 +122,7 @@ function payCard(p){
    ${p.nota?`<div class="meta">“${esc(p.nota)}”</div>`:''}
    ${e==='pendiente'?`<div class="ctx">Reportado por cobranza. Cuenta cuando Víctor lo cargue en el Drive: la revisión diaria lo marca solo.</div>`:''}
    ${v&&e==='rechazado'?`<div class="why">Rechazado por ${esc(nameOf(v.por))}: ${esc(v.motivo||'sin motivo')}</div>`:''}
-   ${v&&e==='validado'&&!p.historico?`<div class="meta">Validó ${esc(nameOf(v.por))} el ${esc(dmy(localDay(v.en)))} a las ${esc(localTime(v.en))}</div>`:''}
+   ${v&&v.recibo&&e==='validado'?`<div class="meta">Recibo emitido por ${esc(nameOf(v.por))} el ${esc(dmy(localDay(v.en)))} a las ${esc(localTime(v.en))}</div>`:''}
    </div>${acts?`<div class="acts">${acts}</div>`:''}</article>`;
 }
 function pagos(){
@@ -458,7 +459,7 @@ async function reciboPDF(p,v){
   /* detalle del pago y estado */
   y-=6;const colw=(W-12)/2;
   const sec=(x,title,rows)=>{T(title,x,y,{b:1,s:8,col:BLUE});let yy=y-16;rows.forEach(([k,val])=>{T(k,x,yy,{s:8.5,col:MUTE});T(val||'—',x+colw-6,yy,{s:9,r:1,b:1});pg.drawLine({start:{x,y:yy-5},end:{x:x+colw-6,y:yy-5},thickness:.5,color:LINE});yy-=17});return yy};
-  const y1=sec(M,'DETALLE DEL PAGO',[['Forma de pago',p.metodo],['Referencia',p.referencia||'—'],['Fecha del pago',dmy(p.fecha)],['Validado por',R.validadoPor||'Administración'],['Fecha de validación',dmy(R.fecha)+' '+(R.hora||'')]]);
+  const y1=sec(M,'DETALLE DEL PAGO',[['Forma de pago',p.metodo],['Referencia',p.referencia||'—'],['Fecha del pago',dmy(p.fecha)],['Emitido por',R.validadoPor||'Administración'],['Fecha de validación',dmy(R.fecha)+' '+(R.hora||'')]]);
   const a=R.despues||{};
   const y2=sec(M+colw+12,'ESTADO DEL CRÉDITO TRAS ESTE PAGO',[['Monto vencido pendiente',usd(a.venc||0)],['Próxima cuota',a.prox?usd(a.mprox):'Sin cuotas pendientes'],['Fecha de vencimiento',a.prox?dmy(a.prox):'—'],['Cuotas por pagar',String(c.cuotasRest||0)+' (plan original)'],['Recibo',fmtN(R.numero)]]);
   y=Math.min(y1,y2)-10;
@@ -484,12 +485,12 @@ async function bajarRecibo(pid){
   catch(er){if(er&&er.code==='declined')return false;toast('No se pudo generar el recibo. Inténtalo de nuevo.');return false}
 }
 function formValidar(pid){
-  const p=S.pagos.find(x=>x.id===pid);if(!p)return;if(p.por&&p.por===S.uid){toast('Tú registraste este pago: según la política, lo debe confirmar otra persona.');return}const c=S.cred.find(x=>x.id===p.creditoId)||cn(p.creditoId);
+  const p=S.pagos.find(x=>x.id===pid);if(!p)return;if(S.val[pid]&&S.val[pid].recibo){bajarRecibo(pid);return}const c=S.cred.find(x=>x.id===p.creditoId)||cn(p.creditoId);
   const L=alloc(c,+p.monto||0),num=nextRecibo();let tasa='';try{tasa=localStorage.getItem('cob_tasa')||''}catch{}
   const obs='Pago recibido por '+p.metodo+(p.referencia?', referencia '+p.referencia:'')+', el '+dmy(p.fecha)+'.'+(p.nota?' '+p.nota:'');
   const falta=!c.cedula||!c.direccion;
   const body=`<p class="meta" style="margin:-6px 0 14px">${esc(c.cliente)} · ${esc(usd(p.monto))} por ${esc(p.metodo)}${p.referencia?' · Ref. '+esc(p.referencia):''}</p>
-   <div class="card" style="box-shadow:none;background:var(--soft);margin-bottom:16px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap"><b>Recibo N° ${fmtN(num)}</b><span class="meta">se descarga en PDF al validar</span></div>
+   <div class="card" style="box-shadow:none;background:var(--soft);margin-bottom:16px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap"><b>Recibo N° ${fmtN(num)}</b><span class="meta">se descarga en PDF al emitirlo</span></div>
    <table style="margin-top:8px"><tbody>${L.map(([d,m])=>`<tr><td>${esc(d)}</td><td class="r num"><b>${esc(usd(m))}</b></td></tr>`).join('')}</tbody></table></div>
    ${falta?'<div class="note">Completa los datos del cliente para que el recibo salga completo. Se guardan en su crédito.</div>':''}
    <form class="form" id="fv" novalidate><div class="two">
@@ -498,16 +499,16 @@ function formValidar(pid){
     <div class="f"><label for="v_dir">Dirección</label><input id="v_dir" value="${esc(c.direccion||'')}" placeholder="Ciudad, urbanización, calle"></div>
     <div class="f"><label for="v_tasa">Tasa BCV del día <span class="hint">(opcional, para el equivalente en bolívares)</span></label><input id="v_tasa" inputmode="decimal" value="${esc(tasa)}" placeholder="Ej.: 917,7751"></div>
     <div class="f"><label for="v_obs">Observaciones del recibo</label><textarea id="v_obs">${esc(obs)}</textarea></div></form>`;
-  open('Validar pago',body,`<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fv" id="v_s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Validar y descargar recibo</button>`);
-  $('fv').onsubmit=async e=>{e.preventDefault();const b=$('v_s');b.disabled=true;b.lastChild.textContent='Validando…';
+  open('Emitir recibo',body,`<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fv" id="v_s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Emitir y descargar recibo</button>`);
+  $('fv').onsubmit=async e=>{e.preventDefault();const b=$('v_s');b.disabled=true;b.lastChild.textContent='Emitiendo…';
     const cl={cedula:$('v_ci').value.trim(),telefono:$('v_tel').value.trim(),direccion:$('v_dir').value.trim()};
     const t=parseNum($('v_tasa').value);if(t>0){try{localStorage.setItem('cob_tasa',$('v_tasa').value.trim())}catch{}}
     const now=new Date(),vdoc={estado:'validado',por:S.uid,en:now.toISOString(),recibo:{numero:0,fecha:today(),hora:localTime(now.toISOString()),lineas:alloc(c,+p.monto||0),tasa:t>0?t:0,obs:$('v_obs').value.trim(),cliente:cl,validadoPor:(S.me&&S.me.nombre)||S.uid,despues:despues(c,pid)}};
     try{await guardarValidacion(pid,vdoc);S.val[pid]={id:pid,...vdoc};
       if(S.canEdit&&c.id&&(cl.cedula!==(c.cedula||'')||cl.telefono!==(c.telefono||'')||cl.direccion!==(c.direccion||'')))db.doc('creditos/'+c.id).update(cl).catch(()=>{});
       close();const ok=await bajarRecibo(pid);
-      toast('Pago validado · recibo N° '+fmtN(vdoc.recibo.numero)+(ok?' descargado':''),'Deshacer',()=>db.doc('validaciones/'+pid).delete());
-    }catch(er){b.disabled=false;b.lastChild.textContent='Validar y descargar recibo';toast('No se pudo validar el pago. Inténtalo de nuevo.')}};
+      toast('Recibo N° '+fmtN(vdoc.recibo.numero)+(ok?' descargado':' emitido'));
+    }catch(er){b.disabled=false;b.lastChild.textContent='Emitir y descargar recibo';toast('No se pudo emitir el recibo. Inténtalo de nuevo.')}};
 }
 
 /* ===== Módulo de Crédito ===== */
@@ -979,7 +980,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.scf){formScore(t.dataset.scf);return}
   if(t.dataset.wk!==undefined){const v=+t.dataset.wk;S.wk=v===0?0:(S.wk||0)+v;render();return}
   if(t.id==='env'){const d=S.rep;t.disabled=true;try{if(S.reps[d])await db.doc('reportes/'+d).delete();else{await db.doc('reportes/'+d).set({por:S.uid,en:nowIso()});toast('Reporte marcado como enviado a Víctor.')}}catch(er){t.disabled=false;toast('No se pudo guardar. Inténtalo de nuevo.')}return}
-  if(t.dataset.ok){formValidar(t.dataset.ok);return}
+  if(t.dataset.ok||t.dataset.emit){formValidar(t.dataset.ok||t.dataset.emit);return}
   if(t.dataset.rec){t.disabled=true;await bajarRecibo(t.dataset.rec);t.disabled=false;return}
   if(t.dataset.no){formRechazo(t.dataset.no);return}
   if(t.dataset.undo){try{await db.doc('validaciones/'+t.dataset.undo).delete();toast('El pago volvió a "por validar".')}catch(er){toast('No se pudo deshacer.')}return}
@@ -1283,7 +1284,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261216a';
+const APP_V='20261216b';
 (async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
