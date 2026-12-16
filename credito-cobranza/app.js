@@ -801,7 +801,7 @@ function bloqueSemana(){
     <div><span class="l">Ya cobrado de estas cuotas</span><b class="num" style="color:var(--blue)">${esc(usd(W.cob))}</b><small>en total entraron ${esc(usd(W.entro))} esta semana</small></div>
     <div><span class="l">Falta por cobrar</span><b class="num">${esc(usd(W.pend))}</b><small>${W.pv>0?esc(usd(W.pv))+' esperando validación':'de las cuotas de la semana'}</small></div>
     <div><span class="l">Además, vencido por recuperar</span><b class="num" style="color:var(--red)">${esc(usd(W.venc))}</b><small>${W.prom.length?W.prom.length+' promesas esta semana · '+esc(usd(promM)):'sin promesas para esta semana'}</small></div></div>
-   <div class="prog" role="progressbar" aria-label="Avance de la semana" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${prog.toFixed(0)}"><i style="width:${prog.toFixed(1)}%"></i></div><p class="meta" style="margin:6px 0 16px">${prog.toFixed(0)}% de lo esperado ya está cobrado y validado.</p>
+   <div class="prog" role="progressbar" aria-label="Avance de la semana" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${prog.toFixed(0)}"><i style="width:${prog.toFixed(1)}%"></i></div><p class="meta" style="margin:6px 0 16px">${prog.toFixed(0)}% de lo esperado ya está cobrado.</p>
    <ul class="wkd">${W.days.map((d,i)=>{const l=W.items.filter(x=>x.d===d),v=l.reduce((s,x)=>s+x.total,0),o=l.reduce((s,x)=>s+x.owe,0);return `<li class="${d===t?'hoy':''}${d<t?' pas':''}"><span class="dn">${DCORTO[i]} ${+d.slice(8,10)}</span><span class="db"><i class="dpaid" style="height:${((v-o)/max*100).toFixed(1)}%"></i><i class="dpend" style="height:${(o/max*100).toFixed(1)}%"></i></span><span class="dv num">${v?esc(usd(v).replace(/,\d\d$/,'')):'—'}</span><span class="dc">${l.length?l.length+(l.length===1?' cuota':' cuotas'):''}</span></li>`}).join('')}</ul>
    <div class="leg"><span><i style="background:var(--green)"></i>Cobrado</span><span><i style="background:var(--blue)"></i>Por cobrar</span></div>
    ${W.items.length?`<div class="tbl" style="box-shadow:none;border:1px solid var(--line);margin-top:14px"><table><thead><tr><th scope="col">Día</th><th scope="col">Cliente</th><th scope="col" class="r">Cuota</th><th scope="col" class="r">Falta</th><th scope="col">Estado</th></tr></thead><tbody>
@@ -851,7 +851,7 @@ function finanzas(){
   if(F.B[3].m>0)insights.push(`Hay ${usd(F.B[3].m)} con más de 90 días de atraso (${F.B[3].n} ${F.B[3].n===1?'cliente':'clientes'}). Es la deuda con menor probabilidad de recuperación.`);
   if(F.pend.length)insights.push(`${F.pend.length} ${F.pend.length===1?'pago espera':'pagos esperan'} validación desde hace ${hrs(F.edadPend)} en promedio (${usd(F.pend.reduce((s,p)=>s+(+p.monto||0),0))}).`);
   if(pct(F.ce,F.cartera)>10)insights.push(`El ${pctT(F.ce,F.cartera)} de la cartera está en cobro especial.`);
-  return `<div class="fhead"><div><h2 style="font-size:28px">Finanzas</h2><p class="meta" style="margin:4px 0 0">Indicadores de la cartera al ${esc(dmy(today()))}. Se calculan solos con los pagos que valida Administración.</p></div><button class="btn o" id="finxl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Informe en Excel</button></div>
+  return `<div class="fhead"><div><h2 style="font-size:28px">Finanzas</h2><p class="meta" style="margin:4px 0 0">Indicadores de la cartera al ${esc(dmy(today()))}. Se calculan solos con los pagos que Víctor carga en el Drive.</p></div><button class="btn o" id="finxl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Informe en Excel</button></div>
   <div class="fk">
    <div class="fkc"><span class="l">Cartera viva</span><b class="num">${esc(usd(F.cartera))}</b><small>${F.R.length} créditos · saldo al corte menos lo cobrado</small></div>
    <div class="fkc ${tone(mor,5,15,true)}"><span class="l">Índice de morosidad</span><b class="num">${pctT(F.venc,F.cartera)}</b><small>${esc(usd(F.venc))} vencido sobre la cartera</small></div>
@@ -876,7 +876,7 @@ function finanzas(){
     <ul class="days" aria-label="Cobrado por día">${F.diasMes.map(d=>`<li title="${d.d}: ${esc(usd(d.m))}"><i style="height:${d.m>0?Math.max(4,d.m/maxD*100).toFixed(1):0}%"></i><span>${d.d%5===0||d.d===1?d.d:''}</span></li>`).join('')}</ul>
     ${Object.keys(F.met).length?bars(Object.entries(F.met).sort((a,b)=>b[1]-a[1]).map(([m,v])=>[m,v,pctT(v,F.cob)]),Math.max(...Object.values(F.met)),'cn'):'<p class="meta">Todavía no hay cobros validados este mes.</p>'}</section>
    <section class="card"><h3>Calidad del proceso</h3><p class="meta">Qué tan rápido llega al Drive lo que reporta cobranza.</p>
-    <div class="mini m3"><div><b>${F.pend.length}</b><span>pagos reportados sin cargar en el Drive</span></div><div><b>${hrs(F.pend.length?F.edadPend:null)}</b><span>espera promedio</span></div><div><b>${hrs(F.tVal)}</b><span>tiempo promedio en validar</span></div>
+    <div class="mini m3"><div><b>${F.pend.length}</b><span>pagos reportados sin cargar en el Drive</span></div><div><b>${hrs(F.pend.length?F.edadPend:null)}</b><span>espera promedio</span></div>
     <div><b>${pctT(F.rech,F.decid)}</b><span>pagos rechazados</span></div><div><b>${F.vig.length}</b><span>promesas vigentes · ${esc(usd(F.vig.reduce((s,g)=>s+(+g.promesaMonto||0),0)))}</span></div><div><b>${pctT(F.cumpl.length,F.venci.length)}</b><span>promesas cumplidas</span></div></div></section>
   </div>`;
 }
@@ -1284,8 +1284,12 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261216b';
-(async()=>{try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(v&&v!==APP_V&&sessionStorage.getItem('cyc_up')!==v){sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}}catch(e){}})();
+const APP_V='20261216c';
+/* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
+async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
+  const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
+  if(sessionStorage.getItem('cyc_up')===v&&!force)return;sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}catch(e){}}
+chkVer(true);setInterval(()=>chkVer(false),300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)chkVer(false)});
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
 const DOMINIO='@llevatelo.com.ve',SUPER='luis@llevatelo.com.ve',PFX='cyc_';
