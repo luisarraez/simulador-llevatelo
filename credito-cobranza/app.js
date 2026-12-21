@@ -23,6 +23,7 @@ function nameOf(u){return (u&&S.names[u])||'Alguien'}
 function initials(n){return String(n||'?').replace(/\(.*?\)/g,'').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()}
 function parseMonto(v){v=String(v||'').replace(/[^\d.,-]/g,'');if(v.includes(',')&&v.includes('.'))v=v.replace(/\./g,'').replace(',','.');else if(v.includes(','))v=v.replace(',','.');const n=parseFloat(v);return isFinite(n)?Math.round(n*100)/100:NaN}
 function parseNum(v){v=String(v||'').replace(/[^\d.,-]/g,'');if(!v.includes(',')&&/^-?\d{1,3}(\.\d{3})+$/.test(v))v=v.replace(/\./g,'');else if(v.includes(',')&&v.includes('.'))v=v.replace(/\./g,'').replace(',','.');else if(v.includes(','))v=v.replace(',','.');const n=parseFloat(v);return isFinite(n)?n:NaN}
+const SINCTA='Sin ubicar en Caja y Banco',formaDe=p=>p.metodo&&p.metodo!=='Registrado en el Drive'?p.metodo:'',dondeTxt=p=>[p.cuenta,formaDe(p)].filter(Boolean).join(' · ')||'—';
 function estadoPago(p){if(p.historico)return 'validado';const v=S.val[p.id];return v?v.estado:'pendiente'}
 const cn=id=>S.cred.find(c=>c.id===id)||{cliente:'Crédito eliminado',placa:'—',origen:''};
 const isVal=()=>S.role==='admin'&&S.mods.includes('admin');
@@ -117,7 +118,7 @@ function payCard(p){
   return `<article class="pay">${shot}<div>
    <div class="nm">${esc(c.cliente)} ${tag}</div><div class="meta">${esc(c.placa)} · ${esc(c.vehiculo||'')}</div>
    <div class="big num">${esc(usd(p.monto))}</div>
-   <div class="meta">${esc(p.metodo)}${p.referencia?' · Ref. <b>'+esc(p.referencia)+'</b>':''} · pagó el ${esc(dmy(p.fecha))}</div>
+   <div class="meta">${[p.cuenta?'Cayó en <b>'+esc(p.cuenta)+'</b>':'',esc(formaDe(p)),p.referencia?'Ref. <b>'+esc(p.referencia)+'</b>':'','pagó el '+esc(dmy(p.fecha))].filter(Boolean).join(' · ')}</div>
    <div class="meta">Registró ${esc(nameOf(p.por))} el ${esc(dmy(localDay(p.en)))} a las ${esc(localTime(p.en))}</div>
    ${p.nota?`<div class="meta">“${esc(p.nota)}”</div>`:''}
    ${e==='pendiente'?`<div class="ctx">Reportado por cobranza. Cuenta cuando Víctor lo cargue en el Drive: la revisión diaria lo marca solo.</div>`:''}
@@ -187,7 +188,7 @@ function reporte(){
    </ol></div>
    <div><div class="stats"><div><b class="num">${esc(usd(sum(r.val)))}</b><span>${r.val.length} en el Drive</span></div><div><b class="num">${esc(usd(sum(r.pend)))}</b><span>${r.pend.length} faltan en el Drive</span></div><div><b>${r.ges.length}</b><span>${r.ges.length===1?'gestión':'gestiones'}</span></div><div><b>${r.rech.length}</b><span>${r.rech.length===1?'rechazado':'rechazados'}</span></div></div>
    <div class="tbl"><table><caption>Pagos en el Drive con fecha de ese día</caption><thead><tr><th scope="col">Recibo</th><th scope="col">Cliente</th><th scope="col" class="r">Monto</th><th scope="col">Método · Ref.</th></tr></thead><tbody>
-   ${r.val.length?r.val.map(p=>{const c=cn(p.creditoId);const rv=S.val[p.id];return `<tr><td class="num">${rv&&rv.recibo?'<button class="btn o sm" data-rec="'+esc(p.id)+'">'+fmtN(rv.recibo.numero)+'</button>':'—'}</td><td>${esc(c.cliente)}<br><span class="meta">${esc(c.placa)}</span></td><td class="r num">${esc(usd(p.monto))}</td><td>${esc(p.metodo)}${p.referencia?' · '+esc(p.referencia):''}</td></tr>`}).join(''):'<tr><td colspan="4" class="meta">Ningún pago en el Drive con esta fecha.</td></tr>'}
+   ${r.val.length?r.val.map(p=>{const c=cn(p.creditoId);const rv=S.val[p.id];return `<tr><td class="num">${rv&&rv.recibo?'<button class="btn o sm" data-rec="'+esc(p.id)+'">'+fmtN(rv.recibo.numero)+'</button>':'—'}</td><td>${esc(c.cliente)}<br><span class="meta">${esc(c.placa)}</span></td><td class="r num">${esc(usd(p.monto))}</td><td>${esc(dondeTxt(p))}${p.referencia?' · '+esc(p.referencia):''}</td></tr>`}).join(''):'<tr><td colspan="4" class="meta">Ningún pago en el Drive con esta fecha.</td></tr>'}
    </tbody></table></div>
    ${r.ges.length?`<div class="tbl" style="margin-top:14px"><table><caption>Gestiones de cobro</caption><thead><tr><th scope="col">Cliente</th><th scope="col">Resultado</th><th scope="col">Promesa</th></tr></thead><tbody>${r.ges.map(g=>`<tr><td>${esc(cn(g.creditoId).cliente)}</td><td>${esc(g.tipo)}: ${esc(g.resultado)}${g.nota?'<br><span class="meta">'+esc(g.nota)+'</span>':''}</td><td class="num">${g.promesaFecha?esc(usd(g.promesaMonto))+' · '+esc(dm(g.promesaFecha)):'—'}</td></tr>`).join('')}</tbody></table></div>`:''}
   </div></div>`+seccionReportes();
@@ -318,7 +319,7 @@ function cuotaDePago(B,p){if(p.historico)return p.detalle||'Antes del corte';con
 async function excelFicha(id){const c=S.cred.find(x=>x.id===id);if(!c||!window.XLSX){toast('No se pudo preparar el Excel.');return}const k=calc(c),B=balance(c,k);
   const pays=S.pagos.filter(p=>p.creditoId===id).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
   const wb=XLSX.utils.book_new(),add=(n,rows)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=rows[0].map((h,i)=>({wch:Math.min(40,Math.max(10,...rows.map(r=>String(r[i]??'').length+2)))}));XLSX.utils.book_append_sheet(wb,ws,n)};
-  add('Historial de pagos',[['Fecha de pago','N.º de cuota','Referencia','Método','Monto US$','Estado','Recibo','Registró','Fecha de registro'],...pays.map(p=>{const v=S.val[p.id]||{};return [dmy(p.fecha),cuotaDePago(B,p),p.referencia||'',p.metodo||'',+p.monto||0,estLbl(estadoPago(p)),v.recibo?fmtN(v.recibo.numero):'',nameOf(p.por),p.en?dmy(localDay(p.en))+' '+localTime(p.en):'']})]);
+  add('Historial de pagos',[['Fecha de pago','N.º de cuota','Referencia','Cuenta donde cayó / forma','Monto US$','Estado','Recibo','Registró','Fecha de registro'],...pays.map(p=>{const v=S.val[p.id]||{};return [dmy(p.fecha),cuotaDePago(B,p),p.referencia||'',dondeTxt(p),+p.monto||0,estLbl(estadoPago(p)),v.recibo?fmtN(v.recibo.numero):'',nameOf(p.por),p.en?dmy(localDay(p.en))+' '+localTime(p.en):'']})]);
   add('Balance financiero',[['Fecha','Movimiento','Monto de cuota','Interés (%)','Monto del interés','Deuda acumulada','Pago o abono','Deuda pendiente','Saldo deudor total'],...B.filas.map(f=>[dmy(f.fecha),f.tipo==='cuota'?f.n:f.tipo==='pago'?'Pago '+f.n:'Mora · '+f.n+' (base '+f.base+')',f.cuota||'',f.tipo==='mora'?f.pct/100:'',f.interes||'',f.acum,f.pago||'',f.pend,f.saldo])]);
   try{await downloads.save({filename:'Historial_'+(c.cliente||'cliente').replace(/\s+/g,'_')+'_'+today()+'.xlsx',data:new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})])});toast('Excel descargado.')}catch(er){if(er.code!=='declined')toast('No se pudo descargar.')}}
 function formMora(){const m=moraCfg();
@@ -344,7 +345,7 @@ const monedaDe=p=>p.moneda||(/bs|bol[ií]var|pago m[oó]vil/i.test(p.metodo||'')
 function repAoa(tipo,d,h){if(tipo==='gestion'){const {filas,I}=gestRep(d,h);return {I:[['Indicador','Valor'],['Total de gestiones',I.total],['Clientes gestionados',I.clientes],['Contactos efectivos',I.efectivos],['Contactos sin respuesta',I.sinResp],['Promesas de pago',I.promesas],['Monto comprometido US$',I.comprometido],['Referidos a Legal',I.legal],['Vencidos pendientes de gestión',I.pendientes]],
    D:[['Fecha y hora','Cliente','CI / RIF','Días de mora','Monto vencido US$','Canal','Resultado','Observaciones','Fecha promesa','Monto promesa US$','Próxima gestión','Analista'],...filas.map(f=>[dmy(gDay(f.g))+(f.g.en?' '+localTime(f.g.en):''),f.c.cliente,f.c.cedula||'',f.mora,f.venc,f.g.tipo,f.g.resultado,f.g.nota||'',f.g.promesaFecha?dmy(f.g.promesaFecha):'',f.g.promesaMonto||'',f.g.proxGestion?dmy(f.g.proxGestion):'',nameOf(f.g.por)])]}}
   const {filas,I}=concRep(d,h);return {I:[['Indicador','Valor'],['Pagos registrados',I.total],['Monto registrado US$',I.totalM],['Monto en el Drive US$',I.val],['Monto que falta en el Drive US$',I.pend],['Monto rechazado US$',I.rech],['Operaciones validadas',I.nVal],['Operaciones que faltan en el Drive',I.nPend],['Operaciones rechazadas',I.nRech]],
-   D:[['Fecha del pago','Fecha de registro','Cliente','CI / RIF','N.º de cuota','N.º de recibo','Método','Referencia','Moneda','Monto recibido','Tasa de cambio','Equivalente US$','Estado','Fecha de validación','Validó','Observaciones'],...filas.map(f=>[dmy(f.p.fecha),f.p.en?dmy(localDay(f.p.en))+' '+localTime(f.p.en):'',f.c.cliente,f.c.cedula||'',f.cuota,f.v.recibo?fmtN(f.v.recibo.numero):'',f.p.metodo||'',f.p.referencia||'',monedaDe(f.p),+f.p.monto||0,f.p.tasa||'',f.p.montoUsd!=null?+f.p.montoUsd:(monedaDe(f.p)==='USD'?+f.p.monto||0:''),estLbl(f.e),f.v.en?dmy(localDay(f.v.en))+' '+localTime(f.v.en):'',f.v.por?nameOf(f.v.por):'',f.v.motivo||f.p.nota||''])]}}
+   D:[['Fecha del pago','Fecha de registro','Cliente','CI / RIF','N.º de cuota','N.º de recibo','Cuenta / forma','Referencia','Moneda','Monto recibido','Tasa de cambio','Equivalente US$','Estado','Fecha de validación','Validó','Observaciones'],...filas.map(f=>[dmy(f.p.fecha),f.p.en?dmy(localDay(f.p.en))+' '+localTime(f.p.en):'',f.c.cliente,f.c.cedula||'',f.cuota,f.v.recibo?fmtN(f.v.recibo.numero):'',dondeTxt(f.p),f.p.referencia||'',monedaDe(f.p),+f.p.monto||0,f.p.tasa||'',f.p.montoUsd!=null?+f.p.montoUsd:(monedaDe(f.p)==='USD'?+f.p.monto||0:''),estLbl(f.e),f.v.en?dmy(localDay(f.v.en))+' '+localTime(f.v.en):'',f.v.por?nameOf(f.v.por):'',f.v.motivo||f.p.nota||''])]}}
 const RTN={gestion:'Reporte de gestión de cobranza',conciliacion:'Reporte de conciliación de pagos'};
 function seccionReportes(){const [d,h]=rango(),t=S.rt==='conciliacion'?'conciliacion':'gestion',A=repAoa(t,d,h),dest=(S.repDest||{})[t]||'';
   const envios=Object.values(S.reps||{}).filter(x=>x.tipo&&x.en).sort((a,b)=>b.en.localeCompare(a.en)).slice(0,5);
@@ -459,7 +460,7 @@ async function reciboPDF(p,v){
   /* detalle del pago y estado */
   y-=6;const colw=(W-12)/2;
   const sec=(x,title,rows)=>{T(title,x,y,{b:1,s:8,col:BLUE});let yy=y-16;rows.forEach(([k,val])=>{T(k,x,yy,{s:8.5,col:MUTE});T(val||'—',x+colw-6,yy,{s:9,r:1,b:1});pg.drawLine({start:{x,y:yy-5},end:{x:x+colw-6,y:yy-5},thickness:.5,color:LINE});yy-=17});return yy};
-  const y1=sec(M,'DETALLE DEL PAGO',[['Forma de pago',p.metodo],['Referencia',p.referencia||'—'],['Fecha del pago',dmy(p.fecha)],['Emitido por',R.validadoPor||'Administración'],['Fecha de validación',dmy(R.fecha)+' '+(R.hora||'')]]);
+  const y1=sec(M,'DETALLE DEL PAGO',[['Recibido en',p.cuenta||'—'],['Forma de pago',formaDe(p)||'—'],['Referencia',p.referencia||'—'],['Fecha del pago',dmy(p.fecha)],['Emitido por',R.validadoPor||'Administración'],['Fecha de validación',dmy(R.fecha)+' '+(R.hora||'')]]);
   const a=R.despues||{};
   const y2=sec(M+colw+12,'ESTADO DEL CRÉDITO TRAS ESTE PAGO',[['Monto vencido pendiente',usd(a.venc||0)],['Próxima cuota',a.prox?usd(a.mprox):'Sin cuotas pendientes'],['Fecha de vencimiento',a.prox?dmy(a.prox):'—'],['Cuotas por pagar',String(c.cuotasRest||0)+' (plan original)'],['Recibo',fmtN(R.numero)]]);
   y=Math.min(y1,y2)-10;
@@ -487,9 +488,9 @@ async function bajarRecibo(pid){
 function formValidar(pid){
   const p=S.pagos.find(x=>x.id===pid);if(!p)return;if(S.val[pid]&&S.val[pid].recibo){bajarRecibo(pid);return}const c=S.cred.find(x=>x.id===p.creditoId)||cn(p.creditoId);
   const L=alloc(c,+p.monto||0),num=nextRecibo();let tasa='';try{tasa=localStorage.getItem('cob_tasa')||''}catch{}
-  const obs='Pago recibido por '+p.metodo+(p.referencia?', referencia '+p.referencia:'')+', el '+dmy(p.fecha)+'.'+(p.nota?' '+p.nota:'');
+  const obs='Pago recibido'+(p.cuenta?' en '+p.cuenta:'')+(formaDe(p)?' por '+formaDe(p):'')+(p.referencia?', referencia '+p.referencia:'')+', el '+dmy(p.fecha)+'.'+(p.nota?' '+p.nota:'');
   const falta=!c.cedula||!c.direccion;
-  const body=`<p class="meta" style="margin:-6px 0 14px">${esc(c.cliente)} · ${esc(usd(p.monto))} por ${esc(p.metodo)}${p.referencia?' · Ref. '+esc(p.referencia):''}</p>
+  const body=`<p class="meta" style="margin:-6px 0 14px">${esc(c.cliente)} · ${esc(usd(p.monto))} · ${esc(dondeTxt(p))}${p.referencia?' · Ref. '+esc(p.referencia):''}</p>
    <div class="card" style="box-shadow:none;background:var(--soft);margin-bottom:16px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap"><b>Recibo N° ${fmtN(num)}</b><span class="meta">se descarga en PDF al emitirlo</span></div>
    <table style="margin-top:8px"><tbody>${L.map(([d,m])=>`<tr><td>${esc(d)}</td><td class="r num"><b>${esc(usd(m))}</b></td></tr>`).join('')}</tbody></table></div>
    ${falta?'<div class="note">Completa los datos del cliente para que el recibo salga completo. Se guardan en su crédito.</div>':''}
@@ -819,7 +820,7 @@ function finData(){
   const exig=R.reduce((s,r)=>s+r.k.exMes,0);
   const valMes=S.pagos.filter(p=>estadoPago(p)==='validado'&&(p.fecha||'').slice(0,7)===fm);
   const cob=valMes.reduce((s,p)=>s+(+p.monto||0),0);
-  const met={};valMes.forEach(p=>met[p.metodo]=(met[p.metodo]||0)+(+p.monto||0));
+  const met={},metN={};valMes.forEach(p=>{const k=p.cuenta||SINCTA;met[k]=(met[k]||0)+(+p.monto||0);metN[k]=(metN[k]||0)+1});
   const flujo=[];for(let i=0;i<6;i++){const d=new Date(+fm.slice(0,4),+fm.slice(5,7)-1+i,1),key=iso(d).slice(0,7);let v=0,l=0;
     R.forEach(({c,k})=>{k.dues.forEach((dd,j)=>{if(dd.slice(0,7)!==key)return;const owe=Math.max(0,k.cum(j)-Math.max(k.pagado,k.cum(j-1)));if(c.origen==='Vegas')v+=owe;else l+=owe});if(i===0&&k.venc>0.005){if(c.origen==='Vegas')v+=0;}});
     flujo.push({key,label:MES[d.getMonth()].slice(0,3)+' '+String(d.getFullYear()).slice(2),v,l})}
@@ -835,7 +836,7 @@ function finData(){
   const venci=proms.filter(g=>g.promesaFecha<t);const cumpl=venci.filter(g=>S.pagos.some(p=>p.creditoId===g.creditoId&&estadoPago(p)==='validado'&&(p.fecha||'')>=g.fecha&&(p.fecha||'')<=g.promesaFecha));
   const recMes=vals.filter(v=>v.recibo&&(v.recibo.fecha||'').slice(0,7)===fm);const ultimo=Math.max(RECIBO_BASE,...vals.map(v=>v.recibo?+v.recibo.numero:0));
   const diasMes=[];const n=+t.slice(8,10);for(let d=1;d<=n;d++){const key=fm+'-'+pad(d);diasMes.push({d,m:valMes.filter(p=>p.fecha===key).reduce((s,p)=>s+(+p.monto||0),0)})}
-  return {R,cartera,venc,par30:par(30),par90:par(90),B,exig,cob,met,flujo,top,veg:by(r=>r.c.origen==='Vegas'),lle:by(r=>r.c.origen==='Llévatelo'),ce:by(r=>r.c.ce),est,pend,edadPend,tVal:tVal.length?tVal.reduce((a,b)=>a+b,0)/tVal.length:null,decid,rech,vig,venci,cumpl,recMes,ultimo,diasMes,valMes};
+  return {R,cartera,venc,par30:par(30),par90:par(90),B,exig,cob,met,metN,flujo,top,veg:by(r=>r.c.origen==='Vegas'),lle:by(r=>r.c.origen==='Llévatelo'),ce:by(r=>r.c.ce),est,pend,edadPend,tVal:tVal.length?tVal.reduce((a,b)=>a+b,0)/tVal.length:null,decid,rech,vig,venci,cumpl,recMes,ultimo,diasMes,valMes};
 }
 const pct=(a,b)=>b>0?(a/b*100):0;
 const pctT=(a,b)=>b>0?(a/b*100).toLocaleString('es-VE',{maximumFractionDigits:1})+'%':'—';
@@ -874,7 +875,7 @@ function finanzas(){
     <div class="mini"><div><b class="num">${esc(usd(F.ce))}</b><span>en cobro especial · ${pctT(F.ce,F.cartera)}</span></div><div><b class="num">${esc(usd(F.R.length?F.cartera/F.R.length:0))}</b><span>saldo promedio por crédito</span></div></div></section>
    <section class="card"><h3>Cobranza de ${mn}</h3><p class="meta">${F.valMes.length} ${F.valMes.length===1?'pago en el Drive':'pagos en el Drive'} · ${F.recMes.length} ${F.recMes.length===1?'recibo emitido':'recibos emitidos'} · último N° ${fmtN(F.ultimo)}</p>
     <ul class="days" aria-label="Cobrado por día">${F.diasMes.map(d=>`<li title="${d.d}: ${esc(usd(d.m))}"><i style="height:${d.m>0?Math.max(4,d.m/maxD*100).toFixed(1):0}%"></i><span>${d.d%5===0||d.d===1?d.d:''}</span></li>`).join('')}</ul>
-    ${Object.keys(F.met).length?bars(Object.entries(F.met).sort((a,b)=>b[1]-a[1]).map(([m,v])=>[m,v,pctT(v,F.cob)]),Math.max(...Object.values(F.met)),'cn'):'<p class="meta">Todavía no hay cobros validados este mes.</p>'}</section>
+    ${Object.keys(F.met).length?`<h4 style="margin:16px 0 2px">Dónde cayó el dinero</h4><p class="meta" style="margin:0 0 8px">Cuenta en la que entró cada pago, según Caja y Banco del Drive.</p>`+bars(Object.entries(F.met).sort((a,b)=>b[1]-a[1]).map(([m,v])=>[m,v,F.metN[m]+(F.metN[m]===1?' pago · ':' pagos · ')+pctT(v,F.cob),m===SINCTA?'a4':'']),Math.max(...Object.values(F.met)),'cn'):'<p class="meta">Todavía no hay pagos en el Drive este mes.</p>'}</section>
    <section class="card"><h3>Calidad del proceso</h3><p class="meta">Qué tan rápido llega al Drive lo que reporta cobranza.</p>
     <div class="mini m3"><div><b>${F.pend.length}</b><span>pagos reportados sin cargar en el Drive</span></div><div><b>${hrs(F.pend.length?F.edadPend:null)}</b><span>espera promedio</span></div>
     <div><b>${pctT(F.rech,F.decid)}</b><span>pagos rechazados</span></div><div><b>${F.vig.length}</b><span>promesas vigentes · ${esc(usd(F.vig.reduce((s,g)=>s+(+g.promesaMonto||0),0)))}</span></div><div><b>${pctT(F.cumpl.length,F.venci.length)}</b><span>promesas cumplidas</span></div></div></section>
@@ -885,6 +886,7 @@ async function finExcel(){
   const F=finData(),wb=XLSX.utils.book_new(),add=(n,rows)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=rows[0].map((h,i)=>({wch:Math.min(46,Math.max(12,...rows.map(r=>String(r[i]??'').length+2)))}));XLSX.utils.book_append_sheet(wb,ws,n)};
   add('Indicadores',[['Indicador','Valor','Detalle'],['Cartera viva',F.cartera,F.R.length+' créditos'],['Monto vencido',F.venc,''],['Índice de morosidad',pct(F.venc,F.cartera)/100,'vencido / cartera'],['PAR 30',pct(F.par30,F.cartera)/100,F.par30],['PAR 90',pct(F.par90,F.cartera)/100,F.par90],['Exigible del mes',F.exig,''],['Cobrado validado del mes',F.cob,F.valMes.length+' pagos'],['Efectividad de cobranza',pct(F.cob,F.exig)/100,''],['Cartera Llévatelo',F.lle,''],['Cartera Vegas',F.veg,''],['Cartera en cobro especial',F.ce,''],['Pagos que faltan en el Drive',F.pend.length,F.pend.reduce((s,p)=>s+(+p.monto||0),0)],['Tasa de rechazo',pct(F.rech,F.decid)/100,''],['Promesas vigentes',F.vig.length,''],['Cumplimiento de promesas',pct(F.cumpl.length,F.venci.length)/100,F.cumpl.length+' de '+F.venci.length],['Último recibo emitido',fmtN(F.ultimo),'']]);
   {const W=semana(S.wk||0);add('Semana',[['Ingresos esperados del '+dmy(W.a)+' al '+dmy(W.b)],['Debemos recibir',W.esperado],['Cobrado y validado',W.cob],['Falta por cobrar',W.pend],['Vencido por recuperar',W.venc],[],['Fecha','Cliente','Placa','Cartera','Cuota','Falta'],...W.items.map(x=>[dmy(x.d),x.c.cliente,x.c.placa,x.c.origen,x.total,x.owe])])}
+  add('Cobranza por cuenta',[['Cuenta donde cayó (Caja y Banco)','Pagos','Monto US$','% del mes'],...Object.entries(F.met).sort((a,b)=>b[1]-a[1]).map(([m,v])=>[m,F.metN[m],v,pct(v,F.cob)/100]),[],['Fecha del pago','Cliente','Placa','Cuenta donde cayó','Forma de pago','Monto US$','Detalle en Caja y Banco'],...F.valMes.slice().sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).map(p=>{const c=cn(p.creditoId);return [dmy(p.fecha),c.cliente,c.placa,p.cuenta||SINCTA,formaDe(p),+p.monto||0,p.caja?p.caja.fecha+' · '+p.caja.detalle:'']})]);
   add('Antigüedad',[['Tramo','Clientes','Monto vencido'],...F.B.map(b=>[b.l,b.n,b.m])]);
   add('Flujo esperado',[['Mes','Llévatelo','Cartera Vegas','Total'],...F.flujo.map(f=>[f.label,f.l,f.v,f.l+f.v])]);
   add('Por crédito',[['Cliente','Placa','Cartera','C.E','Saldo al corte','Cobrado validado','Cartera viva','Vencido','Días de atraso','Próximo cobro','Monto próximo','Estado'],...F.R.map(r=>[r.c.cliente,r.c.placa,r.c.origen,r.c.ce?'Sí':'No',+r.c.saldo||0,r.k.pagado,r.vivo,r.k.venc,r.dias,r.k.prox?dmy(r.k.prox):'',r.k.mprox,r.k.est])]);
@@ -893,8 +895,8 @@ async function finExcel(){
 }
 
 function aoa(){
-  const d=S.rep,r=repData(d);const row=p=>{const c=cn(p.creditoId),v=S.val[p.id]||{};return [v.recibo?fmtN(v.recibo.numero):'',c.cliente,c.placa,c.origen,p.fecha,+p.monto||0,p.metodo,p.referencia||'',p.nota||'',nameOf(p.por),p.historico?'En el Drive':estLbl(estadoPago(p)),v.por?nameOf(v.por):'',v.en?dmy(localDay(v.en))+' '+localTime(v.en):'',v.motivo||'']};
-  const H=['Recibo N°','Cliente','Placa','Cartera','Fecha del pago','Monto US$','Método','Referencia','Nota','Registró','Estado','Validó','Validado el','Motivo'];
+  const d=S.rep,r=repData(d);const row=p=>{const c=cn(p.creditoId),v=S.val[p.id]||{};return [v.recibo?fmtN(v.recibo.numero):'',c.cliente,c.placa,c.origen,p.fecha,+p.monto||0,dondeTxt(p),p.referencia||'',p.nota||'',nameOf(p.por),p.historico?'En el Drive':estLbl(estadoPago(p)),v.por?nameOf(v.por):'',v.en?dmy(localDay(v.en))+' '+localTime(v.en):'',v.motivo||'']};
+  const H=['Recibo N°','Cliente','Placa','Cartera','Fecha del pago','Monto US$','Cuenta / forma','Referencia','Nota','Registró','Estado','Validó','Validado el','Motivo'];
   const cart=S.cred.map(c=>{const k=calc(c);return [c.cliente+(c.ce?' (C.E)':''),c.vehiculo,c.anio||'',c.placa,c.origen,c.dia||'',+c.cuota||0,+c.saldo||0,k.pagado,k.venc,k.prox?dmy(k.prox):'',k.mprox,k.est]});
   return {'Reportados (faltan en el Drive)':[H,...r.pend.map(row)],'En el Drive ese día':[H,...r.val.map(row)],
    'Gestiones':[['Cliente','Placa','Contacto','Resultado','Fecha prometida','Monto prometido','Nota','Registró'],...r.ges.map(g=>{const c=cn(g.creditoId);return [c.cliente,c.placa,g.tipo,g.resultado,g.promesaFecha?dmy(g.promesaFecha):'',g.promesaMonto||'',g.nota||'',nameOf(g.por)]})],
@@ -1147,7 +1149,7 @@ function libro(c,k){const ME=k.me,t=today(),obs=ME.ob.map(o=>({...o,r:o.monto}))
     else if(e.t===1){const o=byN[e.d.o.n]||e.d.o;mp+=e.d.monto;tm+=e.d.monto;rows.push({n:nro(o),f:e.f,ref:'Interés de mora'+(e.d.dias&&e.d.dias!==30?' ('+e.d.dias+' días)':''),mora:e.d.monto,sc:(o.r||0)+mp,ac:acum(),sp:saldo0-cp})}
     else{const p=e.p,a=ME.asig[p.id]||[],xm=a.filter(x=>x.n==='m').reduce((s,x)=>s+x.monto,0),pg=+p.monto||0;mp=Math.max(0,mp-xm);cp+=pg-xm;tpg+=pg;ti+=xm;tc+=pg-xm;let last=null;
       a.forEach(x=>{if(x.n==='m'||x.n===null)return;const o=byN[x.n];if(o){o.r=Math.max(0,o.r-x.monto);last=o}});const v=S.val[p.id];
-      rows.push({n:last?nro(last):'—',f:e.f,ref:v&&v.recibo?'Recibo N.º '+fmtN(v.recibo.numero):'Pago'+(p.referencia?' · ref. '+p.referencia:'')+(p.metodo?' · '+p.metodo:''),pago:pg,ic:[xm,pg-xm],sc:last?last.r:0,ac:acum(),sp:saldo0-cp,bp:true})}}
+      rows.push({n:last?nro(last):'—',f:e.f,ref:v&&v.recibo?'Recibo N.º '+fmtN(v.recibo.numero):'Pago'+(p.referencia?' · ref. '+p.referencia:'')+(dondeTxt(p)!=='—'?' · '+dondeTxt(p):''),pago:pg,ic:[xm,pg-xm],sc:last?last.r:0,ac:acum(),sp:saldo0-cp,bp:true})}}
   const hoy={hoy:true,f:t,ac:acum(),sp:saldo0-cp};const fut=obs.filter(o=>o.fecha>t).sort((a,b)=>a.fecha.localeCompare(b.fecha));let run=hoy.ac;
   const frows=fut.map(o=>{run+=o.r;return {n:nro(o),f:o.fecha,ref:'Cuota regular',cuota:o.monto,sc:o.r,ac:run,sp:saldo0-cp,fut:true}});
   const orig=obs.reduce((s,o)=>s+o.monto,0),porPagar=obs.reduce((s,o)=>s+o.r,0)+mp,cuotas=obs.filter(o=>o.n>0),pend=cuotas.filter(o=>o.r>0.005).length;
@@ -1163,8 +1165,8 @@ function balanceHtml(c,k){const L=libro(c,k),R=resumenFin(c,k),corte=dm(c.corte|
     <div class="lsum"><div><span>Deuda original</span><b class="num">${esc(usd(L.orig))}</b></div><div><span>Pagos conciliados</span><b class="num">${esc(usd(L.pagado))}</b></div><div class="hi"><span>Balance por pagar</span><b class="num">${esc(usd(L.porPagar))}</b></div><div class="${L.venc>0.005?'v':''}"><span>Vencido al corte de hoy</span><b class="num">${esc(usd(L.venc))}</b></div></div>
     <p class="meta" style="margin:6px 0 0;font-size:12px">I / C = interés de mora / cuota. Desde Hoy, la deuda acumulada proyecta las próximas cuotas con los abonos ya conciliados. Saldo pendiente = ${esc(usd(L.saldo0))} al ${esc(corte)} − ${esc(usd(L.tc))} abonados a cuotas = ${esc(usd(L.sp))}. El balance por pagar suma las cuotas que faltan tal como están en el plan, por eso puede ser mayor que el saldo pendiente cuando las cuotas incluyen intereses. ${B.ME.exenta?'Cartera asumida de Vegas: no genera mora.':`Mora del ${esc(String(B.M.tasa).replace('.',','))} % mensual sin gracia; los pagos cubren primero la mora y luego la cuota más antigua.`}</p>`:'<p class="meta">Este crédito no tiene plan de cuotas cargado todavía.</p>'}
    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px"><h4 style="margin:0">Pagos registrados</h4><div class="qa" style="margin:0"><button class="btn o sm" data-fxl="${id}">Descargar Excel</button>${S.super||isVal()?'<button class="btn o sm" data-mora="1">Configurar mora</button>':''}</div></div>
-   ${pays.length?`<div class="tbl" style="margin-top:8px"><table class="hp"><thead><tr><th scope="col">Fecha de pago</th><th scope="col">Aplicado a</th><th scope="col">Referencia</th><th scope="col">Método</th><th scope="col" class="r">Monto</th><th scope="col">Estado</th><th scope="col"><span class="vh">Comprobante</span></th></tr></thead><tbody>
-   ${pays.map(p=>{const e=estadoPago(p),cap=(p.capturas||[]).length;return `<tr><td class="num">${esc(dmy(p.fecha))}</td><td>${esc(cuotaDePago(B,p))}</td><td class="num">${esc(p.referencia||'—')}</td><td>${esc(p.metodo||'')}</td><td class="r num">${esc(usd(p.monto))}</td><td><span class="tag ${estCls(e)}">${p.historico?'Cargado por Víctor':e==='pendiente'?'Falta en el Drive':e==='validado'?'En el Drive':'Rechazado'}</span></td><td>${cap?`<button class="btn o sm" data-z="${esc(p.id)}">Ver</button>`:''}${e==='validado'&&S.val[p.id]&&S.val[p.id].recibo?` <button class="btn o sm" data-rec="${esc(p.id)}">Recibo</button>`:''}</td></tr>`}).join('')}</tbody></table></div>
+   ${pays.length?`<div class="tbl" style="margin-top:8px"><table class="hp"><thead><tr><th scope="col">Fecha de pago</th><th scope="col">Aplicado a</th><th scope="col">Referencia</th><th scope="col">Cuenta donde cayó</th><th scope="col" class="r">Monto</th><th scope="col">Estado</th><th scope="col"><span class="vh">Comprobante</span></th></tr></thead><tbody>
+   ${pays.map(p=>{const e=estadoPago(p),cap=(p.capturas||[]).length;return `<tr><td class="num">${esc(dmy(p.fecha))}</td><td>${esc(cuotaDePago(B,p))}</td><td class="num">${esc(p.referencia||'—')}</td><td>${esc(dondeTxt(p))}</td><td class="r num">${esc(usd(p.monto))}</td><td><span class="tag ${estCls(e)}">${p.historico?'Cargado por Víctor':e==='pendiente'?'Falta en el Drive':e==='validado'?'En el Drive':'Rechazado'}</span></td><td>${cap?`<button class="btn o sm" data-z="${esc(p.id)}">Ver</button>`:''}${e==='validado'&&S.val[p.id]&&S.val[p.id].recibo?` <button class="btn o sm" data-rec="${esc(p.id)}">Recibo</button>`:''}</td></tr>`}).join('')}</tbody></table></div>
    ${pays.some(p=>p.historico)?`<p class="meta" style="margin:8px 0 0;font-size:12px">Los pagos anteriores al ${esc(corte)} vienen del Drive y ya están descontados del saldo al corte.</p>`:''}`:'<p class="meta">Todavía no hay pagos registrados.</p>'}`}
 function condHtml(c,k){const s=S.scores[c.id]||{},sc=s.score!=null?+s.score:null,b=banda(sc);const v=x=>x!=null&&x!==''&&x!==0?esc(x):'<span class="meta">Sin cargar</span>';
   const it=(l,x)=>`<div><span>${l}</span><b>${x}</b></div>`;
@@ -1284,7 +1286,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261221a';
+const APP_V='20261221b';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
