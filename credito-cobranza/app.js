@@ -842,7 +842,9 @@ const pct=(a,b)=>b>0?(a/b*100):0;
 const pctT=(a,b)=>b>0?(a/b*100).toLocaleString('es-VE',{maximumFractionDigits:1})+'%':'—';
 const hrs=h=>h===null?'—':h<1?Math.round(h*60)+' min':h<48?h.toLocaleString('es-VE',{maximumFractionDigits:1})+' h':(h/24).toLocaleString('es-VE',{maximumFractionDigits:1})+' días';
 function bars(rows,max,cls){return `<ul class="bars">${rows.map(([l,v,sub,c2])=>`<li><span class="bl">${esc(l)}</span><span class="bt"><i class="${c2||cls||''}" style="width:${max>0?Math.max(v>0?2:0,v/max*100).toFixed(1):0}%"></i></span><span class="bv num">${esc(usd(v))}${sub?`<small>${esc(sub)}</small>`:''}</span></li>`).join('')}</ul>`}
-function finanzas(){
+function canFin(){return S.super||(S.mods||[]).includes('finanzas')}
+function finanzas(){const nav=canFin()?finNav():'';if(nav&&S.fv&&S.fv!=='ind')return nav+finEstados(S.fv);return nav+finIndicadores()}
+function finIndicadores(){
   const F=finData(),mn=MES[+today().slice(5,7)-1];
   const mor=pct(F.venc,F.cartera),efe=pct(F.cob,F.exig),conc=pct(F.top[0]?F.top[0].vivo:0,F.cartera);
   const tone=(v,good,bad,inv)=>{const x=inv?-v:v,g=inv?-good:good,b=inv?-bad:bad;return x>=g?'ok':x<=b?'bad':'mid'};
@@ -975,6 +977,9 @@ document.addEventListener('click',async e=>{
   if(t.id==='dl'){descargar(t);return}
   if(t.id==='cp'){copiar();return}
   if(t.id==='finxl'){finExcel();return}
+  if(t.id==='finest'){finEstExcel();return}
+  if(t.dataset.fv){S.fv=t.dataset.fv;render();window.scrollTo(0,0);return}
+  if(t.dataset.fcm){S.fcm=t.dataset.fcm;render();return}
   if(t.dataset.xp){const pr=PRESETS.find(p=>p[0]===t.dataset.xp);S.xc=pr?[...pr[2]]:[];try{localStorage.setItem('cyc_xc',JSON.stringify(S.xc))}catch{}xcRefresh();return}
   if(t.id==='xopen'){openXc();return}
   if(t.id==='xdl'){descargarCartera();return}
@@ -1281,12 +1286,278 @@ function startData(){
   const sub=(col,fn)=>{let first=true;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));if(first){first=false;done()}sched()},err=>{if(first){first=false;done()}console.error(col,err);toast('Sin permiso para leer '+col+'.')})};
   if(soloCump()){sub('analisis',a=>S.an=a);sub('perfiles',a=>S.perfiles=a);render();return}
   sub('creditos',a=>S.cred=a);sub('pagos',a=>S.pagos=a);sub('validaciones',a=>{S.val={};a.forEach(v=>S.val[v.id]=v)});sub('gestiones',a=>{S.gestAll=a;S.gest=a.filter(g=>!g.borrado)});sub('reportes',a=>{S.reps={};a.forEach(v=>S.reps[v.id]=v)});sub('scores',a=>{S.scores={};a.forEach(v=>S.scores[v.id]=v)});if(seeAnalisis())sub('analisis',a=>S.an=a);
+  if(canFin())db.collection('fin').onSnapshot(qs=>{const o={};qs.docs.forEach(d=>o[d.id]={id:d.id,...d.data()});S.fin=o;sched()},err=>console.warn('fin',err));
   sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.mora=(a.find(x=>x.id==='mora')||{});S.driveCfg=(a.find(x=>x.id==='drive')||null);S.cobCfg=(a.find(x=>x.id==='cobranza')||{});S.repDest=(a.find(x=>x.id==='reportes')||{});S.acredLink=((a.find(x=>x.id==='acredita')||{}).link)||'';S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.filter(x=>/^(seed|patch)/.test(x.id)&&x.json).sort((x,y)=>((x.id==='seed'?'0':'1')+x.id).localeCompare((y.id==='seed'?'0':'1')+y.id))[0];S.seedJson=sd&&sd.json||null;S.seedId=sd&&sd.id;const gs=a.find(x=>x.id==='gestores');let gl=gs&&gs.lista;if(!gl&&gs&&gs.json){try{gl=JSON.parse(gs.json)}catch(e){}}S.gestores=gl||S.gestores||{Mariel:'',Jorge:'',Juan:''}});if(S.super){sub('solicitudes',a=>S.solicitudes=a);sub('dispositivos',a=>S.devs=a)}
   render();
 }
 
+/* ===== Finanzas · espejo de los estados financieros del Drive de Llévatelo =====
+   Fuente: Google Sheet "LLEVATELO" (Víctor Lares). Un script de Google en la cuenta de Luis copia cada
+   10 minutos las pestañas PRINCIPAL, RESULTADOS y CAJA Y BANCO a Firestore (cyc_fin/*), tal como se ven.
+   Aquí se leen y se presentan como estados financieros (presentación según NIIF para las PYMES):
+   estado de situación financiera, estado de resultados, balance de comprobación y flujo de efectivo. */
+const FIN={
+  num(s){s=String(s==null?'':s).trim();if(!s)return null;s=s.replace(/[$€\s]/g,'');const neg=/^\(.*\)$/.test(s)||/^-/.test(s);s=s.replace(/[()-]/g,'');if(!s)return 0;
+    if(!/\d/.test(s))return null;if(s.includes(',')&&s.includes('.')){s=s.lastIndexOf(',')>s.lastIndexOf('.')?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'')}else if(s.includes(','))s=s.replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
+    const n=parseFloat(s);return isFinite(n)?(neg?-n:n):null},
+  money(s){return /[$€]|^\(?-?[\d.,]+\)?$/.test(String(s||'').trim())?FIN.num(s):null},
+  norm(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toUpperCase()},
+  date(s){s=String(s||'').trim();let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)return m[3]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[1]).padStart(2,'0');
+    if(/^\d{5}$/.test(s)){const d=new Date(Date.UTC(1899,11,30)+(+s)*864e5);return d.toISOString().slice(0,10)}return null},
+  title(s){s=String(s||'').replace(/\s+/g,' ').trim();if(!s)return '';const lo=(s.match(/[a-záéíóúñ]/g)||[]).length,up=(s.match(/[A-ZÁÉÍÓÚÑ]/g)||[]).length;if(lo*3>up)return s;return s.toLowerCase().replace(/(^|[\s(/-])([a-záéíóúñ])/g,(a,b,c)=>b+c.toUpperCase()).replace(/\b(De|Del|La|Las|Los|Y|E|En|A|Para|Por|Con|Al)\b/g,w=>w.toLowerCase()).replace(/\b(Ce|Gps|Sapi|Bofa|Llc|Usdt|Ccs|Cxc|Cxp|Islr|Sso|Faov|Tdc|Bs|Bcv)\b/gi,w=>w.toUpperCase()).replace(/^./,c=>c.toUpperCase())},
+  cta(n){const N=FIN.norm(n);if(/MEGA MILENIUM/.test(N))return 'Mega Milenium Cars · BofA';if(/BANK OF AMERICA|BOFA/.test(N))return 'Bank of America · Llévatelo';if(/CHASE/.test(N))return 'JP Morgan Chase';if(/TESORERIA VEGAS/.test(N))return 'Tesorería Vegas Cars';if(/BINANCE/.test(N))return 'Binance';if(/CAJA CHICA DOLAR|EFECTIVO DOLAR/.test(N))return 'Efectivo en dólares';if(/MASTERCARD|TARJETA DE CREDITO/.test(N))return 'Tarjeta de crédito Mastercard 5212';if(/INVERSION INICIAL/.test(N))return 'Disponibilidad de inversión inicial';if(/BANESCO/.test(N))return 'Banesco (bolívares)';if(/CAJA EUROS/.test(N))return 'Caja en euros';if(/EFECTIVO EUROS/.test(N))return 'Efectivo en euros';return FIN.title(n)},
+  year(s){return /^\d\.\d{3}$/.test(String(s).trim())?String(s).trim().replace('.',''):String(s||'').trim()},
+  raw(k){const d=S.fin&&S.fin[k];if(!d||!d.json)return null;if(d._v)return d._v;try{d._v=JSON.parse(d.json)}catch(e){d._v=null}return d._v},
+  memo(k,fn){const d=S.fin&&S.fin[k];const key=d?(d.en||'')+(d.json||'').length:'';FIN._m=FIN._m||{};if(FIN._m[k]&&FIN._m[k].key===key)return FIN._m[k].v;const v=fn();FIN._m[k]={key,v};return v},
+  f(v){if(v==null||!isFinite(v))return '—';if(Math.abs(v)<0.005)return '–';return v<0?'('+usd(-v)+')':usd(v)},
+  MES:['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
+};
+
+/* ---------- Estado de situación financiera (pestaña PRINCIPAL) ---------- */
+const FIN_SEC=[[/^(CAJAS Y BANCOS|DISPONIBLE)$/,'caja'],[/^VENTAS A CREDITO POR COBRAR/,'cxc'],[/^CARTERA COMPRADA$/,'cartera'],[/^ANTICIPOS PARA ADQUISICION/,'antveh'],[/^ANTICIPOS$/,'anticipos'],
+  [/^OTRAS CUENTAS POR COBRAR/,'otras'],[/^ACTUALMENTE EN SERVICIO/,'servicio'],[/^ACTIVOS$/,'ppe'],[/^INVENTARIO EN REACONDICIONAM/,'reac'],[/^INVENTARIO LISTO/,'listo'],[/^INVENTARIO EN TRANSITO/,'trans'],
+  [/^INVENTARIO DE RETAIL$/,'retail'],[/^EN REVISION PARA LA COMPRA/,'rev'],[/^CUENTAS POR PAGAR$/,'cxp'],[/^CAPITAL$/,'capital']];
+function finBalance(){const V=FIN.raw('principal');if(!V)return null;return FIN.memo('bal',()=>{
+  const g=(r,c)=>(V[r]&&V[r][c]!=null?String(V[r][c]):'').trim();const it={},tot={};let sec=null;
+  const fecha=FIN.date(g(1,9))||null;
+  tot.circulante=FIN.num(g(6,2));tot.porPagar=FIN.num(g(6,5));tot.ejercicio=FIN.num(g(6,8));
+  for(let r=0;r<V.length;r++){
+    const texts=[1,2,3,4].map(c=>g(r,c)).filter(Boolean),head=FIN.norm(texts[0]||''),v=FIN.money(g(r,9));
+    if(/^TOTAL A FAVOR/.test(head)){tot.activo=v;continue}
+    if(/^DEBEMOS/.test(head)){tot.pasivoCapital=FIN.num(g(r,6));continue}
+    if(/^TOTAL CAPITAL/.test(head)){tot.capital=v;continue}
+    if(/^TOTAL CUENTAS POR PAGAR/.test(head)){tot.cxp=v;continue}
+    if(/^TOTAL/.test(head))continue;
+    const hit=FIN_SEC.find(([re])=>re.test(head));
+    if(hit&&(v==null||hit[1]==='caja'||texts.length===1&&!(hit[1]==='retail'&&g(r,2)))){if(!(hit[1]==='retail'&&v!=null&&g(r,2))){sec=hit[1];continue}}
+    if(!sec||v==null||Math.abs(v)<0.005)continue;
+    if(/^(CLIENTE|MARCA|FECHA|EMPLEADO$)/.test(FIN.norm(g(r,2)))&&!/EMPLEADO/.test(FIN.norm(g(r,2))))continue;
+    let n,d;
+    if(['reac','listo','trans','rev','antveh'].includes(sec)){{let mk=FIN.date(g(r,2))?'':g(r,2),br=g(r,3)||mk,mo=g(r,4),yr=FIN.year(g(r,5));if(br&&FIN.norm(mo).startsWith(FIN.norm(br)))br='';if(yr&&FIN.norm(mo).includes(yr))yr='';n=[br,mo,yr].filter(Boolean).map(FIN.title).join(' ')}if(!n)n=FIN.title(g(r,2));d=[FIN.date(g(r,2))?dmy(FIN.date(g(r,2))):'',g(r,6)].filter(Boolean).join(' · ')}
+    else{n=FIN.title(g(r,2)||g(r,3));const ex=[3,4,5,6].map(c=>g(r,c)).filter(x=>x&&!/[$€]/.test(x)&&!/^CANTIDAD DE/i.test(x)).map(FIN.year);d=ex.join(' · ')}
+    if(sec==='caja'||/MASTERCARD/.test(FIN.norm(n)))n=FIN.cta(n);(it[sec]=it[sec]||[]).push({n,d,v});
+  }
+  const S_=k=>(it[k]||[]).reduce((s,x)=>s+x.v,0);
+  const grupos={
+    efectivo:{l:'Efectivo y equivalentes de efectivo',k:['caja']},
+    cxc:{l:'Cuentas por cobrar por ventas a crédito (Llévatelo)',k:['cxc']},
+    cartera:{l:'Cartera de créditos adquirida a Vegas Cars',k:['cartera']},
+    otras:{l:'Otras cuentas por cobrar',k:['otras','servicio']},
+    anticipos:{l:'Anticipos a proveedores',k:['anticipos','antveh']},
+    inventario:{l:'Inventario de vehículos',k:['reac','listo','trans','rev']},
+    retail:{l:'Inventario de mercancía (retail)',k:['retail']},
+    ppe:{l:'Propiedad, planta y equipo',k:['ppe']},
+    cxp:{l:'Cuentas por pagar comerciales y otras',k:['cxp']},
+    aportes:{l:'Aportes de los socios',k:['capital']}};
+  Object.values(grupos).forEach(G=>{G.items=G.k.flatMap(k=>(it[k]||[]).map(x=>({...x,s:k})));G.v=G.items.reduce((s,x)=>s+x.v,0)});
+  const sub={reac:'En reacondicionamiento',listo:'Listo para la venta',trans:'En tránsito',rev:'Vehículo en revisión para la compra (ajuste del Drive)',caja:'',cxc:'',cartera:'',otras:'',servicio:'En servicio, por cobrar al costo',anticipos:'',antveh:'Anticipos para adquisición de vehículos',ppe:'',cxp:'',capital:'',retail:''};
+  const AC=['efectivo','cxc','cartera','otras','anticipos','inventario','retail'].reduce((s,k)=>s+grupos[k].v,0),ANC=grupos.ppe.v;let A=AC+ANC;if(tot.activo!=null&&Math.abs(tot.activo-A)<0.05)A=tot.activo;
+  const P=grupos.cxp.v,K=grupos.aportes.v;let RA=A-P-K;if(tot.ejercicio!=null&&Math.abs(tot.ejercicio-RA)<0.05)RA=tot.ejercicio;
+  return {fecha,grupos,sub,AC,ANC,A,P,K,RA,tot,it};
+})}
+
+/* ---------- Libro de ingresos y gastos (pestaña RESULTADOS) ---------- */
+const FIN_GASTO={NOMINA:'sueldos',SSO:'aportes',FAOV:'aportes',PAP:'aportes',INCES:'aportes',LIQ:'aportes',LIQUIDACION:'aportes',
+  GA:'admin',GAV:'admin',GV:'vehiculos',GOP:'operativos',GOL:'operativos',GG:'operativos',FLETE:'operativos',TRASLADO:'operativos',TRAS:'operativos',VIATICOS:'operativos',
+  MARKETING:'mercadeo',INVERSION:'inicio','GASTOS DE INICIO':'inicio',COMISION:'financieros',ISLR:'impuestos',IVA:'impuestos',GI:'impuestos',DC:'cambiario'};
+const FIN_ING_L={ventas:'Venta de vehículos',intereses:'Intereses y mora del financiamiento',comisiones:'Comisiones y cargos por originación',gadm:'Cargos administrativos mensuales',servicios:'Seguros, GPS y asistencia cobrados',otros:'Otros ingresos'};
+const FIN_GAS_L={sueldos:'Sueldos y salarios',aportes:'Aportes, prestaciones y liquidaciones',admin:'Gastos de administración y ventas',vehiculos:'Gastos de vehículos',operativos:'Gastos operativos, logística y viáticos',mercadeo:'Publicidad y mercadeo',inicio:'Gastos de inicio de operaciones',otros:'Otros gastos'};
+function finIngCat(code,desc){const d=FIN.norm(desc);
+  if(/MENSUAL/.test(d)&&/GASTO/.test(d))return 'gadm';if(/GPS|SEGURO|POLIZA|GRUA|GRUERO|ASISTENCIA/.test(d))return 'servicios';if(/COMISI/.test(d))return 'comisiones';
+  if(/GASTOS? ADMINISTRATIVO/.test(d))return 'comisiones';if(/INTERES|MORA|CUOTA/.test(d))return 'intereses';if(/REINTEGRO|RENTEGRO/.test(d))return 'otros';
+  return code==='I'?'intereses':code==='OI'?'gadm':code==='GAI'?'comisiones':'otros'}
+function finLibro(){const V=FIN.raw('resultados');if(!V)return null;return FIN.memo('libro',()=>{
+  const g=(r,c)=>(V[r]&&V[r][c]!=null?String(V[r][c]):'').trim();const ing=[],egr=[],tot={};let mode='ing',last=null;
+  for(let r=0;r<V.length;r++){const h=FIN.norm(g(r,1));
+    if(h==='TOTAL AUMENTOS'){tot.ventas=FIN.num(g(r,6));tot.costo=FIN.num(g(r,7));tot.utilidad=FIN.num(g(r,10));continue}
+    if(h==='PAGOS DEL DIA'){mode='egr';continue}
+    if(h==='TOTAL POR PAGAR'){tot.gastos=FIN.num(g(r,12));mode='fin';continue}
+    if(FIN.norm(g(r,2))==='TOTAL'&&mode==='fin'){tot.resultado=FIN.num(g(r,10));tot.fecha=FIN.date(g(r,5));continue}
+    if(mode==='ing'){const f=FIN.date(g(r,1)),code=FIN.norm(g(r,2));if(f)last=f;
+      if(code==='VENTA'){const pv=FIN.num(g(r,6))||0,co=FIN.num(g(r,7))||0,gps=FIN.num(g(r,8))||0,gr=FIN.num(g(r,9))||0;if(!pv&&!co)continue;ing.push({f:f||last,tipo:'venta',ref:g(r,3),d:g(r,4),pv,co,gps,gr,v:FIN.num(g(r,10))||0})}
+      else if(f&&code){const v=FIN.num(g(r,10));if(v==null||Math.abs(v)<0.005)continue;ing.push({f,tipo:finIngCat(code,g(r,4)),code,ref:g(r,3),d:g(r,4),cli:g(r,6),v})}}
+    else if(mode==='egr'){const f=FIN.date(g(r,1)),code=FIN.norm(g(r,2)),v=FIN.num(g(r,12));if(!f||v==null||Math.abs(v)<0.005||!code)continue;egr.push({f,code,cat:FIN_GASTO[code]||(code==='COMISION BANCARIA'?'financieros':'otros'),d:g(r,3),v})}}
+  const meses=[...new Set([...ing,...egr].map(x=>(x.f||'').slice(0,7)).filter(Boolean))].sort();
+  const per=m=>{const I=ing.filter(x=>(x.f||'').slice(0,7)===m||m==='*'),E=egr.filter(x=>(x.f||'').slice(0,7)===m||m==='*');const o={};
+    Object.keys(FIN_ING_L).forEach(k=>o['i_'+k]=0);I.forEach(x=>{if(x.tipo==='venta'){o.i_ventas+=x.pv;o.c_veh=(o.c_veh||0)+x.co;o.c_gps=(o.c_gps||0)+x.gps+x.gr}else o['i_'+x.tipo]=(o['i_'+x.tipo]||0)+x.v});
+    o.c_veh=o.c_veh||0;o.c_gps=o.c_gps||0;Object.keys(FIN_GAS_L).forEach(k=>o['g_'+k]=0);o.g_financieros=0;o.g_impuestos=0;o.g_cambiario=0;E.forEach(x=>o['g_'+x.cat]=(o['g_'+x.cat]||0)+x.v);
+    o.ingresos=Object.keys(FIN_ING_L).reduce((s,k)=>s+o['i_'+k],0);o.costo=o.c_veh+o.c_gps;o.bruta=o.ingresos-o.costo;
+    o.gop=Object.keys(FIN_GAS_L).reduce((s,k)=>s+o['g_'+k],0);o.operacion=o.bruta-o.gop;o.antes=o.operacion-o.g_financieros-o.g_cambiario;o.resultado=o.antes-o.g_impuestos;return o};
+  const M={};meses.forEach(m=>M[m]=per(m));const T=per('*');
+  return {ing,egr,meses,M,T,tot};
+})}
+
+/* ---------- Caja y bancos (pestaña CAJA Y BANCO) ---------- */
+const FIN_FLU={
+  transfer:/FONDEO|TRANSFERENCIA ENTRE|ABONO DE TARJETA|PAGO DE TARJETA|RECIBIDO DE LA W[H]?ALLET|ENVIADO A BINANCE|TRASPASO/,
+  aportes:/INVERSION INICIAL|POR PAGAR A LUIS|APORTE DE SOCIO|PRESTAMO|INICIO \(POR PAGAR/,
+  devoluciones:/DEVOLUCION|REINTEGRO|DEVOLVIERON/,
+  otros_in:/\bBONO REGALO\b/,
+  vehiculos:/GUAZI|COMPRA DE VEHICULO|COMPRA DEL VEHICULO|ABONO CUENTAS POR PAGAR|CORREDOR AUTOS|YILANQUNCHE|MAQUINA AUTOS|PAGO DE VEHICULO|BERA CABUDARE/,
+  nomina:/NOMINA|SUELDO|CESTA ?TICKET|\bGASTOS ?N\b|PARTIDA N\b|LIQUIDACION|\bBONO\b|QUINCENA/,
+  mercadeo:/MARKETING|\bMETA\b|FACEBK|HUBSPOT|AMAZON|PUBLICIDAD/,
+  servicios:/SOFTWARE|OPENAI|CHATGPT|ODOO|DIDIT|ILOVE ?PDF|ZAPSIGN|INFOMANIAK|HOSTINGER|BUBBLE|HONORARIO|CONTAB|TICZ|LICENCIA|CONSULT|3MIT|ABOGADO|NOTARI|SERVICIOS|GASTOS ADMINISTRATIVOS/};
+function finFluCat(m){const N=FIN.norm(m.d);if(FIN_FLU.transfer.test(N))return 'transfer';if(FIN_FLU.aportes.test(N))return 'aportes';if(FIN_FLU.devoluciones.test(N))return 'devoluciones';
+  if(m.i>0&&!m.e)return FIN_FLU.otros_in.test(N)?'otros_op':'clientes';
+  for(const k of ['vehiculos','nomina','mercadeo','servicios'])if(FIN_FLU[k].test(N))return k;return 'otros_op'}
+const FIN_FLU_L={clientes:'Cobros a clientes (cuotas, iniciales y ventas)',devoluciones:'Devoluciones y reintegros',vehiculos:'Compras de vehículos y pagos a proveedores',nomina:'Pagos al personal',mercadeo:'Publicidad y mercadeo',servicios:'Software, honorarios y servicios',otros_op:'Otros pagos y cobros de operación',aportes:'Aportes y préstamos de socios',transfer:'Transferencias entre cuentas propias'};
+function finCaja(){const V=FIN.raw('caja');if(!V)return null;return FIN.memo('caja',()=>{
+  const g=(r,c)=>(V[r]&&V[r][c]!=null?String(V[r][c]):'').trim();
+  let hr=-1;for(let r=0;r<12&&hr<0;r++)if((V[r]||[]).filter(x=>FIN.norm(x)==='DESCRIPCION').length>2)hr=r;if(hr<0)return null;
+  const cols=(V[hr]||[]).map((x,i)=>FIN.norm(x)==='DESCRIPCION'?i:-1).filter(i=>i>=0);
+  const cuentas=cols.map(d=>{const nombre=FIN.cta(g(1,d))||'Cuenta',sd=FIN.money(g(1,d+3));const N=FIN.norm(nombre);
+    const tipo=/TARJETA DE CREDITO|MASTERCARD/.test(N)?'tdc':/EURO/.test(N)?'eur':/ BS$|BOLIVAR|BANESCO/.test(N)?'bs':'usd';
+    const mov=[];let last=null;
+    for(let r=hr+2;r<V.length;r++){const f=FIN.date(g(r,d-1)),desc=g(r,d),i=FIN.num(g(r,d+1)),e=FIN.num(g(r,d+2)),s=FIN.num(g(r,d+3));
+      if(f)last=f;if(!(i||e))continue;mov.push({f:f||last,d:desc,i:i||0,e:e||0,s})}
+    const fin=mov.length?mov.reduce((s,m)=>s+m.i-m.e,0):0;
+    return {nombre,tipo,saldo:sd,calc:fin,mov}});
+  /* transferencias entre cuentas propias: mismo monto, misma fecha (±1 día), salida en una y entrada en otra */
+  const all=[];cuentas.forEach((c,ci)=>c.mov.forEach(m=>all.push({...m,ci})));
+  all.forEach(m=>{m.cat=finFluCat(m)});
+  const outs=all.filter(m=>m.e>0&&cuentas[m.ci].tipo!=='tdc'),ins=all.filter(m=>m.i>0);
+  outs.forEach(o=>{const p=ins.find(i=>!i._par&&i.ci!==o.ci&&Math.abs(i.i-o.e)<0.01&&i.f&&o.f&&Math.abs(new Date(i.f)-new Date(o.f))<=864e5*2&&(/FONDEO|TRANSFER|TRASPASO|ABONO DE TARJETA|WALLET|WHALLET/.test(FIN.norm(i.d+' '+o.d))));if(p){p._par=o._par=1;p.cat=o.cat='transfer'}});
+  const meses=[...new Set(all.map(m=>(m.f||'').slice(0,7)).filter(Boolean))].sort();
+  return {cuentas,all,meses};
+})}
+function finFlujoMes(C,m){const usdC=C.cuentas.map((c,i)=>i).filter(i=>C.cuentas[i].tipo==='usd');
+  const inMes=x=>(x.f||'').slice(0,7)===m,antes=x=>(x.f||'')<m+'-01';
+  const porCta=usdC.map(i=>{const c=C.cuentas[i],a=c.mov.filter(antes),b=c.mov.filter(inMes);const ini=a.reduce((s,x)=>s+x.i-x.e,0),ent=b.reduce((s,x)=>s+x.i,0),sal=b.reduce((s,x)=>s+x.e,0);return {c,ini,ent,sal,fin:ini+ent-sal}});
+  const mov=C.all.filter(x=>usdC.includes(x.ci)&&inMes(x));const cat={};mov.forEach(x=>{cat[x.cat]=cat[x.cat]||{i:0,e:0,n:0};cat[x.cat].i+=x.i;cat[x.cat].e+=x.e;cat[x.cat].n++});
+  return {porCta,mov,cat,ini:porCta.reduce((s,x)=>s+x.ini,0),fin:porCta.reduce((s,x)=>s+x.fin,0)}}
+
+/* ---------- Vistas ---------- */
+function finFuente(){const d=S.fin||{},en=['principal','resultados','caja'].map(k=>d[k]&&d[k].en).filter(Boolean).sort()[0];
+  if(!en)return '<p class="meta">Todavía no hay una lectura del Drive. Se llena sola cuando el script de Google de Luis copia el Drive (cada 10 minutos).</p>';
+  const min=Math.max(0,Math.round((Date.now()-new Date(en))/6e4));
+  return `<p class="meta" style="margin:4px 0 0">Espejo del Drive de Víctor (LLEVATELO · PRINCIPAL, RESULTADOS y CAJA Y BANCO). Última lectura ${min<1?'hace menos de un minuto':min<60?'hace '+min+' min':'el '+esc(dmy(localDay(en)))+' a las '+esc(localTime(en))}${min>45?' · <b style="color:var(--bad,#b42318)">la lectura automática lleva más de 45 minutos sin correr</b>':''}.</p>`}
+function finNav(){const t=[['ind','Indicadores de cartera'],['bal','Balance general'],['res','Estado de resultados'],['comp','Balance de comprobación'],['caja','Flujo de caja']];
+  return `<div class="fnav" role="tablist" aria-label="Vistas de Finanzas">${t.map(([k,l])=>`<button role="tab" data-fv="${k}" aria-selected="${(S.fv||'ind')===k}" aria-checked="${(S.fv||'ind')===k}">${l}</button>`).join('')}</div>`}
+function finChk(ok,txt){return `<li class="${ok?'ok':'bad'}"><span aria-hidden="true">${ok?'✓':'!'}</span> ${txt}</li>`}
+function finRows(rows){return rows.map(r=>r.h?`<tr class="fh"><th colspan="${r.span||2}" scope="rowgroup">${esc(r.h)}</th></tr>`:`<tr class="${r.c||''}"><td>${r.det?`<details><summary>${esc(r.l)}</summary><div class="fdet">${r.det}</div></details>`:esc(r.l)}</td>${(r.vs||[r.v]).map(v=>`<td class="r num">${FIN.f(v)}</td>`).join('')}</tr>`).join('')}
+function finDet(items,sub){let cur=null;return '<table class="ftd">'+items.map(x=>{let h='';if(sub&&sub[x.s]&&x.s!==cur){cur=x.s;h=`<tr><td colspan="2" class="meta" style="padding-top:8px"><b>${esc(sub[x.s])}</b></td></tr>`}else if(x.s!==cur)cur=x.s;return h+`<tr><td>${esc(x.n)}${x.d?`<span class="meta"> · ${esc(x.d)}</span>`:''}</td><td class="r num">${FIN.f(x.v)}</td></tr>`}).join('')+'</table>'}
+function finHead(t,sub,btn){return `<div class="fhead"><div><h2 style="font-size:28px">${esc(t)}</h2>${sub}</div>${btn===false?'':`<button class="btn o" id="finest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Estados en Excel</button>`}</div>`}
+function finSinDatos(t){return finHead(t,finFuente(),false)+`<div class="card"><p>Para ver esta parte, la lectura automática del Drive tiene que estar conectada. ${S.super?'Pídele a Claude que la conecte con tu cuenta de Google.':'Luis la conecta desde su cuenta de Google.'}</p></div>`}
+
+function finBalView(){const B=finBalance(),L=finLibro();if(!B)return finSinDatos('Balance general');const G=B.grupos,fe=B.fecha||today();
+  const it=k=>({l:G[k].l,v:G[k].v,det:G[k].items.length?finDet(G[k].items,B.sub):''});
+  const rows=[{h:'Activos corrientes'},it('efectivo'),it('cxc'),it('cartera'),it('otras'),it('anticipos'),it('inventario'),it('retail'),{l:'Total activos corrientes',v:B.AC,c:'st'},
+    {h:'Activos no corrientes'},it('ppe'),{l:'Total activos no corrientes',v:B.ANC,c:'st'},{l:'TOTAL ACTIVOS',v:B.A,c:'tt'},
+    {h:'Pasivos corrientes'},it('cxp'),{l:'TOTAL PASIVOS',v:B.P,c:'tt'},
+    {h:'Patrimonio'},it('aportes'),{l:'Resultados acumulados (pérdida)',v:B.RA},{l:'TOTAL PATRIMONIO',v:B.K+B.RA,c:'tt'},{l:'TOTAL PASIVOS Y PATRIMONIO',v:B.P+B.K+B.RA,c:'tt'}].filter(r=>r.h||r.c||Math.abs(r.v)>0.004);
+  const chk=[finChk(Math.abs(B.A-(B.P+B.K+B.RA))<0.02,'Activos = pasivos + patrimonio'),
+    B.tot.activo!=null?finChk(Math.abs(B.tot.activo-B.A)<1,`Total de activos igual al del Drive: ${FIN.f(B.tot.activo)}`):'',
+    B.tot.ejercicio!=null?finChk(Math.abs(B.tot.ejercicio-B.RA)<1,`Resultado acumulado igual a la "operación del ejercicio" del Drive: ${FIN.f(B.tot.ejercicio)}`):'',
+    L&&L.tot.resultado!=null?finChk(Math.abs(L.tot.resultado-B.RA)<1,`Coincide con el resultado del libro de ingresos y gastos (RESULTADOS): ${FIN.f(L.tot.resultado)}`):''].join('');
+  const liq=B.P>0?(B.AC/B.P):null,inv=G.inventario.v;
+  return finHead('Balance general',`<p class="meta" style="margin:4px 0 0">Estado de situación financiera de Llévatelo al ${esc(dmy(fe))}. En dólares.</p>`+finFuente())+`
+  <div class="fk"><div class="fkc"><span class="l">Total activos</span><b class="num">${FIN.f(B.A)}</b><small>${esc(usd(G.efectivo.v))} en efectivo y bancos</small></div>
+   <div class="fkc"><span class="l">Cartera por cobrar</span><b class="num">${FIN.f(G.cxc.v+G.cartera.v)}</b><small>Llévatelo ${esc(usd(G.cxc.v))} · Vegas ${esc(usd(G.cartera.v))}</small></div>
+   <div class="fkc"><span class="l">Inventario de vehículos</span><b class="num">${FIN.f(inv)}</b><small>${pctT(inv,B.A)} de los activos</small></div>
+   <div class="fkc ${B.RA<0?'bad':'ok'}"><span class="l">Resultado acumulado</span><b class="num">${FIN.f(B.RA)}</b><small>${liq!=null?'Liquidez corriente '+liq.toFixed(1).replace('.',',')+' veces':''}</small></div></div>
+  <div class="fg fg1"><section class="card"><div class="fsc"><table class="fst"><thead><tr><th scope="col">Cuenta</th><th scope="col" class="r">Al ${esc(dmy(fe))}</th></tr></thead><tbody>${finRows(rows)}</tbody></table></div>
+   <p class="meta" style="margin-top:10px;font-size:12px">Presentación según NIIF para las PYMES con las cifras del Drive. Toca una cuenta para ver su detalle. Los aportes de Jesús Vegas, la compra de cartera a Vegas Cars y los de Luis Arráez se muestran como patrimonio, como en la pestaña PRINCIPAL. La cartera de Vegas no separa la porción que vence a más de un año.</p></section>
+   <section class="card"><h3>Cuadre con el Drive</h3><ul class="fchk">${chk}</ul></section></div>`}
+
+function finResView(){const L=finLibro();if(!L)return finSinDatos('Estado de resultados');
+  const ms=L.meses,cols=[...ms.map(m=>FIN.MES[+m.slice(5,7)-1].slice(0,3)+' '+m.slice(2,4)),'Acumulado'],val=k=>[...ms.map(m=>L.M[m][k]),L.T[k]];
+  const R=(l,k,c)=>({l,vs:val(k),c}),span=cols.length+1;
+  const rows=[{h:'Ingresos de actividades ordinarias',span},...Object.keys(FIN_ING_L).map(k=>R(FIN_ING_L[k],'i_'+k)).filter(r=>r.vs.some(v=>Math.abs(v)>0.004)),R('Total ingresos','ingresos','st'),
+    {h:'Costo de ventas',span},R('Costo de los vehículos vendidos','c_veh'),R('GPS y asistencia instalados en los vehículos vendidos','c_gps'),R('Total costo de ventas','costo','st'),R('GANANCIA BRUTA','bruta','tt'),
+    {h:'Gastos de operación',span},...Object.keys(FIN_GAS_L).map(k=>R(FIN_GAS_L[k],'g_'+k)).filter(r=>r.vs.some(v=>Math.abs(v)>0.004)),R('Total gastos de operación','gop','st'),R('RESULTADO DE OPERACIÓN','operacion','tt'),
+    R('Comisiones bancarias (gastos financieros)','g_financieros'),R('Diferencial cambiario','g_cambiario'),R('RESULTADO ANTES DE IMPUESTOS','antes','tt'),R('Impuestos (ISLR)','g_impuestos'),R('RESULTADO DEL PERÍODO','resultado','tt')].filter(r=>r.h||r.c||r.vs.some(v=>Math.abs(v)>0.004));
+  const B=finBalance(),T=L.T,m0=ms[ms.length-1],Mm=m0?L.M[m0]:null;
+  const chk=[L.tot.utilidad!=null?finChk(Math.abs(L.tot.utilidad-(T.bruta))<1,`Ganancia bruta igual al total del Drive: ${FIN.f(L.tot.utilidad)}`):'',
+    L.tot.gastos!=null?finChk(Math.abs(L.tot.gastos-(T.gop+T.g_financieros+T.g_cambiario+T.g_impuestos))<1,`Gastos igual al total por pagar del Drive: ${FIN.f(L.tot.gastos)}`):'',
+    B?finChk(Math.abs(B.RA-T.resultado)<1,`Resultado acumulado igual al del balance general: ${FIN.f(B.RA)}`):''].join('');
+  const mg=T.ingresos?T.bruta/T.ingresos:0;
+  return finHead('Estado de resultados',`<p class="meta" style="margin:4px 0 0">Ingresos y gastos de Llévatelo por mes, desde ${esc(FIN.MES[+ms[0].slice(5,7)-1].toLowerCase())} ${ms[0].slice(0,4)}. En dólares.</p>`+finFuente())+`
+  <div class="fk"><div class="fkc"><span class="l">Ingresos acumulados</span><b class="num">${FIN.f(T.ingresos)}</b><small>${esc(usd(T.i_ventas))} en venta de vehículos</small></div>
+   <div class="fkc"><span class="l">Ganancia bruta</span><b class="num">${FIN.f(T.bruta)}</b><small>margen ${(mg*100).toFixed(1).replace('.',',')} % sobre ingresos</small></div>
+   <div class="fkc"><span class="l">Gastos de operación</span><b class="num">${FIN.f(T.gop)}</b><small>${esc(usd(T.g_sueldos+T.g_aportes))} en personal</small></div>
+   <div class="fkc ${T.resultado<0?'bad':'ok'}"><span class="l">Resultado ${m0?'de '+FIN.MES[+m0.slice(5,7)-1].toLowerCase():''}</span><b class="num">${FIN.f(Mm?Mm.resultado:0)}</b><small>acumulado ${esc(FIN.f(T.resultado))}</small></div></div>
+  <div class="fg fgw"><section class="card"><div class="fsc"><table class="fst wide"><thead><tr><th scope="col">Cuenta</th>${cols.map(c=>`<th scope="col" class="r">${esc(c)}</th>`).join('')}</tr></thead><tbody>${finRows(rows)}</tbody></table></div>
+   <p class="meta" style="margin-top:10px;font-size:12px">Sale del libro de la pestaña RESULTADOS, con las cuentas agrupadas según NIIF para las PYMES. Los seguros, el GPS y la asistencia que se le cobran al cliente se muestran como ingreso, igual que en el Drive. ${m0?'El mes de '+FIN.MES[+m0.slice(5,7)-1].toLowerCase()+' está en curso.':''}</p></section>
+   <section class="card"><h3>Cuadre con el Drive</h3><ul class="fchk">${chk}</ul></section></div>`}
+
+function finComp(){const B=finBalance(),L=finLibro();if(!B||!L)return null;const T=L.T,G=B.grupos,rows=[];
+  const add=(cod,l,v,lado)=>{if(Math.abs(v)<0.005)return;const d=lado==='D'?(v>=0?v:0):(v<0?-v:0),h=lado==='H'?(v>=0?v:0):(v<0?-v:0);rows.push({cod,l,d,h})};
+  let n=0;const cod=p=>p+'.'+String(++n).padStart(2,'0');
+  n=0;G.efectivo.items.forEach(x=>add(cod('1.1.01'),x.n,x.v,'D'));
+  add('1.1.02','Cuentas por cobrar · ventas a crédito Llévatelo',G.cxc.v,'D');add('1.1.03','Cartera adquirida a Vegas Cars',G.cartera.v,'D');add('1.1.04',G.otras.l,G.otras.v,'D');add('1.1.05',G.anticipos.l,G.anticipos.v,'D');
+  n=0;[['reac','Vehículos en reacondicionamiento'],['listo','Vehículos listos para la venta'],['trans','Vehículos en tránsito'],['rev','Vehículo en revisión para la compra']].forEach(([k,l])=>add(cod('1.1.06'),l,(B.it[k]||[]).reduce((s,x)=>s+x.v,0),'D'));
+  add('1.1.07','Inventario de mercancía (retail)',G.retail.v,'D');
+  n=0;G.ppe.items.forEach(x=>add(cod('1.2.01'),x.n,x.v,'D'));
+  n=0;G.cxp.items.forEach(x=>add(cod('2.1.01'),x.n,x.v,'H'));
+  n=0;G.aportes.items.forEach(x=>add(cod('3.1.01'),x.n,x.v,'H'));
+  n=0;Object.keys(FIN_ING_L).forEach(k=>add(cod('4.1'),FIN_ING_L[k],T['i_'+k],'H'));
+  add('5.1.01','Costo de los vehículos vendidos',T.c_veh,'D');add('5.1.02','GPS y asistencia instalados',T.c_gps,'D');
+  n=0;Object.keys(FIN_GAS_L).forEach(k=>add(cod('6.1'),FIN_GAS_L[k],T['g_'+k],'D'));
+  add('6.2.01','Comisiones bancarias',T.g_financieros,'D');add('6.2.02','Diferencial cambiario',T.g_cambiario,'D');add('6.3.01','Impuestos (ISLR)',T.g_impuestos,'D');
+  const D=rows.reduce((s,r)=>s+r.d,0),H=rows.reduce((s,r)=>s+r.h,0);return {rows,D,H,dif:D-H,fecha:B.fecha}}
+function finCompView(){const C=finComp();if(!C)return finSinDatos('Balance de comprobación');
+  const grp={'1':'Activo','2':'Pasivo','3':'Patrimonio','4':'Ingresos','5':'Costo de ventas','6':'Gastos'};let cur='';
+  const body=C.rows.map(r=>{const g=r.cod[0];let h='';if(g!==cur){cur=g;h=`<tr class="fh"><th colspan="4" scope="rowgroup">${grp[g]}</th></tr>`}return h+`<tr><td class="num meta">${esc(r.cod)}</td><td>${esc(r.l)}</td><td class="r num">${r.d?FIN.f(r.d):''}</td><td class="r num">${r.h?FIN.f(r.h):''}</td></tr>`}).join('');
+  return finHead('Balance de comprobación',`<p class="meta" style="margin:4px 0 0">Saldos de todas las cuentas al ${esc(dmy(C.fecha||today()))}: las de balance al día y las de resultados acumuladas desde el inicio. En dólares.</p>`+finFuente())+`
+  <div class="fg fg1"><section class="card"><div class="fsc"><table class="fst"><thead><tr><th scope="col">Código</th><th scope="col">Cuenta</th><th scope="col" class="r">Saldo deudor</th><th scope="col" class="r">Saldo acreedor</th></tr></thead><tbody>${body}
+   <tr class="tt"><td></td><td>SUMAS IGUALES</td><td class="r num">${FIN.f(C.D)}</td><td class="r num">${FIN.f(C.H)}</td></tr></tbody></table></div>
+   <p class="meta" style="margin-top:10px;font-size:12px">Los códigos son de referencia para esta vista. El Drive no lleva un libro diario por partida doble; los saldos salen de la pestaña PRINCIPAL (cuentas de balance) y de RESULTADOS (ingresos y gastos).</p></section>
+   <section class="card"><h3>Cuadre</h3><ul class="fchk">${finChk(Math.abs(C.dif)<1,Math.abs(C.dif)<1?'Saldos deudores = saldos acreedores':'Diferencia por conciliar entre el balance y el libro de resultados: '+FIN.f(C.dif))}</ul></section></div>`}
+
+function finCajaView(){const C=finCaja();if(!C||!C.meses.length)return finSinDatos('Flujo de caja');
+  const m=S.fcm&&C.meses.includes(S.fcm)?S.fcm:C.meses[C.meses.length-1],F=finFlujoMes(C,m),B=finBalance();
+  const cats=Object.keys(FIN_FLU_L),op=['clientes','devoluciones','vehiculos','nomina','mercadeo','servicios','otros_op'],net=k=>F.cat[k]?F.cat[k].i-F.cat[k].e:0;
+  const opN=op.reduce((s,k)=>s+net(k),0),fiN=net('aportes'),trN=net('transfer');
+  const lines=k=>{const c=F.cat[k];if(!c)return [];const out=[];if(c.i>0.004)out.push({l:(k==='clientes'?'Cobros a clientes':FIN_FLU_L[k]+' · entradas'),v:c.i});if(c.e>0.004)out.push({l:(k==='clientes'?'Pagos varios':FIN_FLU_L[k]),v:-c.e});return out};
+  const det=k=>{const L=F.mov.filter(x=>x.cat===k);if(!L.length)return '';return '<table class="ftd">'+L.sort((a,b)=>(a.f||'').localeCompare(b.f||'')).map(x=>`<tr><td><span class="meta">${esc(dmy(x.f))} · ${esc(C.cuentas[x.ci].nombre)}</span><br>${esc(x.d)}</td><td class="r num">${FIN.f(x.i-x.e)}</td></tr>`).join('')+'</table>'};
+  const rows=[{h:'Efectivo al inicio del mes'},{l:'Saldo inicial en cajas y bancos (dólares)',v:F.ini},
+    {h:'Actividades de operación'},...op.flatMap(k=>lines(k).map((x,i)=>({...x,det:i===0?det(k):''}))),{l:'Flujo neto de operación',v:opN,c:'st'},
+    {h:'Actividades de financiamiento'},...lines('aportes').map(x=>({...x,det:det('aportes')})),{l:'Flujo neto de financiamiento',v:fiN,c:'st'},
+    {h:'Movimientos entre cuentas propias'},{l:'Transferencias, fondeos y pagos de tarjeta (neto)',v:trN,det:det('transfer')},
+    {l:'VARIACIÓN NETA DEL EFECTIVO',v:opN+fiN+trN,c:'tt'},{l:'EFECTIVO AL FINAL DEL MES',v:F.fin,c:'tt'}].filter(r=>r.h||r.c||Math.abs(r.v)>0.004);
+  const ctas=F.porCta.filter(x=>Math.abs(x.ini)+x.ent+x.sal>0.004);
+  const ult=C.meses[C.meses.length-1];const cuad=C.cuentas.filter(c=>c.tipo==='usd'&&c.saldo!=null).map(c=>finChk(Math.abs(c.saldo-c.calc)<1,`${esc(c.nombre)}: movimientos ${FIN.f(c.calc)} · saldo del Drive ${FIN.f(c.saldo)}`)).join('');
+  const series=C.meses.slice(-8).map(mm=>{const x=finFlujoMes(C,mm);return {mm,ent:x.mov.filter(y=>y.cat!=='transfer').reduce((s,y)=>s+y.i,0),sal:x.mov.filter(y=>y.cat!=='transfer').reduce((s,y)=>s+y.e,0)}});
+  return finHead('Flujo de caja',`<p class="meta" style="margin:4px 0 0">Estado de flujos de efectivo por el método directo, con los movimientos de CAJA Y BANCO. Cuentas en dólares; la tarjeta de crédito cuenta como deuda.</p>`+finFuente())+`
+  <div class="fnav fnav2" role="radiogroup" aria-label="Mes">${C.meses.slice(-8).map(mm=>`<button role="radio" data-fcm="${mm}" aria-checked="${mm===m}">${FIN.MES[+mm.slice(5,7)-1].slice(0,3)} ${mm.slice(2,4)}</button>`).join('')}</div>
+  <div class="fk"><div class="fkc"><span class="l">Efectivo al inicio</span><b class="num">${FIN.f(F.ini)}</b><small>${esc(FIN.MES[+m.slice(5,7)-1])} ${m.slice(0,4)}</small></div>
+   <div class="fkc ${opN<0?'bad':'ok'}"><span class="l">Flujo de operación</span><b class="num">${FIN.f(opN)}</b><small>${esc(usd(F.cat.clientes?F.cat.clientes.i:0))} cobrados a clientes</small></div>
+   <div class="fkc"><span class="l">Financiamiento</span><b class="num">${FIN.f(fiN)}</b><small>aportes y préstamos de socios</small></div>
+   <div class="fkc"><span class="l">Efectivo al final</span><b class="num">${FIN.f(F.fin)}</b><small>${m===ult?'al día de hoy':'al cierre del mes'}</small></div></div>
+  <div class="fg fgw"><section class="card"><div class="fsc"><table class="fst"><thead><tr><th scope="col">Concepto</th><th scope="col" class="r">${esc(FIN.MES[+m.slice(5,7)-1])}</th></tr></thead><tbody>${finRows(rows)}</tbody></table></div>
+    <p class="meta" style="margin-top:10px;font-size:12px">Cada movimiento se clasifica por su descripción en el Drive; toca una línea para ver los movimientos. Las compras de vehículos van en operación porque los vehículos son inventario. ${B&&B.grupos.efectivo.items.some(x=>/INVERSION INICIAL/.test(FIN.norm(x.n)))?'La "Disponibilidad de inversión inicial" del balance no tiene movimientos en CAJA Y BANCO y no entra en este flujo.':''}</p></section>
+   </div><div class="fg" style="margin-top:14px"><section class="card"><h3>Por cuenta</h3><div class="fsc"><table class="fst"><thead><tr><th scope="col">Cuenta</th><th scope="col" class="r">Inicial</th><th scope="col" class="r">Entradas</th><th scope="col" class="r">Salidas</th><th scope="col" class="r">Final</th></tr></thead><tbody>
+    ${ctas.map(x=>`<tr><td>${esc(x.c.nombre)}</td><td class="r num">${FIN.f(x.ini)}</td><td class="r num">${FIN.f(x.ent)}</td><td class="r num">${FIN.f(-x.sal)}</td><td class="r num"><b>${FIN.f(x.fin)}</b></td></tr>`).join('')}
+    <tr class="tt"><td>Total</td><td class="r num">${FIN.f(F.ini)}</td><td class="r num">${FIN.f(ctas.reduce((s,x)=>s+x.ent,0))}</td><td class="r num">${FIN.f(-ctas.reduce((s,x)=>s+x.sal,0))}</td><td class="r num">${FIN.f(F.fin)}</td></tr></tbody></table></div>
+    <p class="meta" style="margin-top:8px;font-size:12px">Las entradas y salidas por cuenta incluyen las transferencias entre cuentas propias.</p></section>
+   <section class="card"><h3>Entradas y salidas por mes</h3><p class="meta">Sin transferencias entre cuentas propias.</p><div class="fsc"><table class="fst"><thead><tr><th scope="col">Mes</th><th scope="col" class="r">Entradas</th><th scope="col" class="r">Salidas</th><th scope="col" class="r">Neto</th></tr></thead><tbody>
+    ${series.map(x=>`<tr${x.mm===m?' class="st"':''}><td>${esc(FIN.MES[+x.mm.slice(5,7)-1])} ${x.mm.slice(0,4)}</td><td class="r num">${FIN.f(x.ent)}</td><td class="r num">${FIN.f(-x.sal)}</td><td class="r num">${FIN.f(x.ent-x.sal)}</td></tr>`).join('')}</tbody></table></div>
+    <h3 style="margin-top:18px">Cuadre con el Drive</h3><ul class="fchk">${cuad}</ul></section></div>`}
+
+function finEstados(v){return v==='bal'?finBalView():v==='res'?finResView():v==='comp'?finCompView():v==='caja'?finCajaView():''}
+
+async function finEstExcel(){
+  if(!window.XLSX||!downloads){toast('La descarga no está disponible en esta vista.');return}
+  const B=finBalance(),L=finLibro(),C=finCaja(),K=finComp();if(!B&&!L&&!C){toast('Todavía no hay datos del Drive.');return}
+  const wb=XLSX.utils.book_new(),add=(n,rows)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=rows.reduce((w,r)=>{r.forEach((c,i)=>w[i]=Math.max(w[i]||10,Math.min(60,String(c??'').length+2)));return w},[]).map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,n)};
+  if(B){const G=B.grupos,r=[['Llévatelo · Balance general al '+dmy(B.fecha||today())],['Cuenta','Detalle','US$']],grp=(k)=>{r.push([G[k].l,'',G[k].v]);G[k].items.forEach(x=>r.push(['   '+x.n,x.d||'',x.v]))};
+    r.push(['ACTIVOS CORRIENTES']);['efectivo','cxc','cartera','otras','anticipos','inventario','retail'].forEach(grp);r.push(['Total activos corrientes','',B.AC]);r.push(['ACTIVOS NO CORRIENTES']);grp('ppe');r.push(['TOTAL ACTIVOS','',B.A]);
+    r.push(['PASIVOS']);grp('cxp');r.push(['TOTAL PASIVOS','',B.P]);r.push(['PATRIMONIO']);grp('aportes');r.push(['Resultados acumulados','',B.RA]);r.push(['TOTAL PATRIMONIO','',B.K+B.RA]);r.push(['TOTAL PASIVOS Y PATRIMONIO','',B.P+B.K+B.RA]);add('Balance general',r)}
+  if(L){const ms=L.meses,h=['Cuenta',...ms.map(m=>FIN.MES[+m.slice(5,7)-1]+' '+m.slice(0,4)),'Acumulado'],row=(l,k)=>[l,...ms.map(m=>L.M[m][k]),L.T[k]];
+    const r=[['Llévatelo · Estado de resultados'],h,['INGRESOS'],...Object.keys(FIN_ING_L).map(k=>row(FIN_ING_L[k],'i_'+k)),row('Total ingresos','ingresos'),['COSTO DE VENTAS'],row('Costo de los vehículos vendidos','c_veh'),row('GPS y asistencia instalados','c_gps'),row('Total costo de ventas','costo'),row('GANANCIA BRUTA','bruta'),
+      ['GASTOS DE OPERACIÓN'],...Object.keys(FIN_GAS_L).map(k=>row(FIN_GAS_L[k],'g_'+k)),row('Total gastos de operación','gop'),row('RESULTADO DE OPERACIÓN','operacion'),row('Comisiones bancarias','g_financieros'),row('Diferencial cambiario','g_cambiario'),row('RESULTADO ANTES DE IMPUESTOS','antes'),row('Impuestos (ISLR)','g_impuestos'),row('RESULTADO DEL PERÍODO','resultado')];
+    add('Estado de resultados',r);
+    add('Libro de ingresos',[['Fecha','Tipo','Referencia','Descripción','Precio de venta','Costo','GPS/asistencia','Monto / utilidad'],...L.ing.map(x=>[dmy(x.f),x.tipo==='venta'?'Venta de vehículo':FIN_ING_L[x.tipo]||x.tipo,x.ref||'',x.d||'',x.pv||'',x.co||'',x.tipo==='venta'?(x.gps+x.gr):'',x.v])]);
+    add('Libro de gastos',[['Fecha','Código','Categoría','Descripción','US$'],...L.egr.map(x=>[dmy(x.f),x.code,FIN_GAS_L[x.cat]||({financieros:'Comisiones bancarias',impuestos:'Impuestos',cambiario:'Diferencial cambiario'})[x.cat]||x.cat,x.d,x.v])])}
+  if(K)add('Balance de comprobación',[['Código','Cuenta','Saldo deudor','Saldo acreedor'],...K.rows.map(r=>[r.cod,r.l,r.d||'',r.h||'']),['','SUMAS',K.D,K.H]]);
+  if(C){const r=[['Mes','Cuenta','Inicial','Entradas','Salidas','Final']];C.meses.forEach(m=>finFlujoMes(C,m).porCta.forEach(x=>{if(Math.abs(x.ini)+x.ent+x.sal>0.004)r.push([m,x.c.nombre,x.ini,x.ent,x.sal,x.fin])}));add('Flujo por cuenta',r);
+    add('Movimientos de caja',[['Fecha','Cuenta','Descripción','Clasificación','Entrada','Salida'],...C.all.slice().sort((a,b)=>(a.f||'').localeCompare(b.f||'')).map(x=>[dmy(x.f),C.cuentas[x.ci].nombre,x.d,FIN_FLU_L[x.cat]||x.cat,x.i||'',x.e||''])])}
+  const buf=XLSX.write(wb,{type:'array',bookType:'xlsx'});
+  try{await downloads.save({filename:'Estados_financieros_Llevatelo_'+today()+'.xlsx',data:new Blob([buf])});toast('Estados financieros descargados.')}catch(er){if(er.code!=='declined')toast('No se pudo descargar.')}
+}
+
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261221b';
+const APP_V='20261221c';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}

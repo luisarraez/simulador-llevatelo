@@ -166,6 +166,11 @@ service cloud.firestore {
           && request.resource.data.estado in ['cumplimiento_ok', 'rechazado_cumplimiento', 'resultado']);
       allow delete: if cycSuper();
     }
+    // Espejo de los estados financieros del Drive: solo lectura para Finanzas; lo escribe el script de Google de Luis (credenciales IAM)
+    match /cyc_fin/{id} {
+      allow read: if cycMod('finanzas');
+      allow write: if false;
+    }
     match /cyc_config/{id} {
       allow read: if cycOper();
       allow write: if cycMod('admin')
