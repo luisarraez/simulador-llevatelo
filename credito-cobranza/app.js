@@ -22,7 +22,7 @@ function rel(s){const d=daysTo(s);if(d===0)return 'hoy';if(d===1)return 'mañana
 function nameOf(u){return (u&&S.names[u])||'Alguien'}
 function initials(n){return String(n||'?').replace(/\(.*?\)/g,'').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()}
 function parseMonto(v){v=String(v||'').replace(/[^\d.,-]/g,'');if(v.includes(',')&&v.includes('.'))v=v.replace(/\./g,'').replace(',','.');else if(v.includes(','))v=v.replace(',','.');const n=parseFloat(v);return isFinite(n)?Math.round(n*100)/100:NaN}
-function parseNum(v){v=String(v||'').replace(/[^\d.,-]/g,'');if(v.includes(',')&&v.includes('.'))v=v.replace(/\./g,'').replace(',','.');else if(v.includes(','))v=v.replace(',','.');const n=parseFloat(v);return isFinite(n)?n:NaN}
+function parseNum(v){v=String(v||'').replace(/[^\d.,-]/g,'');if(!v.includes(',')&&/^-?\d{1,3}(\.\d{3})+$/.test(v))v=v.replace(/\./g,'');else if(v.includes(',')&&v.includes('.'))v=v.replace(/\./g,'').replace(',','.');else if(v.includes(','))v=v.replace(',','.');const n=parseFloat(v);return isFinite(n)?n:NaN}
 function estadoPago(p){if(p.historico)return 'validado';const v=S.val[p.id];return v?v.estado:'pendiente'}
 const cn=id=>S.cred.find(c=>c.id===id)||{cliente:'Crédito eliminado',placa:'—',origen:''};
 const isVal=()=>S.role==='admin'&&S.mods.includes('admin');
@@ -1284,7 +1284,7 @@ function startData(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261216c';
+const APP_V='20261221a';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
