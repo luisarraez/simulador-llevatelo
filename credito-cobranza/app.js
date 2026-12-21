@@ -1455,9 +1455,8 @@ function finBalView(){const B=finBalance(),L=finLibro();if(!B)return finSinDatos
    <div class="fkc"><span class="l">Cartera por cobrar</span><b class="num">${FIN.f(G.cxc.v+G.cartera.v)}</b><small>Llévatelo ${esc(usd(G.cxc.v))} · Vegas ${esc(usd(G.cartera.v))}</small></div>
    <div class="fkc"><span class="l">Inventario de vehículos</span><b class="num">${FIN.f(inv)}</b><small>${pctT(inv,B.A)} de los activos</small></div>
    <div class="fkc ${B.RA<0?'bad':'ok'}"><span class="l">Resultado acumulado</span><b class="num">${FIN.f(B.RA)}</b><small>${liq!=null?'Liquidez corriente '+liq.toFixed(1).replace('.',',')+' veces':''}</small></div></div>
-  <div class="fg fg1"><section class="card"><div class="fsc"><table class="fst"><thead><tr><th scope="col">Cuenta</th><th scope="col" class="r">Al ${esc(dmy(fe))}</th></tr></thead><tbody>${finRows(rows)}</tbody></table></div>
-   <p class="meta" style="margin-top:10px;font-size:12px">Presentación según NIIF para las PYMES con las cifras del Drive. Toca una cuenta para ver su detalle. Los aportes de Jesús Vegas, la compra de cartera a Vegas Cars y los de Luis Arráez se muestran como patrimonio, como en la pestaña PRINCIPAL. La cartera de Vegas no separa la porción que vence a más de un año.</p></section>
-   <section class="card"><h3>Cuadre con el Drive</h3><ul class="fchk">${chk}</ul></section></div>`}
+  <div class="fg fgw"><section class="card"><div class="fsc"><table class="fst"><thead><tr><th scope="col">Cuenta</th><th scope="col" class="r">Al ${esc(dmy(fe))}</th></tr></thead><tbody>${finRows(rows)}</tbody></table></div>
+   <p class="meta" style="margin-top:10px;font-size:12px">Presentación según NIIF para las PYMES con las cifras del Drive. Toca una cuenta para ver su detalle. Los aportes de Jesús Vegas, la compra de cartera a Vegas Cars y los de Luis Arráez se muestran como patrimonio, como en la pestaña PRINCIPAL. La cartera de Vegas no separa la porción que vence a más de un año.</p></section></div>`}
 
 function finResView(){const L=finLibro();if(!L)return finSinDatos('Estado de resultados');
   const ms=L.meses,cols=[...ms.map(m=>FIN.MES[+m.slice(5,7)-1].slice(0,3)+' '+m.slice(2,4)),'Acumulado'],val=k=>[...ms.map(m=>L.M[m][k]),L.T[k]];
@@ -1477,8 +1476,7 @@ function finResView(){const L=finLibro();if(!L)return finSinDatos('Estado de res
    <div class="fkc"><span class="l">Gastos de operación</span><b class="num">${FIN.f(T.gop)}</b><small>${esc(usd(T.g_sueldos+T.g_aportes))} en personal</small></div>
    <div class="fkc ${T.resultado<0?'bad':'ok'}"><span class="l">Resultado ${m0?'de '+FIN.MES[+m0.slice(5,7)-1].toLowerCase():''}</span><b class="num">${FIN.f(Mm?Mm.resultado:0)}</b><small>acumulado ${esc(FIN.f(T.resultado))}</small></div></div>
   <div class="fg fgw"><section class="card"><div class="fsc"><table class="fst wide"><thead><tr><th scope="col">Cuenta</th>${cols.map(c=>`<th scope="col" class="r">${esc(c)}</th>`).join('')}</tr></thead><tbody>${finRows(rows)}</tbody></table></div>
-   <p class="meta" style="margin-top:10px;font-size:12px">Sale del libro de la pestaña RESULTADOS, con las cuentas agrupadas según NIIF para las PYMES. Los seguros, el GPS y la asistencia que se le cobran al cliente se muestran como ingreso, igual que en el Drive. ${m0?'El mes de '+FIN.MES[+m0.slice(5,7)-1].toLowerCase()+' está en curso.':''}</p></section>
-   <section class="card"><h3>Cuadre con el Drive</h3><ul class="fchk">${chk}</ul></section></div>`}
+   <p class="meta" style="margin-top:10px;font-size:12px">Sale del libro de la pestaña RESULTADOS, con las cuentas agrupadas según NIIF para las PYMES. Los seguros, el GPS y la asistencia que se le cobran al cliente se muestran como ingreso, igual que en el Drive. ${m0?'El mes de '+FIN.MES[+m0.slice(5,7)-1].toLowerCase()+' está en curso.':''}</p></section></div>`}
 
 function finComp(){const B=finBalance(),L=finLibro();if(!B||!L)return null;const T=L.T,G=B.grupos,rows=[];
   const add=(cod,l,v,lado)=>{if(Math.abs(v)<0.005)return;const d=lado==='D'?(v>=0?v:0):(v<0?-v:0),h=lado==='H'?(v>=0?v:0):(v<0?-v:0);rows.push({cod,l,d,h})};
@@ -1499,10 +1497,9 @@ function finCompView(){const C=finComp();if(!C)return finSinDatos('Balance de co
   const grp={'1':'Activo','2':'Pasivo','3':'Patrimonio','4':'Ingresos','5':'Costo de ventas','6':'Gastos'};let cur='';
   const body=C.rows.map(r=>{const g=r.cod[0];let h='';if(g!==cur){cur=g;h=`<tr class="fh"><th colspan="4" scope="rowgroup">${grp[g]}</th></tr>`}return h+`<tr><td class="num meta">${esc(r.cod)}</td><td>${esc(r.l)}</td><td class="r num">${r.d?FIN.f(r.d):''}</td><td class="r num">${r.h?FIN.f(r.h):''}</td></tr>`}).join('');
   return finHead('Balance de comprobación',`<p class="meta" style="margin:4px 0 0">Saldos de todas las cuentas al ${esc(dmy(C.fecha||today()))}: las de balance al día y las de resultados acumuladas desde el inicio. En dólares.</p>`+finFuente())+`
-  <div class="fg fg1"><section class="card"><div class="fsc"><table class="fst"><thead><tr><th scope="col">Código</th><th scope="col">Cuenta</th><th scope="col" class="r">Saldo deudor</th><th scope="col" class="r">Saldo acreedor</th></tr></thead><tbody>${body}
+  <div class="fg fgw"><section class="card"><div class="fsc"><table class="fst"><thead><tr><th scope="col">Código</th><th scope="col">Cuenta</th><th scope="col" class="r">Saldo deudor</th><th scope="col" class="r">Saldo acreedor</th></tr></thead><tbody>${body}
    <tr class="tt"><td></td><td>SUMAS IGUALES</td><td class="r num">${FIN.f(C.D)}</td><td class="r num">${FIN.f(C.H)}</td></tr></tbody></table></div>
-   <p class="meta" style="margin-top:10px;font-size:12px">Los códigos son de referencia para esta vista. El Drive no lleva un libro diario por partida doble; los saldos salen de la pestaña PRINCIPAL (cuentas de balance) y de RESULTADOS (ingresos y gastos).</p></section>
-   <section class="card"><h3>Cuadre</h3><ul class="fchk">${finChk(Math.abs(C.dif)<1,Math.abs(C.dif)<1?'Saldos deudores = saldos acreedores':'Diferencia por conciliar entre el balance y el libro de resultados: '+FIN.f(C.dif))}</ul></section></div>`}
+   <p class="meta" style="margin-top:10px;font-size:12px">Los códigos son de referencia para esta vista. El Drive no lleva un libro diario por partida doble; los saldos salen de la pestaña PRINCIPAL (cuentas de balance) y de RESULTADOS (ingresos y gastos).</p></section></div>`}
 
 function finCajaView(){const C=finCaja();if(!C||!C.meses.length)return finSinDatos('Flujo de caja');
   const m=S.fcm&&C.meses.includes(S.fcm)?S.fcm:C.meses[C.meses.length-1],F=finFlujoMes(C,m),B=finBalance();
@@ -1531,8 +1528,7 @@ function finCajaView(){const C=finCaja();if(!C||!C.meses.length)return finSinDat
     <tr class="tt"><td>Total</td><td class="r num">${FIN.f(F.ini)}</td><td class="r num">${FIN.f(ctas.reduce((s,x)=>s+x.ent,0))}</td><td class="r num">${FIN.f(-ctas.reduce((s,x)=>s+x.sal,0))}</td><td class="r num">${FIN.f(F.fin)}</td></tr></tbody></table></div>
     <p class="meta" style="margin-top:8px;font-size:12px">Las entradas y salidas por cuenta incluyen las transferencias entre cuentas propias.</p></section>
    <section class="card"><h3>Entradas y salidas por mes</h3><p class="meta">Sin transferencias entre cuentas propias.</p><div class="fsc"><table class="fst"><thead><tr><th scope="col">Mes</th><th scope="col" class="r">Entradas</th><th scope="col" class="r">Salidas</th><th scope="col" class="r">Neto</th></tr></thead><tbody>
-    ${series.map(x=>`<tr${x.mm===m?' class="st"':''}><td>${esc(FIN.MES[+x.mm.slice(5,7)-1])} ${x.mm.slice(0,4)}</td><td class="r num">${FIN.f(x.ent)}</td><td class="r num">${FIN.f(-x.sal)}</td><td class="r num">${FIN.f(x.ent-x.sal)}</td></tr>`).join('')}</tbody></table></div>
-    <h3 style="margin-top:18px">Cuadre con el Drive</h3><ul class="fchk">${cuad}</ul></section></div>`}
+    ${series.map(x=>`<tr${x.mm===m?' class="st"':''}><td>${esc(FIN.MES[+x.mm.slice(5,7)-1])} ${x.mm.slice(0,4)}</td><td class="r num">${FIN.f(x.ent)}</td><td class="r num">${FIN.f(-x.sal)}</td><td class="r num">${FIN.f(x.ent-x.sal)}</td></tr>`).join('')}</tbody></table></div></section></div>`}
 
 function finEstados(v){return v==='bal'?finBalView():v==='res'?finResView():v==='comp'?finCompView():v==='caja'?finCajaView():''}
 
@@ -1557,7 +1553,7 @@ async function finEstExcel(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261221c';
+const APP_V='20261221d';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
