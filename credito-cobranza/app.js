@@ -429,7 +429,7 @@ const pdfSafe=s=>String(s??'').replace(/[^\x20-\x7E\xA0-\xFF–—‘’“”�
 async function reciboPDF(p,v){
   const {PDFDocument,StandardFonts,rgb}=PDFLib;
   const R=v.recibo,c=cn(p.creditoId),cl=R.cliente||{};
-  const pdf=await PDFDocument.create();pdf.setTitle('Recibo de pago N° '+fmtN(R.numero));pdf.setAuthor(EMPRESA.nombre);pdf.setCreator('Crédito y Cobranza Llévatelo');
+  const pdf=await PDFDocument.create();pdf.setTitle('Recibo de pago N° '+fmtN(R.numero));pdf.setAuthor(EMPRESA.nombre);pdf.setCreator('Centro de Gestión Llévatelo');
   const pg=pdf.addPage([612,792]),F=await pdf.embedFont(StandardFonts.Helvetica),B=await pdf.embedFont(StandardFonts.HelveticaBold);
   const hex=h=>rgb(parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseInt(h.slice(5,7),16)/255);
   const BLUE=hex('#0047FF'),NAVY=hex('#19195B'),MUTE=hex('#565B7C'),LINE=hex('#E3E5EF'),GRAY=hex('#F4F5F9'),LIME=hex('#C8FD92'),WHITE=rgb(1,1,1);
@@ -1256,7 +1256,7 @@ async function gestPdf(id){const c=S.cred.find(x=>x.id===id);if(!c)return;if(!wi
   let pg=doc.addPage([W,H]),y=H-M;const np=()=>{pg=doc.addPage([W,H]);y=H-M};
   const wrap=(t,font,sz,w)=>{const out=[];String(t||'').split(/\n/).forEach(par=>{let line='';par.split(/\s+/).forEach(wd=>{const tt=line?line+' '+wd:wd;if(font.widthOfTextAtSize(pdfSafe(tt),sz)>w&&line){out.push(line);line=wd}else line=tt});out.push(line)});return out};
   const txt=(t,{font=f,sz=10,col=navy,x=M,w=W-2*M,gap=3}={})=>{for(const ln of wrap(t,font,sz,w)){if(y<M+sz){np()}pg.drawText(pdfSafe(ln),{x,y:y-sz,size:sz,font,color:col});y-=sz+gap}};
-  txt('LLÉVATELO · Crédito y Cobranza',{font:fb,sz:9,col:blue});y-=4;txt('Historial de gestiones',{font:fb,sz:20});y-=2;
+  txt('LLÉVATELO · Centro de Gestión',{font:fb,sz:9,col:blue});y-=4;txt('Historial de gestiones',{font:fb,sz:20});y-=2;
   txt(`${c.cliente||''}${c.cedula?' · CI '+c.cedula:''} · ${c.vehiculo||''} ${c.anio||''} · ${c.placa||'sin placa'} · Cartera ${c.origen||''}`,{sz:10,col:mute});
   txt(`Generado el ${dmy(today())} a las ${localTime(nowIso())} por ${nameOf(S.uid)} · ${L.length} ${L.length===1?'gestión':'gestiones'}`,{sz:9,col:mute});y-=10;
   L.forEach(g=>{if(y<M+90)np();pg.drawLine({start:{x:M,y},end:{x:W-M,y},thickness:.6,color:rgb(.89,.9,.94)});y-=10;
@@ -1554,7 +1554,7 @@ async function finEstExcel(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261222b';
+const APP_V='20261222c';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
