@@ -1334,7 +1334,7 @@ const FIN={
 
 /* ---------- Estado de situación financiera (pestaña PRINCIPAL) ---------- */
 const FIN_SEC=[[/^(CAJAS Y BANCOS|DISPONIBLE)$/,'caja'],[/^VENTAS A CREDITO POR COBRAR/,'cxc'],[/^CARTERA COMPRADA$/,'cartera'],[/^ANTICIPOS PARA ADQUISICION/,'antveh'],[/^ANTICIPOS$/,'anticipos'],
-  [/^OTRAS CUENTAS POR COBRAR/,'otras'],[/^ACTUALMENTE EN SERVICIO/,'servicio'],[/^ACTIVOS$/,'ppe'],[/^INVENTARIO EN REACONDICIONAM/,'reac'],[/^INVENTARIO LISTO/,'listo'],[/^INVENTARIO EN TRANSITO/,'trans'],
+  [/^OTRAS CUENTAS POR COBRAR/,'otras'],[/^ACTUALMENTE EN SERVICIO/,'servicio'],[/^ACTIVOS?( FIJOS)? INTANGIBLES?$/,'intang'],[/^ACTIVOS$/,'ppe'],[/^INVENTARIO EN REACONDICIONAM/,'reac'],[/^INVENTARIO LISTO/,'listo'],[/^INVENTARIO EN TRANSITO/,'trans'],
   [/^INVENTARIO DE RETAIL$/,'retail'],[/^EN REVISION PARA LA COMPRA/,'rev'],[/^CUENTAS POR PAGAR$/,'cxp'],[/^CAPITAL$/,'capital']];
 function finBalance(){const V=FIN.raw('principal');if(!V)return null;return FIN.memo('bal',()=>{
   const g=(r,c)=>(V[r]&&V[r][c]!=null?String(V[r][c]):'').trim();const it={},tot={};let sec=null;
@@ -1356,6 +1356,7 @@ function finBalance(){const V=FIN.raw('principal');if(!V)return null;return FIN.
     else{n=FIN.title(g(r,2)||g(r,3));const ex=[3,4,5,6].map(c=>g(r,c)).filter(x=>x&&!/[$€]/.test(x)&&!/^CANTIDAD DE/i.test(x)).map(FIN.year);d=ex.join(' · ')}
     if(sec==='caja'||/MASTERCARD/.test(FIN.norm(n)))n=FIN.cta(n);(it[sec]=it[sec]||[]).push({n,d,v});
   }
+  if(it.ppe){const re=/INTANGIBL|MARCA|SOFTWARE|LICENCIA|PLATAFORMA|DESARROLLO|PROGRAMA/;it.intang=(it.intang||[]).concat(it.ppe.filter(x=>re.test(FIN.norm(x.n))));it.ppe=it.ppe.filter(x=>!re.test(FIN.norm(x.n)))}
   const S_=k=>(it[k]||[]).reduce((s,x)=>s+x.v,0);
   const grupos={
     efectivo:{l:'Efectivo y equivalentes de efectivo',k:['caja']},
@@ -1366,11 +1367,12 @@ function finBalance(){const V=FIN.raw('principal');if(!V)return null;return FIN.
     inventario:{l:'Inventario de vehículos',k:['reac','listo','trans','rev']},
     retail:{l:'Inventario de mercancía (retail)',k:['retail']},
     ppe:{l:'Propiedad, planta y equipo',k:['ppe']},
+    intang:{l:'Activos intangibles',k:['intang']},
     cxp:{l:'Cuentas por pagar comerciales y otras',k:['cxp']},
     aportes:{l:'Aportes de los socios',k:['capital']}};
   Object.values(grupos).forEach(G=>{G.items=G.k.flatMap(k=>(it[k]||[]).map(x=>({...x,s:k})));G.v=G.items.reduce((s,x)=>s+x.v,0)});
-  const sub={reac:'En reacondicionamiento',listo:'Listo para la venta',trans:'En tránsito',rev:'Vehículo en revisión para la compra (ajuste contable)',caja:'',cxc:'',cartera:'',otras:'',servicio:'En servicio, por cobrar al costo',anticipos:'',antveh:'Anticipos para adquisición de vehículos',ppe:'',cxp:'',capital:'',retail:''};
-  const AC=['efectivo','cxc','cartera','otras','anticipos','inventario','retail'].reduce((s,k)=>s+grupos[k].v,0),ANC=grupos.ppe.v;let A=AC+ANC;if(tot.activo!=null&&Math.abs(tot.activo-A)<0.05)A=tot.activo;
+  const sub={reac:'En reacondicionamiento',listo:'Listo para la venta',trans:'En tránsito',rev:'Vehículo en revisión para la compra (ajuste contable)',caja:'',cxc:'',cartera:'',otras:'',servicio:'En servicio, por cobrar al costo',anticipos:'',antveh:'Anticipos para adquisición de vehículos',ppe:'',intang:'',cxp:'',capital:'',retail:''};
+  const AC=['efectivo','cxc','cartera','otras','anticipos','inventario','retail'].reduce((s,k)=>s+grupos[k].v,0),ANC=grupos.ppe.v+grupos.intang.v;let A=AC+ANC;if(tot.activo!=null&&Math.abs(tot.activo-A)<0.05)A=tot.activo;
   const P=grupos.cxp.v,K=grupos.aportes.v;let RA=A-P-K;if(tot.ejercicio!=null&&Math.abs(tot.ejercicio-RA)<0.05)RA=tot.ejercicio;
   return {fecha,grupos,sub,AC,ANC,A,P,K,RA,tot,it};
 })}
@@ -1454,7 +1456,7 @@ function finNav(){const t=[['ind','Indicadores de cartera'],['bal','Balance gene
   return `<div class="fnav" role="tablist" aria-label="Vistas de Finanzas">${t.map(([k,l])=>`<button role="tab" data-fv="${k}" aria-selected="${(S.fv||'ind')===k}" aria-checked="${(S.fv||'ind')===k}">${l}</button>`).join('')}</div>`}
 function finChk(ok,txt){return `<li class="${ok?'ok':'bad'}"><span aria-hidden="true">${ok?'✓':'!'}</span> ${txt}</li>`}
 function finRows(rows){return rows.map(r=>r.h?`<tr class="fh"><th colspan="${r.span||2}" scope="rowgroup">${esc(r.h)}</th></tr>`:`<tr class="${r.c||''}"><td>${r.det?`<details><summary>${esc(r.l)}</summary><div class="fdet">${r.det}</div></details>`:esc(r.l)}</td>${(r.vs||[r.v]).map(v=>`<td class="r num">${FIN.f(v)}</td>`).join('')}</tr>`).join('')}
-const FIN_ACT_CAT=t=>{t=FIN.norm?FIN.norm(t):String(t||'').toUpperCase();t=String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();return /^HERRAMIENTA/.test(t)?'herramientas':/^EQUIPO/.test(t)?'equipos':/^VEHICULO/.test(t)?'vehiculos':/^MOBILIARIO/.test(t)?'mobiliarios':''};
+const FIN_ACT_CAT=t=>{t=FIN.norm?FIN.norm(t):String(t||'').toUpperCase();t=String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();return /INTANGIBL/.test(t)?'intangibles':/^HERRAMIENTA/.test(t)?'herramientas':/^EQUIPO/.test(t)?'equipos':/^VEHICULO/.test(t)?'vehiculos':/^MOBILIARIO/.test(t)?'mobiliarios':''};
 function finActivos(){const V=FIN.raw('activos');if(!V)return null;return FIN.memo('activos',()=>{const o={};let h=-1;
   for(let i=0;i<V.length;i++){const r=V[i]||[];if(h<0){if(String(r[3]||'').trim().toUpperCase()==='DESCRIPCION')h=i;continue}
     const d=String(r[3]||'').trim();if(!d)continue;const k=FIN_ACT_CAT(r[4]);if(!k)continue;
@@ -1470,9 +1472,9 @@ function finHead(t,sub,btn){return `<div class="fhead"><div><h2 style="font-size
 function finSinDatos(t){return finHead(t,finFuente(),false)+`<div class="card"><p>Para ver esta parte, la lectura automática de los registros contables tiene que estar conectada. </p></div>`}
 
 function finBalView(){const B=finBalance(),L=finLibro();if(!B)return finSinDatos('Balance general');const G=B.grupos,fe=B.fecha||today();
-  const it=k=>({l:G[k].l,v:G[k].v,det:G[k].items.length?finDet(G[k].items,B.sub,k==='ppe'):''});
+  const it=k=>({l:G[k].l,v:G[k].v,det:G[k].items.length?finDet(G[k].items,B.sub,k==='ppe'||k==='intang'):''});
   const rows=[{h:'Activos corrientes'},it('efectivo'),it('cxc'),it('cartera'),it('otras'),it('anticipos'),it('inventario'),it('retail'),{l:'Total activos corrientes',v:B.AC,c:'st'},
-    {h:'Activos no corrientes'},it('ppe'),{l:'Total activos no corrientes',v:B.ANC,c:'st'},{l:'TOTAL ACTIVOS',v:B.A,c:'tt'},
+    {h:'Activos no corrientes'},it('ppe'),it('intang'),{l:'Total activos no corrientes',v:B.ANC,c:'st'},{l:'TOTAL ACTIVOS',v:B.A,c:'tt'},
     {h:'Pasivos corrientes'},it('cxp'),{l:'TOTAL PASIVOS',v:B.P,c:'tt'},
     {h:'Patrimonio'},it('aportes'),{l:'Resultados acumulados (pérdida)',v:B.RA},{l:'TOTAL PATRIMONIO',v:B.K+B.RA,c:'tt'},{l:'TOTAL PASIVOS Y PATRIMONIO',v:B.P+B.K+B.RA,c:'tt'}].filter(r=>r.h||r.c||Math.abs(r.v)>0.004);
   const chk=[finChk(Math.abs(B.A-(B.P+B.K+B.RA))<0.02,'Activos = pasivos + patrimonio'),
@@ -1515,7 +1517,7 @@ function finComp(){const B=finBalance(),L=finLibro();if(!B||!L)return null;const
   add('1.1.02','Cuentas por cobrar · ventas a crédito Llévatelo',G.cxc.v,'D');add('1.1.03','Cartera adquirida a Vegas Cars',G.cartera.v,'D');add('1.1.04',G.otras.l,G.otras.v,'D');add('1.1.05',G.anticipos.l,G.anticipos.v,'D');
   n=0;[['reac','Vehículos en reacondicionamiento'],['listo','Vehículos listos para la venta'],['trans','Vehículos en tránsito'],['rev','Vehículo en revisión para la compra']].forEach(([k,l])=>add(cod('1.1.06'),l,(B.it[k]||[]).reduce((s,x)=>s+x.v,0),'D'));
   add('1.1.07','Inventario de mercancía (retail)',G.retail.v,'D');
-  n=0;G.ppe.items.forEach(x=>add(cod('1.2.01'),x.n,x.v,'D'));
+  n=0;G.ppe.items.forEach(x=>add(cod('1.2.01'),x.n,x.v,'D'));n=0;G.intang.items.forEach(x=>add(cod('1.2.02'),x.n,x.v,'D'));
   n=0;G.cxp.items.forEach(x=>add(cod('2.1.01'),x.n,x.v,'H'));
   n=0;G.aportes.items.forEach(x=>add(cod('3.1.01'),x.n,x.v,'H'));
   n=0;Object.keys(FIN_ING_L).forEach(k=>add(cod('4.1'),FIN_ING_L[k],T['i_'+k],'H'));
@@ -1567,7 +1569,7 @@ async function finEstExcel(){
   const B=finBalance(),L=finLibro(),C=finCaja(),K=finComp();if(!B&&!L&&!C){toast('Todavía no hay datos contables.');return}
   const wb=XLSX.utils.book_new(),add=(n,rows)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=rows.reduce((w,r)=>{r.forEach((c,i)=>w[i]=Math.max(w[i]||10,Math.min(60,String(c??'').length+2)));return w},[]).map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,n)};
   if(B){const G=B.grupos,r=[['Llévatelo · Balance general al '+dmy(B.fecha||today())],['Cuenta','Detalle','US$']],grp=(k)=>{r.push([G[k].l,'',G[k].v]);G[k].items.forEach(x=>r.push(['   '+x.n,x.d||'',x.v]))};
-    r.push(['ACTIVOS CORRIENTES']);['efectivo','cxc','cartera','otras','anticipos','inventario','retail'].forEach(grp);r.push(['Total activos corrientes','',B.AC]);r.push(['ACTIVOS NO CORRIENTES']);grp('ppe');r.push(['TOTAL ACTIVOS','',B.A]);
+    r.push(['ACTIVOS CORRIENTES']);['efectivo','cxc','cartera','otras','anticipos','inventario','retail'].forEach(grp);r.push(['Total activos corrientes','',B.AC]);r.push(['ACTIVOS NO CORRIENTES']);grp('ppe');grp('intang');r.push(['TOTAL ACTIVOS','',B.A]);
     r.push(['PASIVOS']);grp('cxp');r.push(['TOTAL PASIVOS','',B.P]);r.push(['PATRIMONIO']);grp('aportes');r.push(['Resultados acumulados','',B.RA]);r.push(['TOTAL PATRIMONIO','',B.K+B.RA]);r.push(['TOTAL PASIVOS Y PATRIMONIO','',B.P+B.K+B.RA]);add('Balance general',r)}
   if(L){const ms=L.meses,h=['Cuenta',...ms.map(m=>FIN.MES[+m.slice(5,7)-1]+' '+m.slice(0,4)),'Acumulado'],row=(l,k)=>[l,...ms.map(m=>L.M[m][k]),L.T[k]];
     const r=[['Llévatelo · Estado de resultados'],h,['INGRESOS'],...Object.keys(FIN_ING_L).map(k=>row(FIN_ING_L[k],'i_'+k)),row('Total ingresos','ingresos'),['COSTO DE VENTAS'],row('Costo de los vehículos vendidos','c_veh'),row('GPS y asistencia instalados','c_gps'),row('Total costo de ventas','costo'),row('GANANCIA BRUTA','bruta'),
@@ -1799,7 +1801,7 @@ function ivLlenarListas(){const C=window.VE_CAT||{},e=$('c_estado')&&$('c_estado
   const vals=k=>S.cred.map(c=>c[k]).filter(Boolean);dl('dl_sec',vals('sector'));dl('dl_mar',vals('marca').concat(S.cred.map(ivMarca)).filter(x=>x!=='Sin dato'));dl('dl_mod',vals('modelo'))}
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261222i';
+const APP_V='20261222j';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
