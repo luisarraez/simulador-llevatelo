@@ -1454,12 +1454,23 @@ function finNav(){const t=[['ind','Indicadores de cartera'],['bal','Balance gene
   return `<div class="fnav" role="tablist" aria-label="Vistas de Finanzas">${t.map(([k,l])=>`<button role="tab" data-fv="${k}" aria-selected="${(S.fv||'ind')===k}" aria-checked="${(S.fv||'ind')===k}">${l}</button>`).join('')}</div>`}
 function finChk(ok,txt){return `<li class="${ok?'ok':'bad'}"><span aria-hidden="true">${ok?'✓':'!'}</span> ${txt}</li>`}
 function finRows(rows){return rows.map(r=>r.h?`<tr class="fh"><th colspan="${r.span||2}" scope="rowgroup">${esc(r.h)}</th></tr>`:`<tr class="${r.c||''}"><td>${r.det?`<details><summary>${esc(r.l)}</summary><div class="fdet">${r.det}</div></details>`:esc(r.l)}</td>${(r.vs||[r.v]).map(v=>`<td class="r num">${FIN.f(v)}</td>`).join('')}</tr>`).join('')}
-function finDet(items,sub){let cur=null;return '<table class="ftd">'+items.map(x=>{let h='';if(sub&&sub[x.s]&&x.s!==cur){cur=x.s;h=`<tr><td colspan="2" class="meta" style="padding-top:8px"><b>${esc(sub[x.s])}</b></td></tr>`}else if(x.s!==cur)cur=x.s;return h+`<tr><td>${esc(x.n)}${x.d?`<span class="meta"> · ${esc(x.d)}</span>`:''}</td><td class="r num">${FIN.f(x.v)}</td></tr>`}).join('')+'</table>'}
+const FIN_ACT_CAT=t=>{t=FIN.norm?FIN.norm(t):String(t||'').toUpperCase();t=String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();return /^HERRAMIENTA/.test(t)?'herramientas':/^EQUIPO/.test(t)?'equipos':/^VEHICULO/.test(t)?'vehiculos':/^MOBILIARIO/.test(t)?'mobiliarios':''};
+function finActivos(){const V=FIN.raw('activos');if(!V)return null;return FIN.memo('activos',()=>{const o={};let h=-1;
+  for(let i=0;i<V.length;i++){const r=V[i]||[];if(h<0){if(String(r[3]||'').trim().toUpperCase()==='DESCRIPCION')h=i;continue}
+    const d=String(r[3]||'').trim();if(!d)continue;const k=FIN_ACT_CAT(r[4]);if(!k)continue;
+    (o[k]=o[k]||[]).push({f:String(r[1]||'').trim(),q:String(r[2]||'').trim(),d,v:FIN.num(r[5])||0,obs:String(r[6]||'').trim()})}
+  return o})}
+function finActDet(n,v){const A=finActivos(),k=FIN_ACT_CAT(n);const L=A&&k&&A[k];if(!L||!L.length)return null;const tot=L.reduce((s,x)=>s+x.v,0),ok=Math.abs(tot-v)<0.02;
+  return `<tr><td colspan="2" class="fadc"><details class="fad"><summary><span class="fadn">${esc(n)}<small>${L.length} ${L.length===1?'registro':'registros'}</small></span><span class="num">${FIN.f(v)}</span></summary>
+   <div class="fadw"><table class="fadt"><thead><tr><th scope="col">Fecha</th><th scope="col">Descripción</th><th scope="col" class="r">Cant.</th><th scope="col" class="r">Valor</th></tr></thead><tbody>
+   ${L.map(x=>`<tr${x.v===0?' class="z"':''}><td class="num">${esc(x.f)}</td><td>${esc(x.d)}${x.obs?`<span class="fado">${esc(x.obs)}</span>`:''}</td><td class="r num">${esc(x.q||'—')}</td><td class="r num">${FIN.f(x.v)}</td></tr>`).join('')}
+   </tbody><tfoot><tr><th scope="row" colspan="3">Total ${esc(n.toLowerCase())}</th><td class="r num">${FIN.f(tot)}</td></tr></tfoot></table>${ok?'':`<p class="meta" style="margin:6px 0 0">La suma del detalle (${FIN.f(tot)}) no coincide con el saldo contable (${FIN.f(v)}).</p>`}</div></details></td></tr>`}
+function finDet(items,sub,act){let cur=null;return '<table class="ftd">'+items.map(x=>{let h='';if(sub&&sub[x.s]&&x.s!==cur){cur=x.s;h=`<tr><td colspan="2" class="meta" style="padding-top:8px"><b>${esc(sub[x.s])}</b></td></tr>`}else if(x.s!==cur)cur=x.s;const ad=act?finActDet(x.n,x.v):null;return h+(ad||`<tr><td>${esc(x.n)}${x.d?`<span class="meta"> · ${esc(x.d)}</span>`:''}</td><td class="r num">${FIN.f(x.v)}</td></tr>`)}).join('')+'</table>'}
 function finHead(t,sub,btn){return `<div class="fhead"><div><h2 style="font-size:28px">${esc(t)}</h2>${sub}</div>${btn===false?'':`<button class="btn o" id="finest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Estados en Excel</button>`}</div>`}
 function finSinDatos(t){return finHead(t,finFuente(),false)+`<div class="card"><p>Para ver esta parte, la lectura automática de los registros contables tiene que estar conectada. </p></div>`}
 
 function finBalView(){const B=finBalance(),L=finLibro();if(!B)return finSinDatos('Balance general');const G=B.grupos,fe=B.fecha||today();
-  const it=k=>({l:G[k].l,v:G[k].v,det:G[k].items.length?finDet(G[k].items,B.sub):''});
+  const it=k=>({l:G[k].l,v:G[k].v,det:G[k].items.length?finDet(G[k].items,B.sub,k==='ppe'):''});
   const rows=[{h:'Activos corrientes'},it('efectivo'),it('cxc'),it('cartera'),it('otras'),it('anticipos'),it('inventario'),it('retail'),{l:'Total activos corrientes',v:B.AC,c:'st'},
     {h:'Activos no corrientes'},it('ppe'),{l:'Total activos no corrientes',v:B.ANC,c:'st'},{l:'TOTAL ACTIVOS',v:B.A,c:'tt'},
     {h:'Pasivos corrientes'},it('cxp'),{l:'TOTAL PASIVOS',v:B.P,c:'tt'},
@@ -1788,7 +1799,7 @@ function ivLlenarListas(){const C=window.VE_CAT||{},e=$('c_estado')&&$('c_estado
   const vals=k=>S.cred.map(c=>c[k]).filter(Boolean);dl('dl_sec',vals('sector'));dl('dl_mar',vals('marca').concat(S.cred.map(ivMarca)).filter(x=>x!=='Sin dato'));dl('dl_mod',vals('modelo'))}
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261222h';
+const APP_V='20261222i';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
