@@ -70,7 +70,7 @@ function kpis(){
    <button class="kpi bad" data-go="venc"><b class="num">${esc(usd(v))}</b><span class="l">Vencido por cobrar</span><small>${nv} ${nv===1?'cliente':'clientes'} con atraso</small></button>
    <div class="kpi"><b class="num">${esc(usd(m))}</b><span class="l">Falta por cobrar en ${mn}</span><small>incluye lo vencido</small></div>
    <div class="kpi ok"><b class="num">${esc(usd(cob))}</b><span class="l">Cobrado en ${mn}</span><small>${cobL.length} ${cobL.length===1?'pago en el Drive':'pagos en el Drive'}</small></div>
-   <button class="kpi" data-go="pend"><b class="num">${esc(usd(pm))}</b><span class="l">Falta en el Drive</span><small>${pend.length} ${pend.length===1?'pago reportado que Víctor aún no carga':'pagos reportados que Víctor aún no carga'}</small></button>`;
+   <button class="kpi" data-go="pend"><b class="num">${esc(usd(pm))}</b><span class="l">Falta en el Drive</span><small>${pend.length} ${pend.length===1?'pago reportado pendiente de registro en el Drive':'pagos reportados pendientes de registro en el Drive'}</small></button>`;
   const np=$('npend');np.hidden=!pend.length;np.textContent=pend.length;np.setAttribute('aria-label',pend.length+' faltan en el Drive');
   const d=new Date();$('sub').textContent=DIA[d.getDay()][0].toUpperCase()+DIA[d.getDay()].slice(1)+' '+d.getDate()+' de '+MES[d.getMonth()]+' · '+S.cred.length+' créditos en cartera';
 }
@@ -109,7 +109,7 @@ function payCard(p){
   const first=caps.find(id=>/^[A-Za-z0-9_-]{8,64}$/.test(id));if(first)capSrc(first);
   const pdf=first&&p.capTipos&&p.capTipos[first]==='pdf';
   const shot=first?(pdf?`<button class="noimg" data-pdf="${esc(first)}" style="border:0">Ver PDF</button>`:`<button class="shotb" data-z="${esc(p.id)}" aria-label="Ver captura de ${esc(c.cliente)}"><img class="shot" src="${capSrc(first)}" alt="">${caps.length>1?`<span class="shotn">+${caps.length-1}</span>`:''}</button>`):'<div class="noimg">Sin captura</div>';
-  const tag=p.fuente==='drive'?'<span class="tag t-b">Cargado por Víctor</span>':e==='validado'?'<span class="tag t-ok">En el Drive</span>':e==='rechazado'?'<span class="tag t-v">Rechazado</span>':'<span class="tag t-p">Falta en el Drive</span>';
+  const tag=p.fuente==='drive'?'<span class="tag t-b">Registrado en el Drive</span>':e==='validado'?'<span class="tag t-ok">En el Drive</span>':e==='rechazado'?'<span class="tag t-v">Rechazado</span>':'<span class="tag t-p">Falta en el Drive</span>';
   const k=S.cred.find(x=>x.id===p.creditoId)?calc(c):null;
   let acts='';
   if(e==='validado'&&!(v&&v.recibo)&&(isVal()||isCob()))acts+=`<button class="btn sm" data-emit="${esc(p.id)}">Emitir recibo</button>`;
@@ -121,7 +121,7 @@ function payCard(p){
    <div class="meta">${[p.cuenta?'Cayó en <b>'+esc(p.cuenta)+'</b>':'',esc(formaDe(p)),p.referencia?'Ref. <b>'+esc(p.referencia)+'</b>':'','pagó el '+esc(dmy(p.fecha))].filter(Boolean).join(' · ')}</div>
    <div class="meta">Registró ${esc(nameOf(p.por))} el ${esc(dmy(localDay(p.en)))} a las ${esc(localTime(p.en))}</div>
    ${p.nota?`<div class="meta">“${esc(p.nota)}”</div>`:''}
-   ${e==='pendiente'?`<div class="ctx">Reportado por cobranza. Cuenta cuando Víctor lo cargue en el Drive: la revisión diaria lo marca solo.</div>`:''}
+   
    ${v&&e==='rechazado'?`<div class="why">Rechazado por ${esc(nameOf(v.por))}: ${esc(v.motivo||'sin motivo')}</div>`:''}
    ${v&&v.recibo&&e==='validado'?`<div class="meta">Recibo emitido por ${esc(nameOf(v.por))} el ${esc(dmy(localDay(v.en)))} a las ${esc(localTime(v.en))}</div>`:''}
    </div>${acts?`<div class="acts">${acts}</div>`:''}</article>`;
@@ -130,10 +130,10 @@ function pagos(){
   const cnt=k=>S.pagos.filter(p=>k==='todos'||estadoPago(p)===k).length;
   const ch=[['pendiente','Falta en el Drive'],['validado','En el Drive']].concat(cnt('rechazado')?[['rechazado','Rechazados']]:[]).concat([['todos','Todos']]);
   const l=S.pagos.filter(p=>(S.pf==='todos'||estadoPago(p)===S.pf)).sort((a,b)=>S.pf==='pendiente'?(a.en||'').localeCompare(b.en||''):(b.en||'').localeCompare(a.en||''));
-  const emptyTxt={pendiente:['Nada pendiente','Los pagos que reporte cobranza aparecen aquí hasta que Víctor los carga en el Drive.'],validado:['Todavía no hay pagos en el Drive',''],rechazado:['Ningún pago rechazado',''],todos:['Todavía no hay pagos','Registra el primero desde la cartera.']}[S.pf];
+  const emptyTxt={pendiente:['Sin pagos pendientes',''],validado:['Todavía no hay pagos en el Drive',''],rechazado:['Ningún pago rechazado',''],todos:['Todavía no hay pagos','Registra el primero desde la cartera.']}[S.pf];
   return `<div class="tool"><div class="chips" role="group" aria-label="Filtrar pagos" style="margin:0;flex:1">${ch.map(([k,t])=>`<button class="chip" data-pf="${k}" aria-pressed="${S.pf===k}">${t} <span class="c">${cnt(k)}</span></button>`).join('')}</div>
   ${isCob()?'<button class="btn dk" data-np=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Registrar pago</button>':''}</div>
-  ${S.pf==='pendiente'&&l.length?'<div class="note info">Los pagos cuentan cuando Víctor los carga en el Drive. Estos son los que reportó cobranza y todavía no aparecen ahí; la revisión diaria los marca solos en cuanto Víctor los carga.</div>':''}
+  
   ${l.length?`<div class="pays">${l.map(payCard).join('')}</div>`:`<div class="empty"><b>${emptyTxt[0]}</b>${emptyTxt[1]}</div>`}`;
 }
 
@@ -183,8 +183,8 @@ function reporte(){
    <div class="dnav"><button class="ibtn" data-dd="-1" aria-label="Día anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><label class="vh" for="repd">Fecha del reporte</label><input type="date" id="repd" value="${esc(d)}" max="${today()}"><button class="ibtn" data-dd="1" aria-label="Día siguiente" ${isT?'disabled':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>${isT?'':'<button class="btn o sm" data-dd="0">Hoy</button>'}</div>
    <ol class="steps">
 
-    <li class="${s3?'done':'now'}"><span class="n">${s3?'✓':'1'}</span><div><b>Mandarle a Víctor Lares los pagos reportados</b><div class="meta">${r.pend.length?r.pend.length+' '+(r.pend.length===1?'pago reportado falta':'pagos reportados faltan')+' en el Drive ('+esc(usd(sum(r.pend)))+'). Víctor los carga y la revisión diaria los marca solos.':'No hay pagos reportados pendientes de cargar.'} El Excel trae también las gestiones y la cartera completa.</div><div class="qa" style="margin:0"><button class="btn sm" id="dl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Descargar Excel</button><button class="btn o sm" id="cp">Copiar mensaje</button></div></div></li>
-    <li class="${s3?'done':''}"><span class="n">${s3?'✓':'2'}</span><div><b>${s3?'Enviado a Víctor':'Marcar como enviado'}</b><div class="meta">${s3?'Marcado por '+esc(nameOf(env.por))+' a las '+esc(localTime(env.en))+'.':'Así el equipo sabe que el Drive se va a actualizar.'}</div>${S.canWrite&&S.role!=='finanzas'?`<button class="btn ${s3?'o':''} sm" id="env">${s3?'Desmarcar':'Ya se lo mandé'}</button>`:''}</div></li>
+    <li class="${s3?'done':'now'}"><span class="n">${s3?'✓':'1'}</span><div><b>Enviar los pagos reportados a Contabilidad</b><div class="meta">${r.pend.length?r.pend.length+' '+(r.pend.length===1?'pago reportado falta':'pagos reportados faltan')+' en el Drive ('+esc(usd(sum(r.pend)))+'). Se marcan automáticamente cuando se registran en el Drive.':'No hay pagos reportados pendientes de cargar.'} El Excel trae también las gestiones y la cartera completa.</div><div class="qa" style="margin:0"><button class="btn sm" id="dl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Descargar Excel</button><button class="btn o sm" id="cp">Copiar mensaje</button></div></div></li>
+    <li class="${s3?'done':''}"><span class="n">${s3?'✓':'2'}</span><div><b>${s3?'Enviado a Contabilidad':'Marcar como enviado'}</b><div class="meta">${s3?'Marcado por '+esc(nameOf(env.por))+' a las '+esc(localTime(env.en))+'.':'Así el equipo sabe que el Drive se va a actualizar.'}</div>${S.canWrite&&S.role!=='finanzas'?`<button class="btn ${s3?'o':''} sm" id="env">${s3?'Desmarcar':'Ya se lo mandé'}</button>`:''}</div></li>
    </ol></div>
    <div><div class="stats"><div><b class="num">${esc(usd(sum(r.val)))}</b><span>${r.val.length} en el Drive</span></div><div><b class="num">${esc(usd(sum(r.pend)))}</b><span>${r.pend.length} faltan en el Drive</span></div><div><b>${r.ges.length}</b><span>${r.ges.length===1?'gestión':'gestiones'}</span></div><div><b>${r.rech.length}</b><span>${r.rech.length===1?'rechazado':'rechazados'}</span></div></div>
    <div class="tbl"><table><caption>Pagos en el Drive con fecha de ese día</caption><thead><tr><th scope="col">Recibo</th><th scope="col">Cliente</th><th scope="col" class="r">Monto</th><th scope="col">Método · Ref.</th></tr></thead><tbody>
@@ -247,7 +247,7 @@ function formPago(id){
       const cr=S.cred.find(x=>x.id===cid),kk=cr?calc(cr):null,ref2=await db.collection('pagos').add({creditoId:cid,monto:m,fecha:$('p_f').value||today(),metodo:met,referencia:ref,nota:$('p_n').value.trim(),capturas:caps,capTipos:tipos,por:S.uid,en:nowIso()});
       if(kk){const meta=kk.venc>0.005?kk.venc+(kk.me?kk.me.pend:0):kk.mprox,res=m>=meta-0.005?'Pagó completo':'Pago parcial',mo=monedaDe({metodo:met});
         try{await db.collection('gestiones').add({creditoId:cid,tipo:'Registro de pago',contacto:true,resultado:res,pago:{monto:m,moneda:mo,medio:met},pagoId:ref2&&ref2.id||'',nota:`${res}: ${mo} ${n2(m)} reportado, falta en el Drive · ${met}${ref?' · ref. '+ref:''}.`,proxGestion:res==='Pago parcial'?addDays(today(),freqDe(cr)):'',vencido:Math.round(kk.venc*100)/100,diasMora:kk.venc>0.005&&kk.desde?-daysTo(kk.desde):0,auto:true,fecha:today(),por:S.uid,en:nowIso()})}catch(e){}}
-      if(S.panel==='x'&&S.xid===cid)detalle(cid,'bal');else close();toast('Pago de '+usd(m)+' reportado. Cuenta cuando Víctor lo cargue en el Drive.');
+      if(S.panel==='x'&&S.xid===cid)detalle(cid,'bal');else close();toast('Pago de '+usd(m)+' reportado. Queda pendiente de registro en el Drive.');
     }catch(er){b.disabled=false;b.textContent='Guardar pago';toast(er.code==='too_large'?'Un archivo es muy pesado. Los PDF pueden pesar hasta 700 KB; las fotos se comprimen solas.':er.code==='unsupported_type'?'Ese tipo de archivo no se puede adjuntar. Usa una imagen o un PDF.':'No se pudo guardar el pago. Revisa tu conexión e inténtalo de nuevo.')}};
 }
 function addFiles(fs){for(const f of fs){if(!/^image\/|application\/pdf/.test(f.type)){toast('Solo imágenes o PDF.');continue}if(f.size>20*1024*1024){toast(f.name+' pesa más de 20 MB.');continue}S.files.push(f)}drawPv()}
@@ -854,7 +854,7 @@ function finIndicadores(){
   if(F.B[3].m>0)insights.push(`Hay ${usd(F.B[3].m)} con más de 90 días de atraso (${F.B[3].n} ${F.B[3].n===1?'cliente':'clientes'}). Es la deuda con menor probabilidad de recuperación.`);
   if(F.pend.length)insights.push(`${F.pend.length} ${F.pend.length===1?'pago espera':'pagos esperan'} validación desde hace ${hrs(F.edadPend)} en promedio (${usd(F.pend.reduce((s,p)=>s+(+p.monto||0),0))}).`);
   if(pct(F.ce,F.cartera)>10)insights.push(`El ${pctT(F.ce,F.cartera)} de la cartera está en cobro especial.`);
-  return `<div class="fhead"><div><h2 style="font-size:28px">Finanzas</h2><p class="meta" style="margin:4px 0 0">Indicadores de la cartera al ${esc(dmy(today()))}. Se calculan solos con los pagos que Víctor carga en el Drive.</p></div><button class="btn o" id="finxl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Informe en Excel</button></div>
+  return `<div class="fhead"><div><h2 style="font-size:28px">Finanzas</h2><p class="meta" style="margin:4px 0 0">Indicadores de la cartera al ${esc(dmy(today()))}. Calculados con los pagos registrados en el Drive.</p></div><button class="btn o" id="finxl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Informe en Excel</button></div>
   <div class="fk">
    <div class="fkc"><span class="l">Cartera viva</span><b class="num">${esc(usd(F.cartera))}</b><small>${F.R.length} créditos · saldo al corte menos lo cobrado</small></div>
    <div class="fkc ${tone(mor,5,15,true)}"><span class="l">Índice de morosidad</span><b class="num">${pctT(F.venc,F.cartera)}</b><small>${esc(usd(F.venc))} vencido sobre la cartera</small></div>
@@ -910,12 +910,12 @@ async function descargar(btn){
   const wb=XLSX.utils.book_new(),A=aoa();
   for(const [n,rows] of Object.entries(A)){const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=rows[0].map((h,i)=>({wch:Math.min(40,Math.max(10,...rows.map(r=>String(r[i]??'').length+2)))}));XLSX.utils.book_append_sheet(wb,ws,n)}
   const buf=XLSX.write(wb,{type:'array',bookType:'xlsx'});
-  try{await downloads.save({filename:'Reporte_Cobranzas_'+S.rep+'.xlsx',data:new Blob([buf])});toast('Excel descargado. Mándaselo a Víctor Lares.')}
+  try{await downloads.save({filename:'Reporte_Cobranzas_'+S.rep+'.xlsx',data:new Blob([buf])});toast('Excel descargado.')}
   catch(er){if(er.code!=='declined')toast('No se pudo descargar el Excel. Inténtalo de nuevo.')}
 }
 function mensaje(){const r=repData(S.rep),s=a=>a.reduce((x,p)=>x+(+p.monto||0),0);
-  return `Buenas Víctor, te paso el reporte de cobranzas del ${dmy(S.rep)}.\n\nPagos reportados para cargar en el Drive: ${r.pend.length} por ${usd(s(r.pend))}\n`+r.pend.map(p=>{const c=cn(p.creditoId);return `- ${c.cliente} (${c.placa}): ${usd(p.monto)} por ${p.metodo}${p.referencia?', ref. '+p.referencia:''}, pagó el ${dmy(p.fecha)}`}).join('\n')+`\n\nGestiones: ${r.ges.length}\n\nTe mando el Excel para que los cargues en el Drive.`}
-async function copiar(){const t=mensaje();try{await navigator.clipboard.writeText(t);toast('Mensaje copiado. Pégalo en WhatsApp.')}catch{open('Mensaje para Víctor',`<div class="f"><label for="msg">Copia este texto</label><textarea id="msg" style="min-height:280px">${esc(t)}</textarea></div>`,`<button class="btn" data-close>Listo</button>`);setTimeout(()=>{$('msg').select()},60)}}
+  return `Buenas, te paso el reporte de cobranzas del ${dmy(S.rep)}.\n\nPagos reportados para cargar en el Drive: ${r.pend.length} por ${usd(s(r.pend))}\n`+r.pend.map(p=>{const c=cn(p.creditoId);return `- ${c.cliente} (${c.placa}): ${usd(p.monto)} por ${p.metodo}${p.referencia?', ref. '+p.referencia:''}, pagó el ${dmy(p.fecha)}`}).join('\n')+`\n\nGestiones: ${r.ges.length}\n\nTe mando el Excel para que los cargues en el Drive.`}
+async function copiar(){const t=mensaje();try{await navigator.clipboard.writeText(t);toast('Mensaje copiado. Pégalo en WhatsApp.')}catch{open('Mensaje para Contabilidad',`<div class="f"><label for="msg">Copia este texto</label><textarea id="msg" style="min-height:280px">${esc(t)}</textarea></div>`,`<button class="btn" data-close>Listo</button>`);setTimeout(()=>{$('msg').select()},60)}}
 
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button,a');if(!t)return;
@@ -986,7 +986,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.sc){fichaCredito(t.dataset.sc);return}
   if(t.dataset.scf){formScore(t.dataset.scf);return}
   if(t.dataset.wk!==undefined){const v=+t.dataset.wk;S.wk=v===0?0:(S.wk||0)+v;render();return}
-  if(t.id==='env'){const d=S.rep;t.disabled=true;try{if(S.reps[d])await db.doc('reportes/'+d).delete();else{await db.doc('reportes/'+d).set({por:S.uid,en:nowIso()});toast('Reporte marcado como enviado a Víctor.')}}catch(er){t.disabled=false;toast('No se pudo guardar. Inténtalo de nuevo.')}return}
+  if(t.id==='env'){const d=S.rep;t.disabled=true;try{if(S.reps[d])await db.doc('reportes/'+d).delete();else{await db.doc('reportes/'+d).set({por:S.uid,en:nowIso()});toast('Reporte marcado como enviado.')}}catch(er){t.disabled=false;toast('No se pudo guardar. Inténtalo de nuevo.')}return}
   if(t.dataset.ok||t.dataset.emit){formValidar(t.dataset.ok||t.dataset.emit);return}
   if(t.dataset.rec){t.disabled=true;await bajarRecibo(t.dataset.rec);t.disabled=false;return}
   if(t.dataset.no){formRechazo(t.dataset.no);return}
@@ -1083,7 +1083,7 @@ function dash(){const D=dashData(),t=today(),mn=MES[+t.slice(5,7)-1];const pc=(a
      <div><div class="dsh"><h3 style="font-size:15px;margin:0">Cantidad de financiamientos</h3><div class="tg" role="group" aria-label="Unidad de la cantidad"><button data-bn="n" aria-pressed="${S.bn!=='pct'}">Cantidad</button><button data-bn="pct" aria-pressed="${S.bn==='pct'}">% de financiamientos</button></div></div>${barras(D,S.bn,'n')}</div></div>
     <p class="meta" style="margin:8px 0 0;font-size:12px">Al día y castigados muestran el saldo del grupo; los tramos de mora muestran la deuda vencida. En porcentaje, cada tramo de mora se mide sobre la deuda vencida activa (${esc(usd(D.venc))}).</p></section>
    ${det}
-   ${(()=>{const dv=S.driveCfg;if(!dv)return `<section class="card dsec" style="margin-top:14px"><h3 style="margin:0">Revisión diaria del Drive</h3><p class="meta" style="margin:4px 0 0">Todavía no ha corrido. Cada día se comparan los pagos que Víctor carga en el Drive de Llévatelo con los de la plataforma y se agregan los que falten.</p></section>`;
+   ${(()=>{const dv=S.driveCfg;if(!dv)return `<section class="card dsec" style="margin-top:14px"><h3 style="margin:0">Revisión diaria del Drive</h3><p class="meta" style="margin:4px 0 0">Todavía no ha corrido. Cada hora se comparan los pagos registrados en el Drive de Llévatelo con los de la plataforma y se agregan los que falten.</p></section>`;
      const nv=Array.isArray(dv.nuevos)?dv.nuevos:[],pe=Array.isArray(dv.pendientes)?dv.pendientes:[];
      return `<section class="card dsec" style="margin-top:14px"><div class="dsh"><div><h3 style="margin:0">Revisión diaria del Drive</h3><p class="meta" style="margin:2px 0 0">Última revisión: ${esc(dmy(localDay(dv.en)))} ${esc(localTime(dv.en))}${dv.estado?' · '+esc(dv.estado):''}</p></div></div>
       <div class="dk3"><div><span>Pagos del Drive agregados</span><b class="num">${nv.length}</b></div><div><span>Monto agregado</span><b class="num">${esc(usd(nv.reduce((x,y)=>x+(+y.monto||0),0)))}</b></div><div><span>En la plataforma y aún no en el Drive</span><b class="num">${pe.length}</b></div></div>
@@ -1171,7 +1171,7 @@ function balanceHtml(c,k){const L=libro(c,k),R=resumenFin(c,k),corte=dm(c.corte|
     <p class="meta" style="margin:6px 0 0;font-size:12px">I / C = interés de mora / cuota. Desde Hoy, la deuda acumulada proyecta las próximas cuotas con los abonos ya conciliados. Saldo pendiente = ${esc(usd(L.saldo0))} al ${esc(corte)} − ${esc(usd(L.tc))} abonados a cuotas = ${esc(usd(L.sp))}. El balance por pagar suma las cuotas que faltan tal como están en el plan, por eso puede ser mayor que el saldo pendiente cuando las cuotas incluyen intereses. ${B.ME.exenta?'Cartera asumida de Vegas: no genera mora.':`Mora del ${esc(String(B.M.tasa).replace('.',','))} % mensual sin gracia; los pagos cubren primero la mora y luego la cuota más antigua.`}</p>`:'<p class="meta">Este crédito no tiene plan de cuotas cargado todavía.</p>'}
    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px"><h4 style="margin:0">Pagos registrados</h4><div class="qa" style="margin:0"><button class="btn o sm" data-fxl="${id}">Descargar Excel</button>${S.super||isVal()?'<button class="btn o sm" data-mora="1">Configurar mora</button>':''}</div></div>
    ${pays.length?`<div class="tbl" style="margin-top:8px"><table class="hp"><thead><tr><th scope="col">Fecha de pago</th><th scope="col">Aplicado a</th><th scope="col">Referencia</th><th scope="col">Cuenta donde cayó</th><th scope="col" class="r">Monto</th><th scope="col">Estado</th><th scope="col"><span class="vh">Comprobante</span></th></tr></thead><tbody>
-   ${pays.map(p=>{const e=estadoPago(p),cap=(p.capturas||[]).length;return `<tr><td class="num">${esc(dmy(p.fecha))}</td><td>${esc(cuotaDePago(B,p))}</td><td class="num">${esc(p.referencia||'—')}</td><td>${esc(dondeTxt(p))}</td><td class="r num">${esc(usd(p.monto))}</td><td><span class="tag ${estCls(e)}">${p.historico?'Cargado por Víctor':e==='pendiente'?'Falta en el Drive':e==='validado'?'En el Drive':'Rechazado'}</span></td><td>${cap?`<button class="btn o sm" data-z="${esc(p.id)}">Ver</button>`:''}${e==='validado'&&S.val[p.id]&&S.val[p.id].recibo?` <button class="btn o sm" data-rec="${esc(p.id)}">Recibo</button>`:''}</td></tr>`}).join('')}</tbody></table></div>
+   ${pays.map(p=>{const e=estadoPago(p),cap=(p.capturas||[]).length;return `<tr><td class="num">${esc(dmy(p.fecha))}</td><td>${esc(cuotaDePago(B,p))}</td><td class="num">${esc(p.referencia||'—')}</td><td>${esc(dondeTxt(p))}</td><td class="r num">${esc(usd(p.monto))}</td><td><span class="tag ${estCls(e)}">${p.historico?'Registrado en el Drive':e==='pendiente'?'Falta en el Drive':e==='validado'?'En el Drive':'Rechazado'}</span></td><td>${cap?`<button class="btn o sm" data-z="${esc(p.id)}">Ver</button>`:''}${e==='validado'&&S.val[p.id]&&S.val[p.id].recibo?` <button class="btn o sm" data-rec="${esc(p.id)}">Recibo</button>`:''}</td></tr>`}).join('')}</tbody></table></div>
    ${pays.some(p=>p.historico)?`<p class="meta" style="margin:8px 0 0;font-size:12px">Los pagos anteriores al ${esc(corte)} vienen del Drive y ya están descontados del saldo al corte.</p>`:''}`:'<p class="meta">Todavía no hay pagos registrados.</p>'}`}
 function condHtml(c,k){const s=S.scores[c.id]||{},sc=s.score!=null?+s.score:null,b=banda(sc);const v=x=>x!=null&&x!==''&&x!==0?esc(x):'<span class="meta">Sin cargar</span>';
   const it=(l,x)=>`<div><span>${l}</span><b>${x}</b></div>`;
@@ -1292,7 +1292,7 @@ function startData(){
 }
 
 /* ===== Finanzas · espejo de los estados financieros del Drive de Llévatelo =====
-   Fuente: Google Sheet "LLEVATELO" (Víctor Lares). Un script de Google en la cuenta de Luis copia cada
+   Fuente: Google Sheet "LLEVATELO". Un script de Google copia cada
    10 minutos las pestañas PRINCIPAL, RESULTADOS y CAJA Y BANCO a Firestore (cyc_fin/*), tal como se ven.
    Aquí se leen y se presentan como estados financieros (presentación según NIIF para las PYMES):
    estado de situación financiera, estado de resultados, balance de comprobación y flujo de efectivo. */
@@ -1428,16 +1428,16 @@ function finFlujoMes(C,m){const usdC=C.cuentas.map((c,i)=>i).filter(i=>C.cuentas
 
 /* ---------- Vistas ---------- */
 function finFuente(){const d=S.fin||{},en=['principal','resultados','caja'].map(k=>d[k]&&d[k].en).filter(Boolean).sort()[0];
-  if(!en)return '<p class="meta">Todavía no hay una lectura del Drive. Se llena sola cuando el script de Google de Luis copia el Drive (cada 10 minutos).</p>';
+  if(!en)return '<p class="meta">Sin lectura del Drive. La lectura automática se actualiza cada 10 minutos.</p>';
   const min=Math.max(0,Math.round((Date.now()-new Date(en))/6e4));
-  return `<p class="meta" style="margin:4px 0 0">Espejo del Drive de Víctor (LLEVATELO · PRINCIPAL, RESULTADOS y CAJA Y BANCO). Última lectura ${min<1?'hace menos de un minuto':min<60?'hace '+min+' min':'el '+esc(dmy(localDay(en)))+' a las '+esc(localTime(en))}${min>45?' · <b style="color:var(--bad,#b42318)">la lectura automática lleva más de 45 minutos sin correr</b>':''}.</p>`}
+  return `<p class="meta" style="margin:4px 0 0">Fuente: Drive de Llévatelo (PRINCIPAL, RESULTADOS y CAJA Y BANCO). Actualizado ${min<1?'hace menos de un minuto':min<60?'hace '+min+' min':'el '+esc(dmy(localDay(en)))+' a las '+esc(localTime(en))}${min>45?' · <b style="color:var(--bad,#b42318)">la lectura automática lleva más de 45 minutos sin correr</b>':''}.</p>`}
 function finNav(){const t=[['ind','Indicadores de cartera'],['bal','Balance general'],['res','Estado de resultados'],['comp','Balance de comprobación'],['caja','Flujo de caja']];
   return `<div class="fnav" role="tablist" aria-label="Vistas de Finanzas">${t.map(([k,l])=>`<button role="tab" data-fv="${k}" aria-selected="${(S.fv||'ind')===k}" aria-checked="${(S.fv||'ind')===k}">${l}</button>`).join('')}</div>`}
 function finChk(ok,txt){return `<li class="${ok?'ok':'bad'}"><span aria-hidden="true">${ok?'✓':'!'}</span> ${txt}</li>`}
 function finRows(rows){return rows.map(r=>r.h?`<tr class="fh"><th colspan="${r.span||2}" scope="rowgroup">${esc(r.h)}</th></tr>`:`<tr class="${r.c||''}"><td>${r.det?`<details><summary>${esc(r.l)}</summary><div class="fdet">${r.det}</div></details>`:esc(r.l)}</td>${(r.vs||[r.v]).map(v=>`<td class="r num">${FIN.f(v)}</td>`).join('')}</tr>`).join('')}
 function finDet(items,sub){let cur=null;return '<table class="ftd">'+items.map(x=>{let h='';if(sub&&sub[x.s]&&x.s!==cur){cur=x.s;h=`<tr><td colspan="2" class="meta" style="padding-top:8px"><b>${esc(sub[x.s])}</b></td></tr>`}else if(x.s!==cur)cur=x.s;return h+`<tr><td>${esc(x.n)}${x.d?`<span class="meta"> · ${esc(x.d)}</span>`:''}</td><td class="r num">${FIN.f(x.v)}</td></tr>`}).join('')+'</table>'}
 function finHead(t,sub,btn){return `<div class="fhead"><div><h2 style="font-size:28px">${esc(t)}</h2>${sub}</div>${btn===false?'':`<button class="btn o" id="finest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Estados en Excel</button>`}</div>`}
-function finSinDatos(t){return finHead(t,finFuente(),false)+`<div class="card"><p>Para ver esta parte, la lectura automática del Drive tiene que estar conectada. ${S.super?'Pídele a Claude que la conecte con tu cuenta de Google.':'Luis la conecta desde su cuenta de Google.'}</p></div>`}
+function finSinDatos(t){return finHead(t,finFuente(),false)+`<div class="card"><p>Para ver esta parte, la lectura automática del Drive tiene que estar conectada. </p></div>`}
 
 function finBalView(){const B=finBalance(),L=finLibro();if(!B)return finSinDatos('Balance general');const G=B.grupos,fe=B.fecha||today();
   const it=k=>({l:G[k].l,v:G[k].v,det:G[k].items.length?finDet(G[k].items,B.sub):''});
@@ -1456,7 +1456,7 @@ function finBalView(){const B=finBalance(),L=finLibro();if(!B)return finSinDatos
    <div class="fkc"><span class="l">Inventario de vehículos</span><b class="num">${FIN.f(inv)}</b><small>${pctT(inv,B.A)} de los activos</small></div>
    <div class="fkc ${B.RA<0?'bad':'ok'}"><span class="l">Resultado acumulado</span><b class="num">${FIN.f(B.RA)}</b><small>${liq!=null?'Liquidez corriente '+liq.toFixed(1).replace('.',',')+' veces':''}</small></div></div>
   <div class="fg fgw"><section class="card"><div class="fsc"><table class="fst"><thead><tr><th scope="col">Cuenta</th><th scope="col" class="r">Al ${esc(dmy(fe))}</th></tr></thead><tbody>${finRows(rows)}</tbody></table></div>
-   <p class="meta" style="margin-top:10px;font-size:12px">Presentación según NIIF para las PYMES con las cifras del Drive. Toca una cuenta para ver su detalle. Los aportes de Jesús Vegas, la compra de cartera a Vegas Cars y los de Luis Arráez se muestran como patrimonio, como en la pestaña PRINCIPAL. La cartera de Vegas no separa la porción que vence a más de un año.</p></section></div>`}
+   <p class="meta" style="margin-top:10px;font-size:12px">Presentación según NIIF para las PYMES con las cifras del Drive. Toca una cuenta para ver su detalle. Los aportes de los socios y la compra de cartera a Vegas Cars se presentan como patrimonio, como en la pestaña PRINCIPAL. La cartera de Vegas no separa la porción que vence a más de un año.</p></section></div>`}
 
 function finResView(){const L=finLibro();if(!L)return finSinDatos('Estado de resultados');
   const ms=L.meses,cols=[...ms.map(m=>FIN.MES[+m.slice(5,7)-1].slice(0,3)+' '+m.slice(2,4)),'Acumulado'],val=k=>[...ms.map(m=>L.M[m][k]),L.T[k]];
@@ -1553,7 +1553,7 @@ async function finEstExcel(){
 }
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261221d';
+const APP_V='20261222a';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
