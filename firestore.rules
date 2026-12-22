@@ -108,7 +108,8 @@ service cloud.firestore {
       allow create, update: if cycSuper() && e == e.lower()
         && (e.matches('^[^@/]+@llevatelo[.]com[.]ve$')
           || (e == 'jaregon5@gmail.com' && request.resource.data.modulos == ['cumplimiento'] && request.resource.data.superadmin == false))
-        && onlyKeys(request.resource.data, ['email', 'nombre', 'modulos', 'superadmin', 'activo', 'actualizadoPor', 'actualizado'])
+        && onlyKeys(request.resource.data, ['email', 'nombre', 'modulos', 'superadmin', 'activo', 'exportar', 'actualizadoPor', 'actualizado'])
+        && (!('exportar' in request.resource.data) || request.resource.data.exportar is bool)
         && request.resource.data.email == e && str(request.resource.data.nombre, 120) && cycModsOk(request.resource.data.modulos)
         && request.resource.data.superadmin is bool && request.resource.data.activo is bool && request.resource.data.actualizadoPor == email()
         && (e != 'luis@llevatelo.com.ve' || (request.resource.data.superadmin == true && request.resource.data.activo == true));
@@ -167,6 +168,15 @@ service cloud.firestore {
       allow delete: if cycSuper();
     }
     // Espejo de los estados financieros del Drive: solo lectura para Finanzas; lo escribe el script de Google de Luis (credenciales IAM)
+    // Registro de exportaciones de Inteligencia de cartera (trazabilidad): solo se agregan, nadie las edita ni borra
+    match /cyc_exportes/{id} {
+      allow read: if cycSuper();
+      allow create: if cycOper() && (cycSuper() || cycP().exportar == true)
+        && onlyKeys(request.resource.data, ['por', 'en', 'vista', 'formato', 'filas', 'filtros'])
+        && request.resource.data.por == email() && str(request.resource.data.en, 40) && str(request.resource.data.vista, 60)
+        && request.resource.data.formato in ['xlsx', 'csv'] && request.resource.data.filas is int && str(request.resource.data.filtros, 1000);
+      allow update, delete: if false;
+    }
     match /cyc_fin/{id} {
       allow read: if cycMod('finanzas');
       allow write: if false;

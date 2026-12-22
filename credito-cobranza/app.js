@@ -85,7 +85,7 @@ function who(){
   $('fab').hidden=!(isCob()&&S.loaded&&(S.tab==='cartera'||S.tab==='pagos'));
 }
 
-const VIS={cobranza:['dash','cartera','pagos','reporte'],credito:['credito','cartera'],admin:['dash','cartera','pagos','credito','reporte','finanzas'],finanzas:['finanzas','dash','cartera','pagos','reporte'],cumplimiento:['cumplimiento']};
+const VIS={cobranza:['dash','intel','cartera','pagos','reporte'],credito:['credito','intel','cartera'],admin:['dash','intel','cartera','pagos','credito','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','reporte'],cumplimiento:['cumplimiento']};
 const INICIO={cobranza:'cartera',credito:'credito',admin:'cartera',finanzas:'finanzas',cumplimiento:'cumplimiento'};
 const canScore=()=>(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const GRUPOS=[['venc','Vencidos','var(--red)'],['semana','Vencen en los próximos 7 días','#e0a100'],['luego','Al día','var(--green)'],['pagado','Liquidados','var(--green)'],['sin','Sin plan de cuotas','#9aa0b8']];
@@ -203,7 +203,7 @@ function render(){
   if(!S.loaded)return;kpis();
   const ro='';
   const a=document.activeElement,aid=a&&a.id,pos=a&&a.selectionStart;
-  $('main').innerHTML=ro+(S.tab==='dash'?dash():S.tab==='cartera'?cartera():S.tab==='pagos'?pagos():S.tab==='finanzas'?finanzas():S.tab==='credito'?credito():S.tab==='cumplimiento'?cumplimiento():S.tab==='equipo'?equipo():reporte());
+  $('main').innerHTML=ro+(S.tab==='dash'?dash():S.tab==='intel'?intel():S.tab==='cartera'?cartera():S.tab==='pagos'?pagos():S.tab==='finanzas'?finanzas():S.tab==='credito'?credito():S.tab==='cumplimiento'?cumplimiento():S.tab==='equipo'?equipo():reporte());
   if(aid==='q'||aid==='dq'){const n=$(aid);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch{}}}
 }
 
@@ -375,15 +375,15 @@ function formDest(t){const v=(S.repDest||{})[t]||'';open('Destinatarios · '+RTN
   $('fd2').onsubmit=async e=>{e.preventDefault();const l=$('d_e').value.split(/[,;\s]+/).filter(Boolean);if(l.some(x=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))){$('e_de').hidden=false;return}$('d_s2').disabled=true;
     try{await db.doc('config/reportes').set({...(S.repDest||{}),[t]:l.join(', '),por:S.uid,en:nowIso()});close();toast('Destinatarios guardados.')}catch(er){$('d_s2').disabled=false;toast('No se pudo guardar. Solo Administración puede cambiarlos.')}}}
 
-const FIELDS=[['cliente','Cliente','text',1],['cedula','CI / RIF','text'],['nacimiento','Fecha de nacimiento','date'],['correo','Correo','email'],['telefono','Teléfono','tel'],['telefono2','Teléfono alternativo','tel'],['direccion','Dirección','text'],['fechaVenta','Fecha de venta','date'],['precio','Precio de venta (US$)','number'],['financiado','Monto financiado (US$)','number'],['vehiculo','Vehículo','text'],['anio','Año','number'],['placa','Placa','text'],['origen','Cartera','sel'],['cuota','Cuota mensual (US$)','number'],['baseMora','Capital + otros gastos por cuota (base de mora, US$)','number'],['dia','Día de cobro','number'],['proximo','Fecha de la próxima cuota','date'],['cuotasRest','Cuotas que faltan','number'],['vencido','Vencido al corte (US$)','number'],['vencidoDesde','Vencido desde','date'],['graciaHasta','Prórroga sin mora hasta','date'],['ajuste','Ajuste a la próxima cuota (US$)','number'],['saldo','Saldo al corte (US$)','number'],['corte','Fecha de corte','date'],['tasa','Tasa anual (%)','number'],['plazo','Plazo (número de cuotas)','number'],['moneda','Moneda de pago','text'],['cuentaPago','Cuenta habilitada para el pago','text'],['asesor','Asesor comercial','text'],['aprobo','Aprobación de Riesgo','text'],['analista','Analista de cobranza','text']];
+const FIELDS=[['cliente','Cliente','text',1],['cedula','CI / RIF','text'],['nacimiento','Fecha de nacimiento','date'],['correo','Correo','email'],['telefono','Teléfono','tel'],['telefono2','Teléfono alternativo','tel'],['direccion','Dirección','text'],['genero','Género','sel',0,()=>IV_GEN],['estado','Estado de residencia','sel',0,()=>ivEstados()],['municipio','Municipio','list',0,'dl_mun'],['ciudad','Ciudad','list',0,'dl_ciu'],['parroquia','Parroquia','list',0,'dl_par'],['sector','Sector o urbanización','list',0,'dl_sec'],['fechaVenta','Fecha de venta','date'],['precio','Precio de venta (US$)','number'],['financiado','Monto financiado (US$)','number'],['vehiculo','Vehículo','text'],['marca','Marca','list',0,'dl_mar'],['modelo','Modelo','list',0,'dl_mod'],['tipo','Tipo de vehículo','sel',0,()=>IV_TIPOS],['condicion','Condición del vehículo','sel',0,()=>['Nuevo','Usado']],['anio','Año','number'],['placa','Placa','text'],['origen','Cartera','sel'],['cuota','Cuota mensual (US$)','number'],['baseMora','Capital + otros gastos por cuota (base de mora, US$)','number'],['dia','Día de cobro','number'],['proximo','Fecha de la próxima cuota','date'],['cuotasRest','Cuotas que faltan','number'],['vencido','Vencido al corte (US$)','number'],['vencidoDesde','Vencido desde','date'],['graciaHasta','Prórroga sin mora hasta','date'],['ajuste','Ajuste a la próxima cuota (US$)','number'],['saldo','Saldo al corte (US$)','number'],['corte','Fecha de corte','date'],['tasa','Tasa anual (%)','number'],['plazo','Plazo (número de cuotas)','number'],['moneda','Moneda de pago','text'],['cuentaPago','Cuenta habilitada para el pago','text'],['asesor','Asesor comercial','text'],['aprobo','Aprobación de Riesgo','text'],['analista','Analista de cobranza','text']];
 function formCredito(id){
   const c=id?S.cred.find(x=>x.id===id):{origen:'Llévatelo',corte:today(),proximo:today(),cuotasRest:0,vencido:0,ajuste:0};
-  const body=`<p class="meta" style="margin:-6px 0 14px">Los pagos validados desde la fecha de corte se descuentan solos. Un ajuste negativo es un adelanto; uno positivo, un faltante que se suma a la próxima cuota.</p><form class="form" id="fc" novalidate><div class="two">${FIELDS.map(([k,l,t,req])=>`<div class="f"><label for="c_${k}">${l}</label>${t==='sel'?`<select id="c_${k}"><option ${c[k]==='Llévatelo'?'selected':''}>Llévatelo</option><option ${c[k]==='Vegas'?'selected':''}>Vegas</option></select>`:`<input id="c_${k}" type="${t}" ${t==='number'?'step="0.01" inputmode="decimal"':''} ${req?'required':''} value="${esc(c[k]??'')}">`}</div>`).join('')}
+  const body=`<p class="meta" style="margin:-6px 0 14px">Los pagos validados desde la fecha de corte se descuentan solos. Un ajuste negativo es un adelanto; uno positivo, un faltante que se suma a la próxima cuota.</p><form class="form" id="fc" novalidate><div class="two">${FIELDS.map(([k,l,t,req,o])=>`<div class="f"><label for="c_${k}">${l}</label>${t==='sel'&&!o?`<select id="c_${k}"><option ${c[k]==='Llévatelo'?'selected':''}>Llévatelo</option><option ${c[k]==='Vegas'?'selected':''}>Vegas</option></select>`:t==='sel'?`<select id="c_${k}"><option value="">Sin dato</option>${o().map(v=>`<option ${c[k]===v?'selected':''}>${esc(v)}</option>`).join('')}${c[k]&&!o().includes(c[k])?`<option selected>${esc(c[k])}</option>`:''}</select>`:t==='list'?`<input id="c_${k}" list="${o}" autocomplete="off" value="${esc(c[k]??'')}">`:`<input id="c_${k}" type="${t}" ${t==='number'?'step="0.01" inputmode="decimal"':''} ${req?'required':''} value="${esc(c[k]??'')}">`}</div>`).join('')}
    <div class="f"><label for="c_ce">Cobro especial (C.E)</label><select id="c_ce"><option value="0">No</option><option value="1" ${c.ce?'selected':''}>Sí</option></select></div>
    <div class="f"><label for="c_cast">Castigado</label><select id="c_cast"><option value="0">No</option><option value="1" ${c.castigado?'selected':''}>Sí</option></select></div>
    <div class="f"><label for="c_g">Responsable del cobro especial</label><select id="c_g"><option value="">—</option>${Object.keys(S.gestores||{}).map(g=>`<option ${c.ceGestor===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div></div>
-   <div class="f"><label for="c_obs">Observación</label><textarea id="c_obs">${esc(c.obs||'')}</textarea></div></form>`;
-  open(id?'Editar crédito':'Nuevo crédito',body,`<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fc" id="c_s">Guardar</button>`);
+   <div class="f"><label for="c_obs">Observación</label><textarea id="c_obs">${esc(c.obs||'')}</textarea></div>${['dl_mun','dl_ciu','dl_par','dl_sec','dl_mar','dl_mod'].map(x=>`<datalist id="${x}"></datalist>`).join('')}</form>`;
+  open(id?'Editar crédito':'Nuevo crédito',body,`<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fc" id="c_s">Guardar</button>`);ivLlenarListas();
   $('fc').onsubmit=async e=>{e.preventDefault();if(!$('c_cliente').value.trim()){$('c_cliente').setAttribute('aria-invalid','true');$('c_cliente').focus();return}$('c_s').disabled=true;const o={};
     FIELDS.forEach(([k,,t])=>{const v=$('c_'+k).value;o[k]=t==='number'?(parseFloat(v)||0):v.trim()});o.ce=$('c_ce').value==='1';o.ceGestor=o.ce?$('c_g').value:'';o.castigado=$('c_cast').value==='1';if(o.castigado&&!(id&&S.cred.find(x=>x.id===id)||{}).castigado)o.castigadoEn=today();o.obs=$('c_obs').value.trim();
     try{if(id)await db.doc('creditos/'+id).update(o);else await db.collection('creditos').add(o);close();toast(id?'Crédito actualizado.':'Crédito creado.')}
@@ -920,7 +920,7 @@ function mensaje(){const r=repData(S.rep),s=a=>a.reduce((x,p)=>x+(+p.monto||0),0
 async function copiar(){const t=mensaje();try{await navigator.clipboard.writeText(t);toast('Mensaje copiado. Pégalo en WhatsApp.')}catch{open('Mensaje para Contabilidad',`<div class="f"><label for="msg">Copia este texto</label><textarea id="msg" style="min-height:280px">${esc(t)}</textarea></div>`,`<button class="btn" data-close>Listo</button>`);setTimeout(()=>{$('msg').select()},60)}}
 
 document.addEventListener('click',async e=>{
-  const t=e.target.closest('button,a');if(!t)return;
+  const t=e.target.closest('button,a,[data-ivgeo]');if(!t)return;
   if(t.hasAttribute('data-close')){close();return}
   if(t.dataset.t){S.tab=t.dataset.t;render();window.scrollTo({top:0});return}
   if(t.dataset.xt){detalle(S.xid,t.dataset.xt);return}
@@ -978,6 +978,7 @@ document.addEventListener('click',async e=>{
   if(t.id==='nuevo'){formCredito(null);return}
   if(t.id==='dl'){descargar(t);return}
   if(t.id==='cp'){copiar();return}
+  if(ivClick(t))return;
   if(t.id==='finxl'){finExcel();return}
   if(t.id==='finest'){finEstExcel();return}
   if(t.dataset.fv){S.fv=t.dataset.fv;render();window.scrollTo(0,0);return}
@@ -997,7 +998,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;render()}else if(e.target.id==='dq'){S.dq=e.target.value;render()}});
 document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('trd'))S.trOpen=e.target.open},true);
-document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.trk){const k=e.target.dataset.trk;S.trs=S.trs||new Set();if(e.target.checked)S.trs.add(k);else S.trs.delete(k);S.trOpen=true;render();const n=document.querySelector(`[data-trk="${k}"]`);n&&n.focus();return}if(e.target.dataset&&e.target.dataset.xk){const k=e.target.dataset.xk,sel=selCols();S.xc=e.target.checked?[...new Set([...sel,k])]:sel.filter(x=>x!==k);try{localStorage.setItem('cyc_xc',JSON.stringify(S.xc))}catch{}xcRefresh(e.target.dataset.xk);return}if(e.target.id==='xf'){S.xf=e.target.value;xcRefresh();return}if(e.target.id==='r_d'||e.target.id==='r_h'){const v=e.target.value&&e.target.value<=today()?e.target.value:today();if(e.target.id==='r_d')S.rDesde=v;else S.rHasta=v;render();return}if(e.target.id==='repd'){const v=e.target.value;S.rep=v&&v<=today()?v:today();render()}});
+document.addEventListener('change',e=>{if(ivChange(e.target))return;if(e.target.dataset&&e.target.dataset.trk){const k=e.target.dataset.trk;S.trs=S.trs||new Set();if(e.target.checked)S.trs.add(k);else S.trs.delete(k);S.trOpen=true;render();const n=document.querySelector(`[data-trk="${k}"]`);n&&n.focus();return}if(e.target.dataset&&e.target.dataset.xk){const k=e.target.dataset.xk,sel=selCols();S.xc=e.target.checked?[...new Set([...sel,k])]:sel.filter(x=>x!==k);try{localStorage.setItem('cyc_xc',JSON.stringify(S.xc))}catch{}xcRefresh(e.target.dataset.xk);return}if(e.target.id==='xf'){S.xf=e.target.value;xcRefresh();return}if(e.target.id==='r_d'||e.target.id==='r_h'){const v=e.target.value&&e.target.value<=today()?e.target.value:today();if(e.target.id==='r_d')S.rDesde=v;else S.rHasta=v;render();return}if(e.target.id==='repd'){const v=e.target.value;S.rep=v&&v<=today()?v:today();render()}});
 
 /* ===== Cobranzas v2 (propuesta de Rafael, dic 2026): dashboard general, vista de cobranzas y expediente del cliente ===== */
 const TR2=[['aldia','Al día',0,0],['t1','1–30',1,30],['t2','31–60',31,60],['t3','61–90',61,90],['t4','91–180',91,180],['t5','Más de 180',181,1e9],['cast','Castigados',0,0]];
@@ -1554,8 +1555,219 @@ async function finEstExcel(){
   try{await downloads.save({filename:'Estados_financieros_Llevatelo_'+today()+'.xlsx',data:new Blob([buf])});toast('Estados financieros descargados.')}catch(er){if(er.code!=='declined')toast('No se pudo descargar.')}
 }
 
+/* ===== Inteligencia de cartera ===== */
+const IV_TABS=[['res','Resumen'],['geo','Geografía'],['edad','Perfil etario'],['gen','Género'],['cos','Cosechas'],['veh','Vehículos'],['car','Cartera']];
+const IV_EDAD=[['m21','Menor de 21',0,20],['e1','21–25',21,25],['e2','26–35',26,35],['e3','36–45',36,45],['e4','46–55',46,55],['e5','56–65',56,65],['e6','66 o más',66,200],['sd','Sin dato',-1,-1]];
+const IV_SIT=['Al día','Vencido','Sin plan de cuotas','Liquidado','Castigado'];
+const IV_TIPOS=['Sedán','Hatchback','SUV','Pickup','Minivan','Van','Coupé','Otro'];
+const IV_GEN=['Femenino','Masculino'];
+const ivEstados=()=>Object.keys(window.VE_CAT||{}).sort((a,b)=>a.localeCompare(b,'es'));
+const ivNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+const ivAmb=new Set(['bolivar','sucre','miranda','falcon','monagas','zamora','libertador','urdaneta','andres bello']);
+function ivDir(dir){const n=' '+ivNorm(dir).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ')+' ';if(n.trim().length<3||!window.VE_CAT)return null;
+  const C=window.VE_CAT;let hit=null;
+  for(const e of Object.keys(C)){for(const c of (C[e].c.length?C[e].c:[C[e].k])){const k=ivNorm(c);if(k.length<4||ivAmb.has(k))continue;if(n.includes(' '+k+' ')&&(!hit||k.length>hit.l))hit={e,c,l:k.length}}}
+  if(hit)return {estado:hit.e,ciudad:hit.c};
+  for(const e of Object.keys(C)){const k=ivNorm(e);if(n.includes(' estado '+k+' ')||n.includes(' edo '+k+' ')||(!ivAmb.has(k)&&n.includes(' '+k+' ')))return {estado:e,ciudad:''}}
+  return null}
+function ivMarca(c){if(c.marca)return String(c.marca).trim();const w=String(c.vehiculo||'').trim().split(/\s+/)[0]||'';return w?w[0].toUpperCase()+w.slice(1):'Sin dato'}
+function ivModelo(c){if(c.modelo)return String(c.modelo).trim();const v=String(c.vehiculo||'').replace(/\(.*?\)/g,'').trim().split(/\s+/);v.shift();return v.join(' ')||'Sin dato'}
+function ivEdad(nac,al){if(!nac||!/^\d{4}-\d\d-\d\d$/.test(nac))return null;let a=+al.slice(0,4)-+nac.slice(0,4);if(al.slice(5)<nac.slice(5))a--;return a>=0&&a<120?a:null}
+function ivTramo(a){if(a==null)return 'sd';return (IV_EDAD.find(t=>t[2]>=0&&a>=t[2]&&a<=t[3])||IV_EDAD[7])[0]}
+function ivSit(c,k){if(c.castigado)return 'Castigado';if(k.grp==='venc')return 'Vencido';if(k.grp==='pagado')return 'Liquidado';if(k.grp==='sin')return 'Sin plan de cuotas';return 'Al día'}
+function ivOrig(c){return c.fechaVenta||c.corte||''}
+let IVC={k:''};
+function ivCorte(){const t=iso(new Date()),v=S.ivCorte;return v&&v<=t?v:t}
+function ivBase(){const corte=ivCorte(),key=S.ver+'|'+corte+'|'+iso(new Date());if(IVC.k===key)return IVC.v;
+  const rows=enFecha(corte,()=>S.cred.filter(c=>{const o=ivOrig(c);return !o||o<=corte}).map(c=>{const k=calc(c),R=resumenFin(c,k);
+    const venc=c.castigado?0:R.deudaVenc,saldo=Math.max(R.saldoAct,venc),loc=(c.estado?{estado:c.estado,ciudad:c.ciudad||''}:ivDir(c.direccion))||{estado:'',ciudad:''};
+    const fin=+c.financiado||0,pre=+c.precio||0,edad=ivEdad(c.nacimiento,corte);
+    return {c,k,R,id:c.id,cliente:c.cliente||'',cartera:c.origen||'Llévatelo',orig:ivOrig(c),cos:ivOrig(c).slice(0,7),fin,pre,ini:pre>0&&fin>0&&fin<pre?(pre-fin)/pre:null,plazo:+c.plazo||0,
+      saldo,venc,dias:diasMora(k),sit:ivSit(c,k),edad,tramo:ivTramo(edad),gen:IV_GEN.includes(c.genero)?c.genero:'Sin dato',
+      estado:loc.estado||'Sin dato',ciudad:c.ciudad||loc.ciudad||'',municipio:c.municipio||'',parroquia:c.parroquia||'',sector:c.sector||'',locDir:!c.estado&&!!loc.estado,
+      marca:ivMarca(c),modelo:ivModelo(c),anio:c.anio?String(c.anio):'Sin dato',tipo:c.tipo||'Sin dato',cond:c.condicion||'Sin dato',asesor:c.asesor||'Sin asignar'}}));
+  IVC={k:key,v:{rows,corte}};return IVC.v}
+function ivF(){return S.ivf||(S.ivf={per:'',est:'',edad:'',gen:'',marca:'',sit:'',ases:'',cart:''})}
+function ivPass(r,f,skip){return (skip==='per'||!f.per||r.cos.startsWith(f.per))&&(skip==='est'||!f.est||r.estado===f.est)&&(skip==='edad'||!f.edad||r.tramo===f.edad)&&(skip==='gen'||!f.gen||r.gen===f.gen)
+  &&(skip==='marca'||!f.marca||r.marca===f.marca)&&(skip==='sit'||!f.sit||r.sit===f.sit)&&(skip==='ases'||!f.ases||r.asesor===f.ases)&&(skip==='cart'||!f.cart||r.cartera===f.cart)}
+function ivRows(sinGeo){const B=ivBase(),f=ivF();let rows=B.rows.filter(r=>ivPass(r,f));const g=sinGeo?[]:S.ivGeo||[];
+  if(g[0])rows=rows.filter(r=>r.estado===g[0]);if(g[1])rows=rows.filter(r=>(r.municipio||r.ciudad||'Sin dato')===g[1]);if(g[2])rows=rows.filter(r=>(r.parroquia||'Sin dato')===g[2]);return rows}
+function ivAgg(rows){const s=(f)=>rows.reduce((a,r)=>a+f(r),0),viv=rows.filter(r=>r.sit!=='Castigado'&&r.sit!=='Liquidado'),pl=rows.filter(r=>r.plazo>0),ini=rows.filter(r=>r.ini!=null);
+  const cap=s(r=>r.fin),sal=viv.reduce((a,r)=>a+r.saldo,0),ven=viv.reduce((a,r)=>a+r.venc,0),p30=viv.filter(r=>r.dias>30).reduce((a,r)=>a+r.saldo,0);
+  return {n:rows.length,cap,sal,ven,p30,tk:rows.length?cap/rows.length:0,plazo:pl.length?pl.reduce((a,r)=>a+r.plazo,0)/pl.length:null,ini:ini.length?ini.reduce((a,r)=>a+r.ini,0)/ini.length:null,
+    mor:sal>0?ven/sal:null,nv:viv.filter(r=>r.venc>0.005).length,nViv:viv.length,cast:rows.filter(r=>r.sit==='Castigado').length,liq:rows.filter(r=>r.sit==='Liquidado').length}}
+const ivU=v=>usd(v).replace(/,\d\d$/,''),ivP=(x)=>x==null?'—':(x*100).toLocaleString('es-VE',{maximumFractionDigits:1})+'%';
+const ivMesL=m=>m?MES[+m.slice(5,7)-1].slice(0,3)+' '+m.slice(0,4):'Sin fecha';
+function ivOpts(vals,cur,todos){return `<option value="">${todos}</option>`+vals.map(([v,l])=>`<option value="${esc(v)}" ${cur===v?'selected':''}>${esc(l)}</option>`).join('')}
+function ivFiltros(){const B=ivBase(),f=ivF(),u=(key,fn)=>[...new Set(B.rows.filter(r=>ivPass(r,f,key)).map(fn))].filter(Boolean);
+  const meses=u('per',r=>r.cos).sort().reverse(),anios=[...new Set(meses.map(m=>m.slice(0,4)))];
+  const per=[...anios.map(a=>[a,'Año '+a]),...meses.map(m=>[m,ivMesL(m)])];
+  const sel=(id,lab,todos,vals,cur)=>`<div class="f ivs"><label for="${id}">${lab}</label><select id="${id}" data-ivf="${id.slice(3)}">${ivOpts(vals,cur,todos)}</select></div>`;
+  const srt=a=>a.sort((x,y)=>x==='Sin dato'||x==='Sin asignar'?1:y==='Sin dato'||y==='Sin asignar'?-1:x.localeCompare(y,'es')).map(v=>[v,v]);
+  const act=Object.values(f).some(Boolean)||(S.ivGeo||[]).length||S.ivCorte;
+  return `<div class="ivbar" role="group" aria-label="Filtros de la inteligencia de cartera">
+   ${sel('iv_per','Originación','Todo el período',per,f.per)}
+   <div class="f ivs"><label for="iv_corte">Fecha de corte</label><input type="date" id="iv_corte" value="${esc(ivCorte())}" max="${iso(new Date())}"></div>
+   ${sel('iv_est','Estado','Todos',srt(u('est',r=>r.estado)),f.est)}
+   ${sel('iv_edad','Edad','Todas',IV_EDAD.filter(t=>B.rows.some(r=>r.tramo===t[0]&&ivPass(r,f,'edad'))).map(t=>[t[0],t[1]]),f.edad)}
+   ${sel('iv_gen','Género','Todos',srt(u('gen',r=>r.gen)),f.gen)}
+   ${sel('iv_marca','Marca','Todas',srt(u('marca',r=>r.marca)),f.marca)}
+   ${sel('iv_sit','Situación','Todas',IV_SIT.filter(s=>B.rows.some(r=>r.sit===s&&ivPass(r,f,'sit'))).map(s=>[s,s]),f.sit)}
+   ${sel('iv_ases','Asesor','Todos',srt(u('ases',r=>r.asesor)),f.ases)}
+   ${sel('iv_cart','Cartera','Todas',[['Llévatelo','Llévatelo'],['Vegas','Cartera Vegas']].filter(x=>B.rows.some(r=>r.cartera===x[0])),f.cart)}
+   <div class="ivact">${act?'<button class="btn o sm" id="iv_clr">Limpiar</button>':''}${ivPuedeExportar()?'<button class="btn sm" id="iv_xl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Exportar</button>':''}</div></div>`}
+function ivKpis(A){const kc=(l,v,sm,cls)=>`<div class="fkc${cls?' '+cls:''}"><span class="l">${l}</span><b class="num">${v}</b>${sm?`<small>${sm}</small>`:''}</div>`;
+  const tone=A.mor==null?'':A.mor<=.05?'ok':A.mor>=.15?'bad':'mid';
+  return `<div class="fk">${kc('Financiamientos',A.n,`${A.nViv} vivos · ${A.liq} liquidados${A.cast?' · '+A.cast+' castigados':''}`)}${kc('Capital otorgado',esc(ivU(A.cap)),'monto financiado')}${kc('Saldo activo',esc(ivU(A.sal)),'deuda viva a la fecha de corte')}${kc('Vencido activo',esc(ivU(A.ven)),A.nv+(A.nv===1?' financiamiento':' financiamientos')+' con atraso',A.ven>0.005?'bad':'')}</div>
+   <div class="fk">${kc('Ticket promedio',esc(ivU(A.tk)),'capital otorgado por financiamiento')}${kc('Plazo promedio',A.plazo==null?'—':A.plazo.toLocaleString('es-VE',{maximumFractionDigits:1})+' meses','según el plan de cuotas')}${kc('Inicial promedio',ivP(A.ini),'sobre el precio de venta')}${kc('Morosidad activa',ivP(A.mor),'vencido sobre saldo activo',tone)}</div>`}
+function ivBars(items,fmt,max){max=max||Math.max(1,...items.map(x=>x.v));return `<ul class="bars">${items.map(x=>`<li${x.sel?' class="on"':''}><span class="bl">${x.btn?`<button class="lnk" ${x.btn}>${esc(x.l)}</button>`:esc(x.l)}</span><span class="bt"><i class="${x.cls||''}" style="width:${max>0?Math.max(x.v>0?2:0,x.v/max*100).toFixed(1):0}%"></i></span><span class="bv num">${esc(fmt(x.v))}${x.sub?`<small>${esc(x.sub)}</small>`:''}</span></li>`).join('')}</ul>`}
+function ivGroup(rows,keyFn,order){const m=new Map();rows.forEach(r=>{const k=keyFn(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)});
+  let ks=[...m.keys()];if(order)ks=order.filter(k=>m.has(k)).concat(ks.filter(k=>!order.includes(k)));else ks.sort((a,b)=>(a==='Sin dato')-(b==='Sin dato')||ivAgg(m.get(b)).cap-ivAgg(m.get(a)).cap);
+  return ks.map(k=>({k,rows:m.get(k),A:ivAgg(m.get(k))}))}
+function ivTabla(groups,tot,lab,drill){return `<div class="tbl ivt"><table><thead><tr><th scope="col">${esc(lab)}</th><th scope="col" class="r">Operaciones</th><th scope="col" class="r">Participación</th><th scope="col" class="r">Capital otorgado</th><th scope="col" class="r">Saldo activo</th><th scope="col" class="r">Vencido</th><th scope="col" class="r">Morosidad</th></tr></thead><tbody>
+  ${groups.map(g=>`<tr><th scope="row">${drill&&g.k!=='Sin dato'?`<button class="lnk" ${drill(g.k)}>${esc(g.l||g.k)} ›</button>`:esc(g.l||g.k)}</th><td class="r num">${g.A.n}</td><td class="r num">${ivP(tot?g.A.n/tot:null)}</td><td class="r num">${esc(ivU(g.A.cap))}</td><td class="r num">${esc(ivU(g.A.sal))}</td><td class="r num">${esc(ivU(g.A.ven))}</td><td class="r num">${ivP(g.A.mor)}</td></tr>`).join('')||'<tr><td colspan="7" class="meta">Sin financiamientos con estos filtros.</td></tr>'}
+  </tbody></table></div>`}
+function ivCobertura(rows){const n=rows.length||1,it=(l,c,hint)=>`<li><span>${l}</span><span class="bt"><i style="width:${(c/n*100).toFixed(1)}%" class="${c/n<.5?'a3':''}"></i></span><b class="num">${c} de ${rows.length}</b>${hint?`<small>${hint}</small>`:''}</li>`;
+  const loc=rows.filter(r=>r.estado!=='Sin dato').length,dir=rows.filter(r=>r.locDir).length;
+  return `<section class="card"><h3>Datos disponibles para el análisis</h3><p class="meta">Cuántos financiamientos tienen cargado cada dato. Se completan en "Editar crédito" o en la hoja de datos de clientes del equipo; lo que falta aparece como "Sin dato".</p>
+   <ul class="ivcov">${it('Fecha de nacimiento',rows.filter(r=>r.edad!=null).length)}${it('Género',rows.filter(r=>r.gen!=='Sin dato').length)}${it('Estado de residencia',loc,dir?dir+' tomado de la dirección':'')}${it('Municipio o ciudad',rows.filter(r=>r.municipio||r.ciudad).length)}${it('Tipo de vehículo',rows.filter(r=>r.tipo!=='Sin dato').length)}${it('Condición (nuevo o usado)',rows.filter(r=>r.cond!=='Sin dato').length)}${it('Asesor comercial',rows.filter(r=>r.asesor!=='Sin asignar').length)}</ul></section>`}
+function ivHead(t,sub){const B=ivBase();return `<div class="fhead"><div><p class="ivcr">Inteligencia de cartera · ${esc(t)}</p><h2 style="font-size:28px">${esc(sub)}</h2><p class="meta" style="margin:4px 0 0">Corte al ${esc(dmy(B.corte))}${B.corte!==iso(new Date())?' (fecha histórica)':''} · cifras de la plataforma, conciliadas con contabilidad.</p></div></div>`}
+function intel(){if(!S.loaded)return '';const v=S.iv||'res';
+  const nav=`<div class="fnav" role="tablist" aria-label="Vistas de inteligencia de cartera">${IV_TABS.map(([k,l])=>`<button role="tab" data-iv="${k}" aria-selected="${v===k}" aria-checked="${v===k}">${l}</button>`).join('')}</div>`;
+  const body=v==='geo'?ivGeo():v==='edad'?ivEdadV():v==='gen'?ivGenV():v==='cos'?ivCos():v==='veh'?ivVeh():v==='car'?ivCar():ivRes();
+  return nav+ivFiltros()+body}
+function ivRes(){const rows=ivRows(),A=ivAgg(rows);
+  const meses=ivGroup(rows,r=>r.cos,null).sort((a,b)=>a.k.localeCompare(b.k)).slice(-12);
+  const sit=IV_SIT.map(s=>({l:s,v:rows.filter(r=>r.sit===s).length,cls:s==='Vencido'?'a4':s==='Castigado'?'cn':s==='Sin plan de cuotas'?'a1':'',btn:`data-ivset="sit" data-v="${esc(s)}"`})).filter(x=>x.v);
+  const mar=ivGroup(rows,r=>r.marca).slice(0,8);
+  return ivHead('Resumen','Dashboard general')+ivKpis(A)+`<div class="fg">
+   <section class="card"><h3>Colocaciones por mes de originación</h3><p class="meta">Financiamientos y capital otorgado por mes${meses.length===12?' (últimos 12 meses con colocaciones)':''}.</p>${ivBars(meses.map(g=>({l:ivMesL(g.k),v:g.A.n,sub:ivU(g.A.cap),btn:`data-ivset="per" data-v="${esc(g.k)}"`})),x=>String(x))}</section>
+   <section class="card"><h3>Situación de los financiamientos</h3><p class="meta">Cantidad por situación a la fecha de corte.</p>${ivBars(sit,x=>String(x))}
+    <div class="mini m3"><div><b class="num">${esc(ivU(A.p30))}</b><span>saldo con más de 30 días de atraso</span></div><div><b class="num">${ivP(A.sal>0?A.p30/A.sal:null)}</b><span>PAR 30</span></div><div><b>${A.nv}</b><span>con atraso</span></div></div></section>
+   <section class="card"><h3>Capital otorgado por marca</h3><p class="meta">Las marcas con más capital colocado.</p>${ivBars(mar.map(g=>({l:g.k,v:g.A.cap,sub:g.A.n+(g.A.n===1?' unidad':' unidades'),btn:`data-ivset="marca" data-v="${esc(g.k)}"`})),ivU)}</section>
+   ${ivCobertura(rows)}</div>`}
+/* mapa */
+function ivMapa(rows){const G=window.VE_GEO;if(!G)return '<p class="meta">No se pudo cargar el mapa.</p>';
+  const by=new Map();ivGroup(rows,r=>r.estado).forEach(g=>by.set(g.k,g));const mx=Math.max(1,...[...by.values()].filter(g=>g.k!=='Sin dato').map(g=>g.A.cap));const sel=(S.ivGeo||[])[0]||ivF().est;
+  const fill=g=>{if(!g)return '#eef0f6';const t=Math.sqrt(g.A.cap/mx);return `rgb(${Math.round(222-200*t)},${Math.round(232-170*t)},${Math.round(255-0*t)})`};
+  const shapes=G.e.map(([n,d])=>{const g=by.get(n);return `<path d="${d}" fill="${fill(g)}" stroke="${n===sel?'#19195B':'#fff'}" stroke-width="${n===sel?2.2:0.8}" ${g?`data-ivgeo="${esc(n)}" tabindex="0" role="button" aria-label="${esc(n)}: ${g.A.n} financiamientos, ${esc(ivU(g.A.cap))}" class="ivst"`:''}><title>${esc(n)}${g?` · ${g.A.n} financiamientos · ${ivU(g.A.cap)}`:' · sin financiamientos'}</title></path>`}).join('');
+  const pins=G.e.filter(([n])=>by.get(n)).map(([n,,c])=>{const g=by.get(n);const r=Math.min(26,11+Math.sqrt(g.A.n)*3);return `<g class="ivpin" aria-hidden="true"><circle cx="${c[0]}" cy="${c[1]}" r="${r.toFixed(1)}" fill="${n===sel?'#19195B':'#0047FF'}" stroke="#fff" stroke-width="2"/><text x="${c[0]}" y="${(c[1]+4.5).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">${g.A.n}</text></g>`}).join('');
+  const sd=by.get('Sin dato');
+  return `<svg class="ivmap" viewBox="0 0 ${G.w} ${G.h}" role="group" aria-label="Mapa de Venezuela por estado">${shapes}${pins}</svg>
+   <div class="leg"><span><i style="background:rgb(222,232,255)"></i>Menos capital</span><span><i style="background:rgb(22,62,255)"></i>Más capital</span><span><i style="background:#eef0f6"></i>Sin financiamientos</span></div>
+   ${sd?`<p class="meta" style="margin-top:8px">${sd.A.n} ${sd.A.n===1?'financiamiento no tiene':'financiamientos no tienen'} estado de residencia cargado y no aparecen en el mapa.</p>`:''}`}
+function ivGeo(){const g=S.ivGeo||[],all=ivRows(),A=ivAgg(all);
+  const crumbs=[['Venezuela',0],...g.map((x,i)=>[x,i+1])].map(([l,i],j,a)=>j===a.length-1?`<span class="ivcb on" aria-current="page">${esc(l)}</span>`:`<button class="ivcb" data-ivlvl="${i}">${esc(l)}</button>`).join('<span aria-hidden="true">/</span>');
+  let groups,lab,drill;
+  if(!g[0]){lab='Estado';groups=ivGroup(all,r=>r.estado);drill=k=>`data-ivgeo="${esc(k)}"`}
+  else if(!g[1]){lab='Municipio o ciudad';groups=ivGroup(all,r=>r.municipio||r.ciudad||'Sin dato');drill=k=>`data-ivgeo1="${esc(k)}"`}
+  else if(!g[2]){lab='Parroquia';groups=ivGroup(all,r=>r.parroquia||'Sin dato');drill=k=>`data-ivgeo2="${esc(k)}"`}
+  else{lab='Sector';groups=ivGroup(all,r=>r.sector||'Sin dato');drill=null}
+  const ed=IV_EDAD.map(t=>({l:t[1],v:all.filter(r=>r.tramo===t[0]).length})).filter(x=>x.v),ve=ivGroup(all,r=>r.marca).slice(0,6);
+  return ivHead('Geografía','Distribución geográfica')+ivKpis(A)+`<div class="fg">
+   <section class="card"><h3>Mapa de colocaciones</h3><p class="meta">Color según el capital otorgado; el número es la cantidad de financiamientos. Toca un estado para ver su detalle.</p>${ivMapa(ivRows(true))}</section>
+   <section class="card"><h3>Explorar territorio</h3><nav class="ivcrumb" aria-label="Nivel territorial">${crumbs}</nav>${ivTabla(groups,all.length,lab,drill)}</section>
+   <section class="card"><h3>Edades del territorio</h3>${ed.length?ivBars(ed,x=>String(x)):'<p class="meta">Sin datos.</p>'}</section>
+   <section class="card"><h3>Vehículos del territorio</h3>${ve.length?ivBars(ve.map(x=>({l:x.k,v:x.A.n,sub:ivU(x.A.cap)})),x=>String(x)):'<p class="meta">Sin datos.</p>'}</section></div>`}
+function ivEdadV(){const rows=ivRows(),A=ivAgg(rows),gs=ivGroup(rows,r=>r.tramo,IV_EDAD.map(t=>t[0])).map(g=>({...g,l:IV_EDAD.find(t=>t[0]===g.k)[1]}));
+  const sd=gs.find(g=>g.k==='sd'),con=gs.filter(g=>g.k!=='sd'),m21=gs.find(g=>g.k==='m21');
+  const prom=rows.filter(r=>r.edad!=null);
+  return ivHead('Perfil etario','Perfil de los financiados')+ivKpis(A)+`<section class="card" style="margin-bottom:14px"><h3>Distribución por edad</h3><p class="meta">Edad a la fecha de corte, calculada con la fecha de nacimiento.${prom.length?' Edad promedio: '+(prom.reduce((s,r)=>s+r.edad,0)/prom.length).toLocaleString('es-VE',{maximumFractionDigits:1})+' años.':''}${m21?' Hay '+m21.A.n+' '+(m21.A.n===1?'excepción menor':'excepciones menores')+' de 21 años.':''}</p>
+    ${con.length?ivBars(con.map(g=>({l:g.l,v:g.A.n,sub:ivU(g.A.cap),cls:g.k==='m21'?'a2':'',btn:`data-ivset="edad" data-v="${g.k}"`})),x=>String(x)):'<p class="meta">Ningún financiamiento de esta selección tiene fecha de nacimiento cargada.</p>'}
+    ${sd?`<p class="meta" style="margin-top:10px">${sd.A.n} ${sd.A.n===1?'financiamiento sin':'financiamientos sin'} fecha de nacimiento (${ivP(rows.length?sd.A.n/rows.length:null)} de la selección).</p>`:''}</section>
+   <h3 class="sec">Indicadores por tramo</h3>${ivTabla(gs,rows.length,'Edad',null)}`}
+function ivGenV(){const rows=ivRows(),A=ivAgg(rows),gs=ivGroup(rows,r=>r.gen,[...IV_GEN,'Sin dato']);const con=gs.filter(g=>g.k!=='Sin dato'),sd=gs.find(g=>g.k==='Sin dato');
+  const tot=con.reduce((s,g)=>s+g.A.n,0);
+  return ivHead('Género','Distribución por género')+ivKpis(A)+`<div class="fg"><section class="card"><h3>Participación</h3><p class="meta">Financiamientos con el género cargado.</p>
+    ${tot?`<div class="stk" role="img" aria-label="${con.map(g=>g.k+' '+ivP(g.A.n/tot)).join(', ')}">${con.map((g,i)=>`<i class="${i?'cvg':'cl'}" style="width:${(g.A.n/tot*100).toFixed(1)}%"></i>`).join('')}</div><div class="leg">${con.map((g,i)=>`<span><i class="${i?'cvg':'cl'}"></i>${esc(g.k)} ${g.A.n} · ${ivP(g.A.n/tot)}</span>`).join('')}</div>`:'<p class="meta">Ningún financiamiento de esta selección tiene el género cargado.</p>'}
+    ${sd?`<p class="meta" style="margin-top:10px">${sd.A.n} ${sd.A.n===1?'financiamiento sin':'financiamientos sin'} género cargado.</p>`:''}</section>
+   <section class="card"><h3>Comportamiento de pago</h3><p class="meta">Morosidad (vencido sobre saldo activo) y financiamientos con atraso.</p>${con.length?ivBars(con.map(g=>({l:g.k,v:(g.A.mor||0)*100,sub:g.A.nv+' de '+g.A.nViv+' con atraso',cls:'a3'})),x=>x.toLocaleString('es-VE',{maximumFractionDigits:1})+'%',Math.max(10,...con.map(g=>(g.A.mor||0)*100))):'<p class="meta">Sin datos.</p>'}</section></div>
+   <h3 class="sec">Indicadores por género</h3>${ivTabla(gs,rows.length,'Género',null)}`}
+/* cosechas */
+const ivFinMes=m=>{const y=+m.slice(0,4),mo=+m.slice(5,7);return iso(new Date(y,mo,0))};
+const ivSumMes=(m,i)=>{const d=new Date(+m.slice(0,4),+m.slice(5,7)-1+i,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+let IVK={k:''};
+function ivCosData(rows){const B=ivBase(),key=IVC.k+'|'+rows.map(r=>r.id).join(',');if(IVK.k===key)return IVK.v;const corte=B.corte,cm=corte.slice(0,7);
+  const cos=ivGroup(rows.filter(r=>r.cos),r=>r.cos,null).sort((a,b)=>a.k.localeCompare(b.k));let maxM=0;
+  const out=cos.map(g=>{const cells=[];for(let i=0;;i++){const m=ivSumMes(g.k,i);if(m>cm)break;const D=m===cm?corte:ivFinMes(m);
+      const con=g.rows.filter(r=>(r.c.corte||'2026-12-01')<=D);if(!con.length){cells.push(null);continue}
+      let cap=0,par=0;enFecha(D,()=>con.forEach(r=>{if(r.c.castigado)return;const k=calc(r.c),R=resumenFin(r.c,k);const s=Math.max(R.saldoAct,R.deudaVenc);if(s<=0.005)return;cap+=s;if(diasMora(k)>30)par+=s}));
+      cells.push({v:cap>0?par/cap:0,par,cap,n:con.length,of:g.rows.length})}
+    maxM=Math.max(maxM,cells.length);
+    const el=g.rows.filter(r=>{const c=r.c;if(!c.proximo||!(+c.cuotasRest>0)||!r.orig)return false;return (c.corte||'')<=addDays(r.orig,35)&&addDays(due(c.proximo,0,c.dia),30)<=corte});
+    const fpd=el.filter(r=>{const d0=due(r.c.proximo,0,r.c.dia),D=addDays(d0,30);return enFecha(D,()=>{const k=calc(r.c);return k.venc>0.005&&k.desde&&k.desde<=d0})}).length;
+    const rec=g.A.cap>0?Math.max(0,g.A.cap-g.rows.reduce((s,r)=>s+r.saldo,0))/g.A.cap:null;
+    return {k:g.k,A:g.A,cells,fpd,el:el.length,rec}});
+  IVK={k:key,v:{out,maxM}};return IVK.v}
+function ivCos(){const rows=ivRows(),A=ivAgg(rows),{out,maxM}=ivCosData(rows);const cols=Math.min(maxM,24),cl=v=>v==null?'':v<=.03?'c-ok':v<=.08?'c-mid':'c-bad';
+  return ivHead('Cosechas','Cosechas crediticias')+ivKpis(A)+`<section class="card" style="margin-bottom:14px"><h3>PAR 30 por cosecha y mes de vida</h3>
+   <p class="meta">La plataforma tiene saldos y pagos desde el ${esc(dmy(S.cred.map(c=>c.corte||'2026-12-01').sort()[0]||''))}; la matriz se completa sola mes a mes. Cada fila agrupa los financiamientos originados en el mes; M0 es el mes de originación. Cada celda es el saldo de los financiamientos con más de 30 días de atraso sobre el saldo activo de la cosecha al cierre de ese mes. "s/h" significa que la plataforma no tiene histórico para esa fecha: los saldos y pagos se registran desde la fecha de corte de cada crédito.</p>
+   <div class="tbl ivt" style="box-shadow:none;border:1px solid var(--line)"><table class="ivcos"><thead><tr><th scope="col">Originación</th><th scope="col" class="r">Operaciones</th><th scope="col" class="r">Capital</th>${Array.from({length:cols},(_,i)=>`<th scope="col" class="r">M${i}</th>`).join('')}</tr></thead><tbody>
+   ${out.map(o=>`<tr><th scope="row"><button class="lnk" data-ivset="per" data-v="${o.k}">${esc(ivMesL(o.k))}</button></th><td class="r num">${o.A.n}</td><td class="r num">${esc(ivU(o.A.cap))}</td>${Array.from({length:cols},(_,i)=>{const c=o.cells[i];if(i>=o.cells.length)return '<td class="r meta">—</td>';if(!c)return '<td class="r meta" title="Sin histórico en la plataforma para esa fecha">s/h</td>';return `<td class="r num ${cl(c.v)}" title="${esc(ivU(c.par))} de ${esc(ivU(c.cap))}${c.n<c.of?' · con histórico: '+c.n+' de '+c.of:''}">${ivP(c.v)}${c.n<c.of?'*':''}</td>`}).join('')}</tr>`).join('')||`<tr><td colspan="${3+cols}" class="meta">Sin financiamientos con estos filtros.</td></tr>`}
+   </tbody></table></div><p class="meta" style="margin-top:8px">* La celda incluye solo los financiamientos de la cosecha que ya tenían histórico en la plataforma a esa fecha.</p></section>
+   <h3 class="sec">Seguimiento por cosecha</h3><div class="tbl ivt"><table><thead><tr><th scope="col">Originación</th><th scope="col" class="r">Operaciones</th><th scope="col" class="r">Capital otorgado</th><th scope="col" class="r">Saldo activo</th><th scope="col" class="r">Capital recuperado</th><th scope="col" class="r">Primera cuota impaga</th><th scope="col" class="r">Liquidados</th><th scope="col" class="r">Morosidad</th></tr></thead><tbody>
+   ${out.map(o=>`<tr><th scope="row">${esc(ivMesL(o.k))}</th><td class="r num">${o.A.n}</td><td class="r num">${esc(ivU(o.A.cap))}</td><td class="r num">${esc(ivU(o.A.sal))}</td><td class="r num">${ivP(o.rec)}</td><td class="r num">${o.el?o.fpd+' de '+o.el:'—'}</td><td class="r num">${o.A.liq}</td><td class="r num">${ivP(o.A.mor)}</td></tr>`).join('')}
+   </tbody></table></div>
+   <section class="card" style="margin-top:14px"><h3>Cómo se calcula</h3><p class="meta" style="margin:0">PAR 30 = saldo activo de los financiamientos con más de 30 días de atraso / saldo activo de la cosecha al mismo corte (sin castigados ni liquidados). Capital recuperado = capital otorgado menos saldo activo, sobre el capital otorgado. Primera cuota impaga = financiamientos cuya primera cuota seguía sin pagarse 30 días después de vencer; solo se mide en los créditos cuyo plan de cuotas arranca en la originación.</p></section>`}
+function ivVeh(){const rows=ivRows(),A=ivAgg(rows),mar=ivGroup(rows,r=>r.marca),sm=(S.ivMarcaAb&&mar.some(g=>g.k===S.ivMarcaAb)?S.ivMarcaAb:'')||(mar[0]&&mar[0].k)||'';
+  const mod=sm?ivGroup(rows.filter(r=>r.marca===sm),r=>r.modelo):[];
+  const dist=(fn,order)=>ivGroup(rows,fn,order).map(g=>({l:g.k,v:g.A.n,sub:ivU(g.A.cap)}));
+  return ivHead('Vehículos','Vehículos financiados')+ivKpis(A)+`<div class="fg">
+   <section class="card"><h3>Unidades y capital por marca</h3><p class="meta">Toca una marca para ver sus modelos.</p>${ivBars(mar.map(g=>({l:g.k,v:g.A.cap,sub:g.A.n+(g.A.n===1?' unidad':' unidades'),btn:`data-ivmab="${esc(g.k)}"`,sel:g.k===sm})),ivU)}</section>
+   <section class="card"><h3>${sm?'Modelos de '+esc(sm):'Modelos'}</h3>${sm?ivBars(mod.map(g=>({l:g.k,v:g.A.cap,sub:g.A.n+(g.A.n===1?' unidad':' unidades')})),ivU):'<p class="meta">Selecciona una marca.</p>'}</section>
+   <section class="card"><h3>Año del vehículo</h3>${ivBars(dist(r=>r.anio).sort((a,b)=>(a.l==='Sin dato')-(b.l==='Sin dato')||b.l.localeCompare(a.l)),x=>String(x))}</section>
+   <section class="card"><h3>Tipo de vehículo</h3>${ivBars(dist(r=>r.tipo),x=>String(x))}<h3 style="margin-top:18px">Condición</h3>${ivBars(dist(r=>r.cond,['Nuevo','Usado','Sin dato']),x=>String(x))}</section></div>
+   <h3 class="sec">Indicadores por marca</h3>${ivTabla(mar,rows.length,'Marca',k=>`data-ivset="marca" data-v="${esc(k)}"`)}`}
+function ivCar(){const rows=[...ivRows()].sort((a,b)=>b.saldo-a.saldo),A=ivAgg(rows);const lim=S.ivLim||100;
+  return ivHead('Cartera','Detalle de operaciones')+ivKpis(A)+`<p class="count">${rows.length} ${rows.length===1?'financiamiento':'financiamientos'} con los filtros aplicados${rows.length>lim?' · se muestran los '+lim+' de mayor saldo':''}.</p>
+   <div class="tbl ivt"><table><thead><tr><th scope="col">Cliente</th><th scope="col">Originación</th><th scope="col">Ubicación</th><th scope="col" class="r">Edad</th><th scope="col">Género</th><th scope="col">Vehículo</th><th scope="col" class="r">Capital otorgado</th><th scope="col" class="r">Saldo activo</th><th scope="col" class="r">Vencido</th><th scope="col" class="r">Días de atraso</th><th scope="col">Situación</th><th scope="col">Asesor</th></tr></thead><tbody>
+   ${rows.slice(0,lim).map(r=>`<tr><th scope="row"><button class="lnk" data-c="${esc(r.id)}">${esc(r.cliente)}</button><br><span class="meta">${esc(r.id)} · ${esc(r.cartera==='Vegas'?'Cartera Vegas':'Llévatelo')}</span></th><td>${esc(dmy(r.orig))}</td><td>${esc(r.estado)}${r.municipio||r.ciudad?'<br><span class="meta">'+esc(r.municipio||r.ciudad)+'</span>':''}</td><td class="r num">${r.edad??'—'}</td><td>${esc(r.gen)}</td><td>${esc(r.marca+' '+(r.modelo==='Sin dato'?'':r.modelo))}<br><span class="meta">${esc(r.anio)}${r.cond!=='Sin dato'?' · '+esc(r.cond):''}</span></td><td class="r num">${esc(ivU(r.fin))}</td><td class="r num">${esc(ivU(r.saldo))}</td><td class="r num">${esc(ivU(r.venc))}</td><td class="r num">${r.dias||'—'}</td><td><span class="tag ${r.sit==='Vencido'?'t-v':r.sit==='Al día'||r.sit==='Liquidado'?'t-ok':r.sit==='Castigado'?'t-v':'t-n'}">${esc(r.sit)}</span></td><td>${esc(r.asesor)}</td></tr>`).join('')||'<tr><td colspan="12" class="meta">Sin financiamientos con estos filtros.</td></tr>'}
+   </tbody></table></div>${rows.length>lim?'<p style="text-align:center;margin-top:12px"><button class="btn o" id="iv_mas">Ver más</button></p>':''}`}
+/* exportación */
+function ivPuedeExportar(){return !!(S.super||(S.me&&S.me.exportar===true))}
+function ivFiltrosTxt(){const f=ivF(),g=S.ivGeo||[],o=[];if(f.per)o.push('Originación: '+(f.per.length===4?'año '+f.per:ivMesL(f.per)));o.push('Corte: '+dmy(ivCorte()));
+  if(f.est)o.push('Estado: '+f.est);if(g.length)o.push('Territorio: '+g.join(' / '));if(f.edad)o.push('Edad: '+IV_EDAD.find(t=>t[0]===f.edad)[1]);if(f.gen)o.push('Género: '+f.gen);if(f.marca)o.push('Marca: '+f.marca);if(f.sit)o.push('Situación: '+f.sit);if(f.ases)o.push('Asesor: '+f.ases);if(f.cart)o.push('Cartera: '+f.cart);return o}
+function ivExportar(){if(!ivPuedeExportar()){toast('Tu perfil no tiene permiso para exportar.');return}const n=ivRows().length;
+  open('Exportar información',`<p class="meta" style="margin:0 0 12px">Se exportan ${n} ${n===1?'financiamiento':'financiamientos'} con los filtros aplicados. La exportación queda registrada con tu usuario, la fecha y los filtros.</p><ul class="meta" style="margin:0 0 14px;padding-left:18px">${ivFiltrosTxt().map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+   <div class="qa" style="margin:0"><button class="btn" data-ivx="xlsx">Excel</button><button class="btn o" data-ivx="csv">CSV</button></div>`,'')}
+async function ivDescargar(fmt){const rows=[...ivRows()].sort((a,b)=>b.saldo-a.saldo),B=ivBase();
+  const H=['ID','Cliente','Cartera','Fecha de originación','Cosecha','Estado','Municipio','Ciudad','Parroquia','Sector','Ubicación tomada de la dirección','Edad','Tramo de edad','Género','Marca','Modelo','Año','Tipo','Condición','Precio de venta','Capital otorgado','Inicial (%)','Plazo (cuotas)','Saldo activo','Vencido','Días de atraso','Situación','Asesor'];
+  const D=rows.map(r=>[r.id,r.cliente,r.cartera==='Vegas'?'Cartera Vegas':'Llévatelo',r.orig,r.cos,r.estado,r.municipio,r.ciudad,r.parroquia,r.sector,r.locDir?'Sí':'',r.edad??'',IV_EDAD.find(t=>t[0]===r.tramo)[1],r.gen,r.marca,r.modelo,r.anio,r.tipo,r.cond,+r.pre.toFixed(2),+r.fin.toFixed(2),r.ini==null?'':+(r.ini*100).toFixed(1),r.plazo||'',+r.saldo.toFixed(2),+r.venc.toFixed(2),r.dias||0,r.sit,r.asesor]);
+  const name='Inteligencia de cartera '+B.corte;let blob;
+  if(fmt==='csv'){const q=v=>{const s=String(v??'');return /[",;\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};blob=new Blob(['\ufeff'+[H,...D].map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'})}
+  else{if(!window.XLSX){toast('No se pudo preparar el Excel.');return}const wb=XLSX.utils.book_new();
+    const info=[['Llévatelo · Centro de Gestión'],['Inteligencia de cartera'],['Exportado por',S.uid],['Fecha de exportación',new Date().toLocaleString('es-VE',{timeZone:'America/Caracas'})],[],['Filtros'],...ivFiltrosTxt().map(x=>[x])];
+    const ws=XLSX.utils.aoa_to_sheet([H,...D]);ws['!cols']=H.map((h,i)=>({wch:Math.max(10,Math.min(32,h.length+2,...D.slice(0,50).map(r=>String(r[i]??'').length+2)))}));
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(info),'Información');XLSX.utils.book_append_sheet(wb,ws,'Operaciones');
+    blob=new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+  try{await fs.collection(PFX+'exportes').add({por:S.uid,en:nowIso(),vista:'inteligencia/'+(S.iv||'res'),formato:fmt,filas:rows.length,filtros:ivFiltrosTxt().join(' · ').slice(0,900)})}
+  catch(x){toast('No se pudo registrar la exportación; no se descargó el archivo.');return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name+'.'+fmt;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);close();toast('Archivo descargado.')}
+document.addEventListener('keydown',e=>{const p=e.target&&e.target.closest&&e.target.closest('path[data-ivgeo]');if(p&&(e.key==='Enter'||e.key===' ')){e.preventDefault();p.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
+function ivClick(t){
+  if(t.dataset.iv){S.iv=t.dataset.iv;S.ivLim=100;render();window.scrollTo(0,0);return true}
+  if(t.dataset.ivset){const f=ivF(),k=t.dataset.ivset;f[k]=f[k]===t.dataset.v?'':t.dataset.v;if(k==='est')S.ivGeo=[];render();return true}
+  if(t.dataset.ivgeo){S.ivGeo=[t.dataset.ivgeo];if(S.iv!=='geo')S.iv='geo';render();return true}
+  if(t.dataset.ivgeo1){S.ivGeo=[(S.ivGeo||[])[0],t.dataset.ivgeo1];render();return true}
+  if(t.dataset.ivgeo2){S.ivGeo=[(S.ivGeo||[])[0],(S.ivGeo||[])[1],t.dataset.ivgeo2];render();return true}
+  if(t.dataset.ivlvl!=null){S.ivGeo=(S.ivGeo||[]).slice(0,+t.dataset.ivlvl);render();return true}
+  if(t.dataset.ivmab){S.ivMarcaAb=S.ivMarcaAb===t.dataset.ivmab?'':t.dataset.ivmab;render();return true}
+  if(t.id==='iv_clr'){S.ivf=null;S.ivGeo=[];S.ivCorte='';S.ivMarcaAb='';render();return true}
+  if(t.id==='iv_xl'){ivExportar();return true}
+  if(t.dataset.ivx){ivDescargar(t.dataset.ivx);return true}
+  if(t.id==='iv_mas'){S.ivLim=(S.ivLim||100)+100;render();return true}
+  return false}
+function ivChange(t){if(t.dataset&&t.dataset.ivf){const k=t.dataset.ivf;ivF()[k]=t.value;if(k==='est')S.ivGeo=t.value?[t.value]:[];render();const n=$(t.id);n&&n.focus();return true}
+  if(t.id==='iv_corte'){const v=t.value,h=iso(new Date());S.ivCorte=v&&v<h?v:'';render();const n=$('iv_corte');n&&n.focus();return true}
+  if(t.id==='c_estado'){ivLlenarListas();return true}if(t.id==='c_municipio'){ivLlenarListas();return true}return false}
+/* catálogo territorial en el formulario del crédito */
+function ivLlenarListas(){const C=window.VE_CAT||{},e=$('c_estado')&&$('c_estado').value,m=$('c_municipio')&&$('c_municipio').value;
+  const dl=(id,arr)=>{const n=$(id);if(n)n.innerHTML=[...new Set(arr)].sort((a,b)=>a.localeCompare(b,'es')).map(x=>`<option value="${esc(x)}"></option>`).join('')};
+  const E=C[e];dl('dl_mun',E?Object.keys(E.m):[]);dl('dl_ciu',E?(E.c.length?E.c:[E.k]):[]);dl('dl_par',E?(E.m[m]||Object.values(E.m).flat()):[]);
+  const vals=k=>S.cred.map(c=>c[k]).filter(Boolean);dl('dl_sec',vals('sector'));dl('dl_mar',vals('marca').concat(S.cred.map(ivMarca)).filter(x=>x!=='Sin dato'));dl('dl_mod',vals('modelo'))}
+
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261222d';
+const APP_V='20261222e';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
@@ -1715,6 +1927,7 @@ function formPerfil(id,nombre){
    <div class="f"><label for="pf_e">Correo corporativo</label><input id="pf_e" type="email" value="${esc(p.id||'')}" ${id?'readonly':''} placeholder="nombre${DOMINIO}" aria-describedby="pf_er"><span class="er" id="pf_er" hidden></span></div>
    <div class="f"><label for="pf_n">Nombre y apellido</label><input id="pf_n" value="${esc(p.nombre||nombre||'')}"></div>
    <fieldset class="f" style="border:0;padding:0;margin:0"><legend class="lb" style="padding:0;margin-bottom:6px;font-weight:700;font-size:14px">Módulos</legend><div class="mods">${MODS.map(([k,l,d])=>`<label class="modc"><input type="checkbox" name="pf_m" value="${k}" ${(p.modulos||[]).includes(k)||esLuis?'checked':''} ${esLuis?'disabled':''}><span><b>${l}</b><small>${d}</small></span></label>`).join('')}</div></fieldset>
+   <label class="modc"><input type="checkbox" id="pf_x" ${p.exportar||p.superadmin||esLuis?'checked':''} ${esLuis?'disabled':''}><span><b>Puede exportar información de cartera</b><small>Descarga en Excel o CSV desde Inteligencia de cartera. Cada exportación queda registrada.</small></span></label>
    <label class="modc"><input type="checkbox" id="pf_s" ${p.superadmin||esLuis?'checked':''} ${esLuis?'disabled':''}><span><b>Superadministrador</b><small>Ve todos los módulos, crea perfiles y asigna otros superadministradores.</small></span></label>
    <label class="modc"><input type="checkbox" id="pf_a" ${p.activo!==false?'checked':''} ${esLuis?'disabled':''}><span><b>Activo</b><small>Si lo desactivas, no puede entrar aunque tenga cuenta.</small></span></label></form>`;
   open(id?'Editar perfil':'Nuevo perfil',body,`${id&&!esLuis&&S.perfiles.some(x=>x.id===id)?'<button class="btn red" type="button" id="pf_del" style="margin-right:auto">Eliminar perfil</button>':''}<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fpf" id="pf_ok">Guardar perfil</button>`);
@@ -1724,7 +1937,7 @@ function formPerfil(id,nombre){
     if(EXCEP[em]&&(sup||mods.some(m=>!EXCEP[em].includes(m)))){er.hidden=false;er.textContent='Este correo es una excepción fuera del dominio: solo puede tener el módulo '+EXCEP[em].map(m=>(MODS.find(x=>x[0]===m)||[0,m])[1]).join(', ')+' y no puede ser superadministrador.';return}
     if(!mods.length&&!sup){er.hidden=false;er.textContent='Asigna al menos un módulo.';return}
     $('pf_ok').disabled=true;
-    try{await fs.collection(PFX+'perfiles').doc(em).set({email:em,nombre:$('pf_n').value.trim()||em,modulos:esLuis?MODS.map(m=>m[0]):mods,superadmin:sup,activo:act,actualizadoPor:S.uid,actualizado:nowIso()});
+    try{await fs.collection(PFX+'perfiles').doc(em).set({email:em,nombre:$('pf_n').value.trim()||em,modulos:esLuis?MODS.map(m=>m[0]):mods,superadmin:sup,activo:act,exportar:esLuis||sup||$('pf_x').checked,actualizadoPor:S.uid,actualizado:nowIso()});
       fs.collection(PFX+'solicitudes').doc(em).delete().catch(()=>{});close();toast('Perfil de '+em+' guardado.')}
     catch(x){$('pf_ok').disabled=false;toast('No se pudo guardar el perfil.')}};
   if($('pf_del'))$('pf_del').onclick=async()=>{const b=$('pf_del');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Seguro? Toca otra vez';return}try{await fs.collection(PFX+'perfiles').doc(id).delete();close();toast('Perfil eliminado.')}catch(x){toast('No se pudo eliminar.')}};
