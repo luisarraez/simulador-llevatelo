@@ -1602,24 +1602,26 @@ function ivOpts(vals,cur,todos){return `<option value="">${todos}</option>`+vals
 function ivFiltros(){const B=ivBase(),f=ivF(),u=(key,fn)=>[...new Set(B.rows.filter(r=>ivPass(r,f,key)).map(fn))].filter(Boolean);
   const meses=u('per',r=>r.cos).sort().reverse(),anios=[...new Set(meses.map(m=>m.slice(0,4)))];
   const per=[...anios.map(a=>[a,'Año '+a]),...meses.map(m=>[m,ivMesL(m)])];
-  const sel=(id,lab,todos,vals,cur)=>`<div class="f ivs"><label for="${id}">${lab}</label><select id="${id}" data-ivf="${id.slice(3)}">${ivOpts(vals,cur,todos)}</select></div>`;
   const srt=a=>a.sort((x,y)=>x==='Sin dato'||x==='Sin asignar'?1:y==='Sin dato'||y==='Sin asignar'?-1:x.localeCompare(y,'es')).map(v=>[v,v]);
-  const act=Object.values(f).some(Boolean)||(S.ivGeo||[]).length||S.ivCorte;
-  return `<div class="ivbar" role="group" aria-label="Filtros de la inteligencia de cartera">
-   ${sel('iv_per','Originación','Todo el período',per,f.per)}
-   <div class="f ivs"><label for="iv_corte">Fecha de corte</label><input type="date" id="iv_corte" value="${esc(ivCorte())}" max="${iso(new Date())}"></div>
-   ${sel('iv_est','Estado','Todos',srt(u('est',r=>r.estado)),f.est)}
-   ${sel('iv_edad','Edad','Todas',IV_EDAD.filter(t=>B.rows.some(r=>r.tramo===t[0]&&ivPass(r,f,'edad'))).map(t=>[t[0],t[1]]),f.edad)}
-   ${sel('iv_gen','Género','Todos',srt(u('gen',r=>r.gen)),f.gen)}
-   ${sel('iv_marca','Marca','Todas',srt(u('marca',r=>r.marca)),f.marca)}
-   ${sel('iv_sit','Situación','Todas',IV_SIT.filter(s=>B.rows.some(r=>r.sit===s&&ivPass(r,f,'sit'))).map(s=>[s,s]),f.sit)}
-   ${sel('iv_ases','Asesor','Todos',srt(u('ases',r=>r.asesor)),f.ases)}
-   ${sel('iv_cart','Cartera','Todas',[['Llévatelo','Llévatelo'],['Vegas','Cartera Vegas']].filter(x=>B.rows.some(r=>r.cartera===x[0])),f.cart)}
-   <div class="ivact">${act?'<button class="btn o sm" id="iv_clr">Limpiar</button>':''}${ivPuedeExportar()?'<button class="btn sm" id="iv_xl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Exportar</button>':''}</div></div>`}
+  const D=[['per','Originación','Todo el período',per],['est','Estado','Todos',srt(u('est',r=>r.estado))],['edad','Edad','Todas',IV_EDAD.filter(t=>B.rows.some(r=>r.tramo===t[0]&&ivPass(r,f,'edad'))).map(t=>[t[0],t[1]])],
+    ['gen','Género','Todos',srt(u('gen',r=>r.gen))],['marca','Marca','Todas',srt(u('marca',r=>r.marca))],['sit','Situación','Todas',IV_SIT.filter(x=>B.rows.some(r=>r.sit===x&&ivPass(r,f,'sit'))).map(x=>[x,x])],
+    ['ases','Asesor','Todos',srt(u('ases',r=>r.asesor))],['cart','Cartera','Todas',[['Llévatelo','Llévatelo'],['Vegas','Cartera Vegas']].filter(x=>B.rows.some(r=>r.cartera===x[0]))]];
+  const hoy=iso(new Date()),hist=ivCorte()!==hoy;
+  const ctl=([k,l,todos,vals])=>{const cur=f[k]||'',ok=cur&&!vals.some(v=>v[0]===cur)?[[cur,cur],...vals]:vals;return `<div class="ivc${cur?' on':''}"><label for="iv_${k}">${l}</label><select id="iv_${k}" data-ivf="${k}">${ivOpts(ok,cur,todos)}</select></div>`};
+  const chips=D.filter(d=>f[d[0]]).map(([k,l,,vals])=>{const v=(vals.find(x=>x[0]===f[k])||[0,f[k]])[1];return `<button class="ivchip" data-ivrm="${k}" aria-label="Quitar filtro ${esc(l)}: ${esc(v)}"><span>${esc(l)}:</span> ${esc(v)}<i aria-hidden="true">×</i></button>`});
+  if(hist)chips.unshift(`<button class="ivchip" data-ivrm="corte" aria-label="Volver al corte de hoy"><span>Corte:</span> ${esc(dmy(ivCorte()))}<i aria-hidden="true">×</i></button>`);
+  if((S.ivGeo||[]).length)chips.push(`<button class="ivchip" data-ivrm="geo" aria-label="Quitar territorio"><span>Territorio:</span> ${esc(S.ivGeo.join(' / '))}<i aria-hidden="true">×</i></button>`);
+  const n=chips.length;
+  return `<section class="ivflt${S.ivFOpen?' open':''}" aria-label="Filtros">
+   <div class="ivfh"><button class="ivtog" id="iv_ftog" aria-expanded="${!!S.ivFOpen}" aria-controls="ivgrid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtros${n?` <span class="ivn">${n}</span>`:''}</button>
+    ${n?`<div class="ivchips">${chips.join('')}<button class="ivclr" id="iv_clr">Limpiar todo</button></div>`:'<span class="ivhint">Combina filtros para analizar un segmento de la cartera</span>'}</div>
+   <div class="ivgrid" id="ivgrid">${D.map(ctl).join('')}<div class="ivc${hist?' on':''}"><label for="iv_corte">Fecha de corte</label><input type="date" id="iv_corte" value="${esc(ivCorte())}" max="${hoy}"></div></div></section>`}
 function ivKpis(A){const kc=(l,v,sm,cls)=>`<div class="fkc${cls?' '+cls:''}"><span class="l">${l}</span><b class="num">${v}</b>${sm?`<small>${sm}</small>`:''}</div>`;
-  const tone=A.mor==null?'':A.mor<=.05?'ok':A.mor>=.15?'bad':'mid';
+  const tone=A.mor==null?'':A.mor<=.05?'ok':A.mor>=.15?'bad':'mid',k2=(l,v,sm,cls)=>`<div class="ivk2${cls?' '+cls:''}"><span>${l}</span><b class="num">${v}</b>${sm?`<small>${sm}</small>`:''}</div>`;
   return `<div class="fk">${kc('Financiamientos',A.n,`${A.nViv} vivos · ${A.liq} liquidados${A.cast?' · '+A.cast+' castigados':''}`)}${kc('Capital otorgado',esc(ivU(A.cap)),'monto financiado')}${kc('Saldo activo',esc(ivU(A.sal)),'deuda viva a la fecha de corte')}${kc('Vencido activo',esc(ivU(A.ven)),A.nv+(A.nv===1?' financiamiento':' financiamientos')+' con atraso',A.ven>0.005?'bad':'')}</div>
-   <div class="fk">${kc('Ticket promedio',esc(ivU(A.tk)),'capital otorgado por financiamiento')}${kc('Plazo promedio',A.plazo==null?'—':A.plazo.toLocaleString('es-VE',{maximumFractionDigits:1})+' meses','según el plan de cuotas')}${kc('Inicial promedio',ivP(A.ini),'sobre el precio de venta')}${kc('Morosidad activa',ivP(A.mor),'vencido sobre saldo activo',tone)}</div>`}
+   <div class="ivk2s">${k2('Ticket promedio',esc(ivU(A.tk)),'por financiamiento')}${k2('Plazo promedio',A.plazo==null?'—':A.plazo.toLocaleString('es-VE',{maximumFractionDigits:1})+' meses','según el plan')}${k2('Inicial promedio',ivP(A.ini),'sobre el precio')}${k2('Morosidad activa',ivP(A.mor),'vencido / saldo activo',tone)}${k2('PAR 30',ivP(A.sal>0?A.p30/A.sal:null),'saldo con +30 días',A.p30>0?'bad':'')}</div>`}
+function ivCols(items){if(!items.length)return '<p class="meta">Sin colocaciones con estos filtros.</p>';const mx=Math.max(1,...items.map(x=>x.v)),f=ivF();
+  return `<ul class="ivcols" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">${items.map(x=>`<li><button data-ivset="per" data-v="${esc(x.k)}" class="${f.per===x.k?'on':''}" aria-pressed="${f.per===x.k}" aria-label="${esc(ivMesL(x.k))}: ${x.n} financiamientos, ${esc(ivU(x.v))}"><span class="ivcv num"><b>${x.n}</b>${esc(ivU(x.v).replace(/\.\d{3}$/,'k'))}</span><span class="ivcbar"><i style="height:${Math.max(3,x.v/mx*100).toFixed(1)}%"></i></span><span class="ivcm">${esc(x.l)}<small>${esc(x.y)}</small></span></button></li>`).join('')}</ul>`}
 function ivBars(items,fmt,max){max=max||Math.max(1,...items.map(x=>x.v));return `<ul class="bars">${items.map(x=>`<li${x.sel?' class="on"':''}><span class="bl">${x.btn?`<button class="lnk" ${x.btn}>${esc(x.l)}</button>`:esc(x.l)}</span><span class="bt"><i class="${x.cls||''}" style="width:${max>0?Math.max(x.v>0?2:0,x.v/max*100).toFixed(1):0}%"></i></span><span class="bv num">${esc(fmt(x.v))}${x.sub?`<small>${esc(x.sub)}</small>`:''}</span></li>`).join('')}</ul>`}
 function ivGroup(rows,keyFn,order){const m=new Map();rows.forEach(r=>{const k=keyFn(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)});
   let ks=[...m.keys()];if(order)ks=order.filter(k=>m.has(k)).concat(ks.filter(k=>!order.includes(k)));else ks.sort((a,b)=>(a==='Sin dato')-(b==='Sin dato')||ivAgg(m.get(b)).cap-ivAgg(m.get(a)).cap);
@@ -1631,19 +1633,20 @@ function ivCobertura(rows){const n=rows.length||1,it=(l,c,hint)=>`<li><span>${l}
   const loc=rows.filter(r=>r.estado!=='Sin dato').length,dir=rows.filter(r=>r.locDir).length;
   return `<section class="card"><h3>Datos disponibles para el análisis</h3><p class="meta">Cuántos financiamientos tienen cargado cada dato. Se completan en "Editar crédito" o en la hoja de datos de clientes del equipo; lo que falta aparece como "Sin dato".</p>
    <ul class="ivcov">${it('Fecha de nacimiento',rows.filter(r=>r.edad!=null).length)}${it('Género',rows.filter(r=>r.gen!=='Sin dato').length)}${it('Estado de residencia',loc,dir?dir+' tomado de la dirección':'')}${it('Municipio o ciudad',rows.filter(r=>r.municipio||r.ciudad).length)}${it('Tipo de vehículo',rows.filter(r=>r.tipo!=='Sin dato').length)}${it('Condición (nuevo o usado)',rows.filter(r=>r.cond!=='Sin dato').length)}${it('Asesor comercial',rows.filter(r=>r.asesor!=='Sin asignar').length)}</ul></section>`}
-function ivHead(t,sub){const B=ivBase();return `<div class="fhead"><div><p class="ivcr">Inteligencia de cartera · ${esc(t)}</p><h2 style="font-size:28px">${esc(sub)}</h2><p class="meta" style="margin:4px 0 0">Corte al ${esc(dmy(B.corte))}${B.corte!==iso(new Date())?' (fecha histórica)':''} · cifras de la plataforma, conciliadas con contabilidad.</p></div></div>`}
+function ivHead(t,sub){const B=ivBase(),hist=B.corte!==iso(new Date());return `<div class="ivhead"><div><p class="ivcr">Inteligencia de cartera · ${esc(t)}</p><h2>${esc(sub)}</h2><p class="meta">Cifras de la plataforma, conciliadas con contabilidad.</p></div>
+   <div class="ivha"><span class="ivpill${hist?' hist':''}" title="${hist?'Estás viendo la cartera a una fecha pasada':'Datos al día de hoy'}"><i aria-hidden="true"></i>${hist?'Corte histórico':'Corte'} · ${esc(dmy(B.corte))}</span>${ivPuedeExportar()?'<button class="btn sm" id="iv_xl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Exportar</button>':''}</div></div>`}
 function intel(){if(!S.loaded)return '';const v=S.iv||'res';
   const nav=`<div class="fnav" role="tablist" aria-label="Vistas de inteligencia de cartera">${IV_TABS.map(([k,l])=>`<button role="tab" data-iv="${k}" aria-selected="${v===k}" aria-checked="${v===k}">${l}</button>`).join('')}</div>`;
   const body=v==='geo'?ivGeo():v==='edad'?ivEdadV():v==='gen'?ivGenV():v==='cos'?ivCos():v==='veh'?ivVeh():v==='car'?ivCar():ivRes();
-  return nav+ivFiltros()+body}
+  return nav+body.replace('<!--F-->',ivFiltros())}
 function ivRes(){const rows=ivRows(),A=ivAgg(rows);
   const meses=ivGroup(rows,r=>r.cos,null).sort((a,b)=>a.k.localeCompare(b.k)).slice(-12);
-  const sit=IV_SIT.map(s=>({l:s,v:rows.filter(r=>r.sit===s).length,cls:s==='Vencido'?'a4':s==='Castigado'?'cn':s==='Sin plan de cuotas'?'a1':'',btn:`data-ivset="sit" data-v="${esc(s)}"`})).filter(x=>x.v);
+  const sit=IV_SIT.map(s=>({l:s,v:rows.filter(r=>r.sit===s).length,sub:ivU(rows.filter(r=>r.sit===s).reduce((a,r)=>a+r.saldo,0))+' de saldo',cls:s==='Vencido'?'a4':s==='Castigado'?'cn':s==='Sin plan de cuotas'?'a1':'',btn:`data-ivset="sit" data-v="${esc(s)}"`})).filter(x=>x.v);
   const mar=ivGroup(rows,r=>r.marca).slice(0,8);
-  return ivHead('Resumen','Dashboard general')+ivKpis(A)+`<div class="fg">
-   <section class="card"><h3>Colocaciones por mes de originación</h3><p class="meta">Financiamientos y capital otorgado por mes${meses.length===12?' (últimos 12 meses con colocaciones)':''}.</p>${ivBars(meses.map(g=>({l:ivMesL(g.k),v:g.A.n,sub:ivU(g.A.cap),btn:`data-ivset="per" data-v="${esc(g.k)}"`})),x=>String(x))}</section>
-   <section class="card"><h3>Situación de los financiamientos</h3><p class="meta">Cantidad por situación a la fecha de corte.</p>${ivBars(sit,x=>String(x))}
-    <div class="mini m3"><div><b class="num">${esc(ivU(A.p30))}</b><span>saldo con más de 30 días de atraso</span></div><div><b class="num">${ivP(A.sal>0?A.p30/A.sal:null)}</b><span>PAR 30</span></div><div><b>${A.nv}</b><span>con atraso</span></div></div></section>
+  return ivHead('Resumen','Dashboard general')+'<!--F-->'+ivKpis(A)+`<div class="fg">
+   <section class="card"><h3>Colocaciones por mes de originación</h3><p class="meta">Capital otorgado por mes${meses.length===12?' (últimos 12 meses con colocaciones)':''}; el número es la cantidad de financiamientos. Toca un mes para filtrar.</p>${ivCols(meses.map(g=>({k:g.k,l:MES[+g.k.slice(5,7)-1].slice(0,3),y:g.k.slice(2,4),v:g.A.cap,n:g.A.n})))}</section>
+   <section class="card"><h3>Situación de los financiamientos</h3><p class="meta">Cantidad y saldo por situación a la fecha de corte. Toca una para filtrar.</p>${ivBars(sit,x=>String(x))}
+    ${A.sal>0?`<div class="ivstk" role="img" aria-label="Saldo activo: ${esc(ivP((A.sal-A.ven)/A.sal))} al corriente, ${esc(ivP(A.ven/A.sal))} vencido"><i style="width:${((A.sal-A.ven)/A.sal*100).toFixed(1)}%"></i><i class="v" style="width:${(A.ven/A.sal*100).toFixed(1)}%"></i></div><div class="leg"><span><i class="cl"></i>Saldo al corriente ${esc(ivU(A.sal-A.ven))}</span><span><i style="background:var(--red)"></i>Vencido ${esc(ivU(A.ven))}</span></div>`:''}</section>
    <section class="card"><h3>Capital otorgado por marca</h3><p class="meta">Las marcas con más capital colocado.</p>${ivBars(mar.map(g=>({l:g.k,v:g.A.cap,sub:g.A.n+(g.A.n===1?' unidad':' unidades'),btn:`data-ivset="marca" data-v="${esc(g.k)}"`})),ivU)}</section>
    ${ivCobertura(rows)}</div>`}
 /* mapa */
@@ -1664,7 +1667,7 @@ function ivGeo(){const g=S.ivGeo||[],all=ivRows(),A=ivAgg(all);
   else if(!g[2]){lab='Parroquia';groups=ivGroup(all,r=>r.parroquia||'Sin dato');drill=k=>`data-ivgeo2="${esc(k)}"`}
   else{lab='Sector';groups=ivGroup(all,r=>r.sector||'Sin dato');drill=null}
   const ed=IV_EDAD.map(t=>({l:t[1],v:all.filter(r=>r.tramo===t[0]).length})).filter(x=>x.v),ve=ivGroup(all,r=>r.marca).slice(0,6);
-  return ivHead('Geografía','Distribución geográfica')+ivKpis(A)+`<div class="fg">
+  return ivHead('Geografía','Distribución geográfica')+'<!--F-->'+ivKpis(A)+`<div class="fg ivgeo">
    <section class="card"><h3>Mapa de colocaciones</h3><p class="meta">Color según el capital otorgado; el número es la cantidad de financiamientos. Toca un estado para ver su detalle.</p>${ivMapa(ivRows(true))}</section>
    <section class="card"><h3>Explorar territorio</h3><nav class="ivcrumb" aria-label="Nivel territorial">${crumbs}</nav>${ivTabla(groups,all.length,lab,drill)}</section>
    <section class="card"><h3>Edades del territorio</h3>${ed.length?ivBars(ed,x=>String(x)):'<p class="meta">Sin datos.</p>'}</section>
@@ -1672,13 +1675,13 @@ function ivGeo(){const g=S.ivGeo||[],all=ivRows(),A=ivAgg(all);
 function ivEdadV(){const rows=ivRows(),A=ivAgg(rows),gs=ivGroup(rows,r=>r.tramo,IV_EDAD.map(t=>t[0])).map(g=>({...g,l:IV_EDAD.find(t=>t[0]===g.k)[1]}));
   const sd=gs.find(g=>g.k==='sd'),con=gs.filter(g=>g.k!=='sd'),m21=gs.find(g=>g.k==='m21');
   const prom=rows.filter(r=>r.edad!=null);
-  return ivHead('Perfil etario','Perfil de los financiados')+ivKpis(A)+`<section class="card" style="margin-bottom:14px"><h3>Distribución por edad</h3><p class="meta">Edad a la fecha de corte, calculada con la fecha de nacimiento.${prom.length?' Edad promedio: '+(prom.reduce((s,r)=>s+r.edad,0)/prom.length).toLocaleString('es-VE',{maximumFractionDigits:1})+' años.':''}${m21?' Hay '+m21.A.n+' '+(m21.A.n===1?'excepción menor':'excepciones menores')+' de 21 años.':''}</p>
+  return ivHead('Perfil etario','Perfil de los financiados')+'<!--F-->'+ivKpis(A)+`<section class="card" style="margin-bottom:14px"><h3>Distribución por edad</h3><p class="meta">Edad a la fecha de corte, calculada con la fecha de nacimiento.${prom.length?' Edad promedio: '+(prom.reduce((s,r)=>s+r.edad,0)/prom.length).toLocaleString('es-VE',{maximumFractionDigits:1})+' años.':''}${m21?' Hay '+m21.A.n+' '+(m21.A.n===1?'excepción menor':'excepciones menores')+' de 21 años.':''}</p>
     ${con.length?ivBars(con.map(g=>({l:g.l,v:g.A.n,sub:ivU(g.A.cap),cls:g.k==='m21'?'a2':'',btn:`data-ivset="edad" data-v="${g.k}"`})),x=>String(x)):'<p class="meta">Ningún financiamiento de esta selección tiene fecha de nacimiento cargada.</p>'}
     ${sd?`<p class="meta" style="margin-top:10px">${sd.A.n} ${sd.A.n===1?'financiamiento sin':'financiamientos sin'} fecha de nacimiento (${ivP(rows.length?sd.A.n/rows.length:null)} de la selección).</p>`:''}</section>
    <h3 class="sec">Indicadores por tramo</h3>${ivTabla(gs,rows.length,'Edad',null)}`}
 function ivGenV(){const rows=ivRows(),A=ivAgg(rows),gs=ivGroup(rows,r=>r.gen,[...IV_GEN,'Sin dato']);const con=gs.filter(g=>g.k!=='Sin dato'),sd=gs.find(g=>g.k==='Sin dato');
   const tot=con.reduce((s,g)=>s+g.A.n,0);
-  return ivHead('Género','Distribución por género')+ivKpis(A)+`<div class="fg"><section class="card"><h3>Participación</h3><p class="meta">Financiamientos con el género cargado.</p>
+  return ivHead('Género','Distribución por género')+'<!--F-->'+ivKpis(A)+`<div class="fg"><section class="card"><h3>Participación</h3><p class="meta">Financiamientos con el género cargado.</p>
     ${tot?`<div class="stk" role="img" aria-label="${con.map(g=>g.k+' '+ivP(g.A.n/tot)).join(', ')}">${con.map((g,i)=>`<i class="${i?'cvg':'cl'}" style="width:${(g.A.n/tot*100).toFixed(1)}%"></i>`).join('')}</div><div class="leg">${con.map((g,i)=>`<span><i class="${i?'cvg':'cl'}"></i>${esc(g.k)} ${g.A.n} · ${ivP(g.A.n/tot)}</span>`).join('')}</div>`:'<p class="meta">Ningún financiamiento de esta selección tiene el género cargado.</p>'}
     ${sd?`<p class="meta" style="margin-top:10px">${sd.A.n} ${sd.A.n===1?'financiamiento sin':'financiamientos sin'} género cargado.</p>`:''}</section>
    <section class="card"><h3>Comportamiento de pago</h3><p class="meta">Morosidad (vencido sobre saldo activo) y financiamientos con atraso.</p>${con.length?ivBars(con.map(g=>({l:g.k,v:(g.A.mor||0)*100,sub:g.A.nv+' de '+g.A.nViv+' con atraso',cls:'a3'})),x=>x.toLocaleString('es-VE',{maximumFractionDigits:1})+'%',Math.max(10,...con.map(g=>(g.A.mor||0)*100))):'<p class="meta">Sin datos.</p>'}</section></div>
@@ -1700,7 +1703,7 @@ function ivCosData(rows){const B=ivBase(),key=IVC.k+'|'+rows.map(r=>r.id).join('
     return {k:g.k,A:g.A,cells,fpd,el:el.length,rec}});
   IVK={k:key,v:{out,maxM}};return IVK.v}
 function ivCos(){const rows=ivRows(),A=ivAgg(rows),{out,maxM}=ivCosData(rows);const cols=Math.min(maxM,24),cl=v=>v==null?'':v<=.03?'c-ok':v<=.08?'c-mid':'c-bad';
-  return ivHead('Cosechas','Cosechas crediticias')+ivKpis(A)+`<section class="card" style="margin-bottom:14px"><h3>PAR 30 por cosecha y mes de vida</h3>
+  return ivHead('Cosechas','Cosechas crediticias')+'<!--F-->'+ivKpis(A)+`<section class="card" style="margin-bottom:14px"><h3>PAR 30 por cosecha y mes de vida</h3>
    <p class="meta">La plataforma tiene saldos y pagos desde el ${esc(dmy(S.cred.map(c=>c.corte||'2026-12-01').sort()[0]||''))}; la matriz se completa sola mes a mes. Cada fila agrupa los financiamientos originados en el mes; M0 es el mes de originación. Cada celda es el saldo de los financiamientos con más de 30 días de atraso sobre el saldo activo de la cosecha al cierre de ese mes. "s/h" significa que la plataforma no tiene histórico para esa fecha: los saldos y pagos se registran desde la fecha de corte de cada crédito.</p>
    <div class="tbl ivt" style="box-shadow:none;border:1px solid var(--line)"><table class="ivcos"><thead><tr><th scope="col">Originación</th><th scope="col" class="r">Operaciones</th><th scope="col" class="r">Capital</th>${Array.from({length:cols},(_,i)=>`<th scope="col" class="r">M${i}</th>`).join('')}</tr></thead><tbody>
    ${out.map(o=>`<tr><th scope="row"><button class="lnk" data-ivset="per" data-v="${o.k}">${esc(ivMesL(o.k))}</button></th><td class="r num">${o.A.n}</td><td class="r num">${esc(ivU(o.A.cap))}</td>${Array.from({length:cols},(_,i)=>{const c=o.cells[i];if(i>=o.cells.length)return '<td class="r meta">—</td>';if(!c)return '<td class="r meta" title="Sin histórico en la plataforma para esa fecha">s/h</td>';return `<td class="r num ${cl(c.v)}" title="${esc(ivU(c.par))} de ${esc(ivU(c.cap))}${c.n<c.of?' · con histórico: '+c.n+' de '+c.of:''}">${ivP(c.v)}${c.n<c.of?'*':''}</td>`}).join('')}</tr>`).join('')||`<tr><td colspan="${3+cols}" class="meta">Sin financiamientos con estos filtros.</td></tr>`}
@@ -1712,14 +1715,14 @@ function ivCos(){const rows=ivRows(),A=ivAgg(rows),{out,maxM}=ivCosData(rows);co
 function ivVeh(){const rows=ivRows(),A=ivAgg(rows),mar=ivGroup(rows,r=>r.marca),sm=(S.ivMarcaAb&&mar.some(g=>g.k===S.ivMarcaAb)?S.ivMarcaAb:'')||(mar[0]&&mar[0].k)||'';
   const mod=sm?ivGroup(rows.filter(r=>r.marca===sm),r=>r.modelo):[];
   const dist=(fn,order)=>ivGroup(rows,fn,order).map(g=>({l:g.k,v:g.A.n,sub:ivU(g.A.cap)}));
-  return ivHead('Vehículos','Vehículos financiados')+ivKpis(A)+`<div class="fg">
+  return ivHead('Vehículos','Vehículos financiados')+'<!--F-->'+ivKpis(A)+`<div class="fg">
    <section class="card"><h3>Unidades y capital por marca</h3><p class="meta">Toca una marca para ver sus modelos.</p>${ivBars(mar.map(g=>({l:g.k,v:g.A.cap,sub:g.A.n+(g.A.n===1?' unidad':' unidades'),btn:`data-ivmab="${esc(g.k)}"`,sel:g.k===sm})),ivU)}</section>
    <section class="card"><h3>${sm?'Modelos de '+esc(sm):'Modelos'}</h3>${sm?ivBars(mod.map(g=>({l:g.k,v:g.A.cap,sub:g.A.n+(g.A.n===1?' unidad':' unidades')})),ivU):'<p class="meta">Selecciona una marca.</p>'}</section>
    <section class="card"><h3>Año del vehículo</h3>${ivBars(dist(r=>r.anio).sort((a,b)=>(a.l==='Sin dato')-(b.l==='Sin dato')||b.l.localeCompare(a.l)),x=>String(x))}</section>
    <section class="card"><h3>Tipo de vehículo</h3>${ivBars(dist(r=>r.tipo),x=>String(x))}<h3 style="margin-top:18px">Condición</h3>${ivBars(dist(r=>r.cond,['Nuevo','Usado','Sin dato']),x=>String(x))}</section></div>
    <h3 class="sec">Indicadores por marca</h3>${ivTabla(mar,rows.length,'Marca',k=>`data-ivset="marca" data-v="${esc(k)}"`)}`}
 function ivCar(){const rows=[...ivRows()].sort((a,b)=>b.saldo-a.saldo),A=ivAgg(rows);const lim=S.ivLim||100;
-  return ivHead('Cartera','Detalle de operaciones')+ivKpis(A)+`<p class="count">${rows.length} ${rows.length===1?'financiamiento':'financiamientos'} con los filtros aplicados${rows.length>lim?' · se muestran los '+lim+' de mayor saldo':''}.</p>
+  return ivHead('Cartera','Detalle de operaciones')+'<!--F-->'+ivKpis(A)+`<p class="count">${rows.length} ${rows.length===1?'financiamiento':'financiamientos'} con los filtros aplicados${rows.length>lim?' · se muestran los '+lim+' de mayor saldo':''}.</p>
    <div class="tbl ivt"><table><thead><tr><th scope="col">Cliente</th><th scope="col">Originación</th><th scope="col">Ubicación</th><th scope="col" class="r">Edad</th><th scope="col">Género</th><th scope="col">Vehículo</th><th scope="col" class="r">Capital otorgado</th><th scope="col" class="r">Saldo activo</th><th scope="col" class="r">Vencido</th><th scope="col" class="r">Días de atraso</th><th scope="col">Situación</th><th scope="col">Asesor</th></tr></thead><tbody>
    ${rows.slice(0,lim).map(r=>`<tr><th scope="row"><button class="lnk" data-c="${esc(r.id)}">${esc(r.cliente)}</button><br><span class="meta">${esc(r.id)} · ${esc(r.cartera==='Vegas'?'Cartera Vegas':'Llévatelo')}</span></th><td>${esc(dmy(r.orig))}</td><td>${esc(r.estado)}${r.municipio||r.ciudad?'<br><span class="meta">'+esc(r.municipio||r.ciudad)+'</span>':''}</td><td class="r num">${r.edad??'—'}</td><td>${esc(r.gen)}</td><td>${esc(r.marca+' '+(r.modelo==='Sin dato'?'':r.modelo))}<br><span class="meta">${esc(r.anio)}${r.cond!=='Sin dato'?' · '+esc(r.cond):''}</span></td><td class="r num">${esc(ivU(r.fin))}</td><td class="r num">${esc(ivU(r.saldo))}</td><td class="r num">${esc(ivU(r.venc))}</td><td class="r num">${r.dias||'—'}</td><td><span class="tag ${r.sit==='Vencido'?'t-v':r.sit==='Al día'||r.sit==='Liquidado'?'t-ok':r.sit==='Castigado'?'t-v':'t-n'}">${esc(r.sit)}</span></td><td>${esc(r.asesor)}</td></tr>`).join('')||'<tr><td colspan="12" class="meta">Sin financiamientos con estos filtros.</td></tr>'}
    </tbody></table></div>${rows.length>lim?'<p style="text-align:center;margin-top:12px"><button class="btn o" id="iv_mas">Ver más</button></p>':''}`}
@@ -1752,6 +1755,8 @@ function ivClick(t){
   if(t.dataset.ivgeo2){S.ivGeo=[(S.ivGeo||[])[0],(S.ivGeo||[])[1],t.dataset.ivgeo2];render();return true}
   if(t.dataset.ivlvl!=null){S.ivGeo=(S.ivGeo||[]).slice(0,+t.dataset.ivlvl);render();return true}
   if(t.dataset.ivmab){S.ivMarcaAb=S.ivMarcaAb===t.dataset.ivmab?'':t.dataset.ivmab;render();return true}
+  if(t.id==='iv_ftog'){S.ivFOpen=!S.ivFOpen;render();const n=$('iv_ftog');n&&n.focus();return true}
+  if(t.dataset.ivrm){const k=t.dataset.ivrm;if(k==='corte')S.ivCorte='';else if(k==='geo')S.ivGeo=[];else{ivF()[k]='';if(k==='est')S.ivGeo=[]}render();const n=$('iv_ftog');n&&n.focus();return true}
   if(t.id==='iv_clr'){S.ivf=null;S.ivGeo=[];S.ivCorte='';S.ivMarcaAb='';render();return true}
   if(t.id==='iv_xl'){ivExportar();return true}
   if(t.dataset.ivx){ivDescargar(t.dataset.ivx);return true}
@@ -1767,7 +1772,7 @@ function ivLlenarListas(){const C=window.VE_CAT||{},e=$('c_estado')&&$('c_estado
   const vals=k=>S.cred.map(c=>c[k]).filter(Boolean);dl('dl_sec',vals('sector'));dl('dl_mar',vals('marca').concat(S.cred.map(ivMarca)).filter(x=>x!=='Sin dato'));dl('dl_mod',vals('modelo'))}
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261222e';
+const APP_V='20261222f';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
