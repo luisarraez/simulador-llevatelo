@@ -121,9 +121,31 @@ service cloud.firestore {
         && request.resource.data.email == email() && str(request.resource.data.nombre, 120) && str(request.resource.data.creado, 40);
       allow delete: if cycSuper();
     }
+    // Cobranza y Crédito solo completan datos del cliente y del vehículo (nunca montos ni condiciones del crédito)
+    function cycDatosCli() { return ['cedula', 'nacimiento', 'correo', 'telefono', 'telefono2', 'direccion', 'genero', 'estado', 'municipio', 'ciudad', 'parroquia', 'sector', 'marca', 'modelo', 'tipo', 'condicion', 'datosPor', 'datosEn']; }
+    function cycDatosOk(d, ch) { return (!('cedula' in ch) || str(d.cedula, 30))
+      && (!('nacimiento' in ch) || str(d.nacimiento, 10))
+      && (!('correo' in ch) || str(d.correo, 120))
+      && (!('telefono' in ch) || str(d.telefono, 40))
+      && (!('telefono2' in ch) || str(d.telefono2, 40))
+      && (!('direccion' in ch) || str(d.direccion, 300))
+      && (!('genero' in ch) || d.genero in ['', 'Femenino', 'Masculino'])
+      && (!('estado' in ch) || str(d.estado, 40))
+      && (!('municipio' in ch) || str(d.municipio, 80))
+      && (!('ciudad' in ch) || str(d.ciudad, 80))
+      && (!('parroquia' in ch) || str(d.parroquia, 80))
+      && (!('sector' in ch) || str(d.sector, 120))
+      && (!('marca' in ch) || str(d.marca, 40))
+      && (!('modelo' in ch) || str(d.modelo, 80))
+      && (!('tipo' in ch) || str(d.tipo, 30))
+      && (!('condicion' in ch) || d.condicion in ['', 'Nuevo', 'Usado'])
+      && d.datosPor == email() && str(d.datosEn, 40); }
     match /cyc_creditos/{id} {
       allow read: if cycOper();
       allow write: if cycMod('admin');
+      allow update: if (cycMod('cobranza') || cycMod('credito'))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(cycDatosCli())
+        && cycDatosOk(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
     }
     match /cyc_pagos/{id} {
       allow read: if cycOper();
