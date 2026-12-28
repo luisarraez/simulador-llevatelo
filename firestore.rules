@@ -308,7 +308,7 @@ service cloud.firestore {
     }
     match /vta_veh/{v} {
       allow read: if vtaInt() || (isApproved() && resource.data.orgId == request.auth.uid);
-      allow create: if isApproved() && request.resource.data.orgId == request.auth.uid && request.resource.data.estado in ['BORRADOR', 'EN_REVISION'] && !('publicado' in request.resource.data);
+      allow create: if (vtaInt() || (isApproved() && request.resource.data.orgId == request.auth.uid)) && request.resource.data.estado in ['BORRADOR', 'EN_REVISION'] && !('publicado' in request.resource.data);
       allow update: if vtaInt() || (isApproved() && resource.data.orgId == request.auth.uid && request.resource.data.orgId == resource.data.orgId
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['publicado', 'revisadoPor', 'revisadoEn'])
         && (request.resource.data.estado in ['BORRADOR', 'EN_REVISION', 'RESERVADO', 'VENDIDO', 'RETIRADO'] || request.resource.data.estado == resource.data.estado));
@@ -338,7 +338,7 @@ service cloud.firestore {
       allow create: if (vtaInt() || (signedIn() && request.resource.data.orgId == request.auth.uid)
           || (request.resource.data.exp is string && request.resource.data.exp != '' && vtaParte(request.resource.data.exp) && vtaExp(request.resource.data.exp).orgId == request.resource.data.orgId))
         && str(request.resource.data.titulo, 300) && str(request.resource.data.cuerpo, 600);
-      allow update: if signedIn() && resource.data.orgId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leida']);
+      allow update: if (vtaInt() || (signedIn() && resource.data.orgId == request.auth.uid)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leida']);
       allow delete: if false;
     }
     match /vta_config/{k} {

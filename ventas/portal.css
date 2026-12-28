@@ -195,3 +195,7 @@ button.pt-metric:hover{border-color:var(--pb)}
   .pt-tbl td[data-l]::before{content:attr(data-l);color:var(--pm);font-size:12px}
 }
 @media (prefers-reduced-motion:reduce){.pt-side,.pt-btn,.pt-toast{transition:none}}
+
+.pt-imp{display:flex;align-items:center;gap:12px;background:#19195B;color:#fff;padding:10px 32px;font-size:13.5px;position:sticky;top:0;z-index:45}
+#pt .pt-imp svg{width:18px;height:18px;flex:none}.pt-imp span{flex:1}.pt-imp b{font-weight:800}
+@media (max-width:980px){.pt-imp{padding:10px 16px;flex-wrap:wrap}}

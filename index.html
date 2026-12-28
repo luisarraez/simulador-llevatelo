@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-o35+Ndkycvr2/oWAEGfIGLGf0ZxYjOeRx8WSw1jlGvw=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-DVwUcgJL4uGxMH8VHOLxhccfqBSTwePYZkw3DCS4/gw=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Simulador Llévatelo</title>
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icono-32.png"><link rel="icon" type="image/png" sizes="192x192" href="/icono-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#0047FF">
@@ -12,8 +12,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-<script src="ventas/vt-core.js?v=3" defer></script><script src="ventas/vt-ui.js?v=2" defer></script><script src="ventas/portal.js?v=1" defer></script>
-<link rel="stylesheet" href="ventas/vt.css?v=1"><link rel="stylesheet" href="ventas/portal.css?v=1">
+<script src="ventas/vt-core.js?v=3" defer></script><script src="ventas/vt-ui.js?v=3" defer></script><script src="ventas/portal.js?v=2" defer></script>
+<link rel="stylesheet" href="ventas/vt.css?v=1"><link rel="stylesheet" href="ventas/portal.css?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -209,6 +209,14 @@ dialog::backdrop{background:rgba(25,25,91,.55)}
 .wait{text-align:center;padding:40px 10px;color:var(--mute)}
 @media(max-width:600px){.grid2{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
  .stack thead{display:none}.stack tr{display:grid;padding:10px 0;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}}
+
+.rolgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px}
+.rolcard{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:4px;border:1.5px solid var(--line);background:#fff;border-radius:20px;padding:22px;font:inherit;color:inherit}
+button.rolcard{cursor:pointer}button.rolcard:hover{border-color:var(--blue)}
+.rolcard b{font-size:20px}.rolcard small{color:var(--mute);font-size:14px}.rolcard select{width:100%}
+.rolic{width:46px;height:46px;border-radius:14px;background:#EAF0FF;color:var(--blue);display:grid;place-items:center;margin-bottom:8px}.rolic svg{width:24px;height:24px}
+.rolgo{margin-top:auto;padding-top:14px;color:var(--blue);font-weight:700}
+@media(max-width:700px){.rolgrid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -269,6 +277,14 @@ dialog::backdrop{background:rgba(25,25,91,.55)}
 
   <div class="view" id="v-wait" hidden><div class="panel narrow" id="waitBox"></div></div>
 
+  <div class="view" id="v-rol" hidden>
+    <div class="panel"><h2>¿Cómo quieres entrar?</h2><p class="lead">Tu cuenta es de administrador. Puedes usar el back office o entrar al portal tal como lo ve un concesionario.</p>
+      <div class="rolgrid">
+        <button type="button" class="rolcard" id="rolAdmin"><span class="rolic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg></span><b>Administrador</b><small>Back office: propuestas, concesionarios y administradores.</small><span class="rolgo">Entrar como administrador</span></button>
+        <div class="rolcard"><span class="rolic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h-1a1 1 0 0 1-1-1v-4l2-5h11l3 5h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/></svg></span><b>Concesionario</b><small>Portal del aliado: panel, solicitudes, flota, balance y perfil. Lo que hagas queda a nombre del concesionario que elijas.</small>
+          <label class="fld" style="margin:12px 0 10px">Concesionario<select id="rolDealer"><option value="">Cargando concesionarios…</option></select></label><button type="button" class="btn" id="rolDealerBtn" style="width:100%">Entrar como concesionario</button><p class="msg" id="rolMsg" role="alert"></p></div>
+      </div></div>
+  </div>
   <div class="view" id="v-ventas" hidden><div class="panel"><div id="vtroot"></div></div></div>
 
   <div class="view" id="v-mis" hidden>
@@ -960,7 +976,7 @@ const U = {user: null, admin: false, dealer: null, view: null, dealers: {}, prop
 let auth = null, db = null, TS = null;
 const fechaHora = v => { const d = v && v.toDate ? v.toDate() : (v ? new Date(v) : null); return d && !isNaN(d) ? ddmmyyyy(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : ''; };
 const tsNum = v => v && v.toMillis ? v.toMillis() : (v ? new Date(v).getTime() : 0);
-const show = id => { for (const v of ['v-loading', 'v-auth', 'v-company', 'v-wait', 'v-sim', 'v-ventas', 'v-mis', 'v-bo-dealers', 'v-bo-props', 'v-bo-admins']) $(v).hidden = v !== id; };
+const show = id => { for (const v of ['v-loading', 'v-auth', 'v-company', 'v-wait', 'v-rol', 'v-sim', 'v-ventas', 'v-mis', 'v-bo-dealers', 'v-bo-props', 'v-bo-admins']) $(v).hidden = v !== id; };
 const msg = (id, t, ok) => { const el = $(id); el.textContent = t || ''; el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : ''); };
 const errText = e => { const c = (e && e.code) || '';
   return ({'auth/invalid-email': 'El correo no es válido.', 'auth/user-not-found': 'Correo o contraseña incorrectos.', 'auth/wrong-password': 'Correo o contraseña incorrectos.', 'auth/invalid-credential': 'Correo o contraseña incorrectos.',
@@ -969,7 +985,7 @@ const errText = e => { const c = (e && e.code) || '';
 
 /* ---------- pestañas ---------- */
 function tabsFor(){
-  if (U.admin) return [['v-sim', 'Calculadora'], ['v-bo-props', 'Propuestas'], ['v-bo-dealers', 'Concesionarios'], ['v-bo-admins', 'Administradores']];
+  if (U.admin) return [['v-sim', 'Calculadora'], ['v-bo-props', 'Propuestas'], ['v-bo-dealers', 'Concesionarios'], ['v-bo-admins', 'Administradores'], ['v-rol', 'Entrar como concesionario']];
   if (U.dealer && U.dealer.estado === 'aprobado') return [['v-ventas', 'Ventas'], ['v-sim', 'Calculadora'], ['v-mis', 'Mis propuestas']];
   return [];
 }
@@ -978,7 +994,7 @@ function renderTabs(){
   $('tabs').hidden = t.length < 2;
   $('tabs').innerHTML = t.map(([id, n]) => `<button type="button" role="tab" data-v="${id}" aria-selected="${id === U.view}">${n}${id === 'v-bo-dealers' && pend ? '<span class="n">' + pend + '</span>' : ''}</button>`).join('');
 }
-function go(v){ U.view = v; show(v); renderTabs(); if (v === 'v-ventas') ventasAliado(); if (v === 'v-sim') update(); if (v === 'v-mis') renderMis(); if (v === 'v-bo-dealers') renderDealers(); if (v === 'v-bo-props') renderProps(); if (v === 'v-bo-admins') renderAdmins(); }
+function go(v){ U.view = v; show(v); renderTabs(); if (v === 'v-rol') renderRol(); if (v === 'v-ventas') ventasAliado(); if (v === 'v-sim') update(); if (v === 'v-mis') renderMis(); if (v === 'v-bo-dealers') renderDealers(); if (v === 'v-bo-props') renderProps(); if (v === 'v-bo-admins') renderAdmins(); }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) go(b.dataset.v); });
 
 /* ---------- inicio de sesión y registro ---------- */
@@ -1035,7 +1051,7 @@ async function onUser(user){
       let sent = false; try { sent = !!sessionStorage.getItem('llv-ver-' + em); if (!sent) sessionStorage.setItem('llv-ver-' + em, '1'); } catch(e) {}
       if (!sent) user.sendEmailVerification().catch(() => {});
       waitBox('Verifica tu correo', 'Te enviamos un enlace a <b>' + esc(user.email) + '</b>. Ábrelo y luego pulsa “Ya lo verifiqué”. Si no lo ves, revisa la carpeta de spam.', true); return; }
-    U.admin = true; $('heroText').textContent = 'Back office Llévatelo: calculadora, propuestas, concesionarios y administradores.'; startAdmin(); go('v-bo-props'); return;
+    U.admin = true; $('heroText').textContent = 'Back office Llévatelo: calculadora, propuestas, concesionarios y administradores.'; startAdmin(); go('v-rol'); return;
   }
   U.unsub.push(db.collection('dealers').doc(user.uid).onSnapshot(s => { U.dealer = s.exists ? s.data() : null; dealerRoute(); }, () => { waitBox('No se pudo cargar tu cuenta', 'Revisa tu conexión y recarga la página.'); }));
   /* Si lo hacen administrador mientras tiene la sesión abierta, pasa al back office sin tener que salir y volver a entrar */
@@ -1076,9 +1092,22 @@ function dealerRoute(){
   if (!U.view || !tabsFor().some(t => t[0] === U.view)) go(new URLSearchParams(location.search).get('exp') ? 'v-ventas' : 'v-sim'); else renderTabs();
   $('saveBtn').hidden = false;
 }
+/* Administradores: entrar como administrador o como un concesionario (el portal se abre a nombre del concesionario elegido) */
+function renderRol(){
+  const sel = $('rolDealer'), prev = sel.value || (sessionStorage.getItem('llv-ver-como') || '');
+  const xs = Object.entries(U.dealers).filter(([id, d]) => d.estado === 'aprobado').sort((a, b) => String(a[1].nombre).localeCompare(String(b[1].nombre)));
+  sel.innerHTML = xs.length ? '<option value="">Elige un concesionario</option>' + xs.map(([id, d]) => `<option value="${esc(id)}"${id === prev ? ' selected' : ''}>${esc(d.nombre || d.email)}${d.razonSocial && d.razonSocial !== d.nombre ? ' · ' + esc(d.razonSocial) : ''}</option>`).join('') : '<option value="">No hay concesionarios aprobados</option>';
+}
+function entrarComo(id){
+  const d = U.dealers[id]; if (!d || !window.PT) return msg('rolMsg', 'Elige un concesionario.');
+  try { sessionStorage.setItem('llv-ver-como', id); } catch(e) {}
+  PT.montar({user: {uid: id, email: d.email || ''}, dealer: d, firebase, go, admin: U.user.email, salir: () => { PT.desmontar(); go('v-rol'); }});
+}
+$('rolAdmin').addEventListener('click', () => go('v-bo-props'));
+$('rolDealerBtn').addEventListener('click', () => { msg('rolMsg'); entrarComo($('rolDealer').value); });
 function startAdmin(){
   $('saveBtn').hidden = false; $('dealer').readOnly = false;
-  U.unsub.push(db.collection('dealers').onSnapshot(s => { const m = {}; for (const x of s.docs) m[x.id] = x.data(); U.dealers = m; renderTabs(); if (U.view === 'v-bo-dealers') renderDealers(); if (U.view === 'v-bo-props') renderProps(); }));
+  U.unsub.push(db.collection('dealers').onSnapshot(s => { const m = {}; for (const x of s.docs) m[x.id] = x.data(); U.dealers = m; renderTabs(); if (U.view === 'v-rol') renderRol(); if (U.view === 'v-bo-dealers') renderDealers(); if (U.view === 'v-bo-props') renderProps(); }));
   U.unsub.push(db.collection('propuestas').orderBy('creado', 'desc').limit(1000).onSnapshot(s => { U.props = s.docs.map(x => Object.assign({id: x.id}, x.data())); if (U.view === 'v-bo-props') renderProps(); if (U.view === 'v-bo-dealers') renderDealers(); }));
   U.unsub.push(db.collection('admins').onSnapshot(s => { U.admins = s.docs.map(x => Object.assign({id: x.id}, x.data())); if (U.view === 'v-bo-admins') renderAdmins(); }));
 }

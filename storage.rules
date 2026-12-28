@@ -30,21 +30,21 @@ service firebase.storage {
     match /veh/{v}/docs/{f} {
       allow read: if interno() || (aliado() && fs(/vta_veh/$(v)).orgId == request.auth.uid);
       allow create: if request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('application/pdf|image/(jpeg|png)')
-        && aliado() && (!existe(/vta_veh/$(v)) || fs(/vta_veh/$(v)).orgId == request.auth.uid);
+        && (interno() || (aliado() && (!existe(/vta_veh/$(v)) || fs(/vta_veh/$(v)).orgId == request.auth.uid)));
     }
     match /org/{u}/recaudos/{f} {
       allow read: if interno() || (request.auth != null && request.auth.uid == u);
-      allow create: if request.auth != null && request.auth.uid == u && request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('application/pdf|image/(jpeg|png)');
+      allow create: if (interno() || (request.auth != null && request.auth.uid == u)) && request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('application/pdf|image/(jpeg|png)');
     }
     match /veh/{v}/{rest=**} {
       allow read: if interno() || (aliado() && fs(/vta_veh/$(v)).orgId == request.auth.uid);
       allow create: if request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('image/.*')
-        && (mod('mercadeo') || (aliado() && (!existe(/vta_veh/$(v)) || fs(/vta_veh/$(v)).orgId == request.auth.uid)));
+        && (interno() || (aliado() && (!existe(/vta_veh/$(v)) || fs(/vta_veh/$(v)).orgId == request.auth.uid)));
     }
     match /pub/{v}/{f} {
       allow read: if true;
       allow create: if request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('image/(jpeg|png|webp)')
-        && (mod('mercadeo') || (request.auth != null && v == 'org-' + request.auth.uid));
+        && (interno() || (request.auth != null && v == 'org-' + request.auth.uid));
     }
     match /{all=**} { allow read, write: if false; }
   }

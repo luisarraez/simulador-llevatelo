@@ -55,14 +55,14 @@ const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 PT.montar = o => {
   if (S && S.uid === o.user.uid) { pintar(); return; }
   PT.desmontar(); fb = o.firebase; db = fb.firestore(); try { st = fb.storage(); } catch (e) { st = null; }
-  S = {uid: o.user.uid, email: (o.user.email || '').toLowerCase(), dealer: o.dealer || {}, go: o.go, sec: secInicial(), org: {}, veh: [], exps: [], notif: [], tab: 'ALL', q: '', form: null, cargando: true};
-  VT.conectar(fb, {tipo: 'aliado', uid: S.uid, email: S.email, nombre: S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.email}});
+  S = {uid: o.user.uid, adm: o.admin || '', email: (o.admin || o.user.email || '').toLowerCase(), orgEmail: (o.user.email || '').toLowerCase(), salir: o.salir || null, dealer: o.dealer || {}, go: o.go, sec: secInicial(), org: {}, veh: [], exps: [], notif: [], tab: 'ALL', q: '', form: null, cargando: true};
+  VT.conectar(fb, {tipo: 'aliado', uid: S.uid, email: S.email, nombre: S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.orgEmail}});
   document.body.classList.add('pt-on');
   let el = document.getElementById('pt'); if (!el) { el = document.createElement('div'); el.id = 'pt'; document.body.appendChild(el); }
-  el.innerHTML = `<aside class="pt-side" id="ptside" aria-label="Menú"></aside><div class="pt-back" id="ptbk"></div><div class="pt-main"><header class="pt-top"><button class="pt-burger" id="ptburger" aria-label="Abrir menú">${I('menu')}</button><img class="pt-toplogo" src="/centro-gestion/logo.png" alt="Llévatelo"></header><main id="ptmain" tabindex="-1"></main></div>`;
+  el.innerHTML = `<aside class="pt-side" id="ptside" aria-label="Menú"></aside><div class="pt-back" id="ptbk"></div><div class="pt-main">${S.adm ? `<div class="pt-imp">${I('lock')}<span>Estás viendo el portal como <b>${esc(S.dealer.nombre || '')}</b>. Lo que hagas queda registrado a nombre de este concesionario, hecho por ${esc(S.adm)}.</span><button class="pt-btn sm white" id="ptadm">Volver a administrador</button></div>` : ''}<header class="pt-top"><button class="pt-burger" id="ptburger" aria-label="Abrir menú">${I('menu')}</button><img class="pt-toplogo" src="/centro-gestion/logo.png" alt="Llévatelo"></header><main id="ptmain" tabindex="-1"></main></div>`;
   /* datos */
   const orgRef = db.collection('vta_org').doc(S.uid);
-  orgRef.set({nombre: S.dealer.nombre || '', razonSocial: S.dealer.razonSocial || '', email: S.email, contacto: S.dealer.contacto || '', actualizado: nowIso()}, {merge: true}).catch(() => {});
+  if (!S.adm) orgRef.set({nombre: S.dealer.nombre || '', razonSocial: S.dealer.razonSocial || '', email: S.orgEmail, contacto: S.dealer.contacto || '', actualizado: nowIso()}, {merge: true}).catch(() => {});
   unsubs.push(orgRef.onSnapshot(s => { S.org = s.exists ? s.data() : {}; pintar(); }, () => {}));
   unsubs.push(db.collection('vta_veh').where('orgId', '==', S.uid).onSnapshot(s => { S.veh = s.docs.map(d => Object.assign({id: d.id}, d.data())); S.cargando = false; pintar(); }, e => { S.cargando = false; S.err = e.message; pintar(); }));
   unsubs.push(db.collection('vta_exp').where('orgId', '==', S.uid).onSnapshot(s => { S.exps = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }, () => {}));
@@ -96,7 +96,7 @@ function pintarSide() {
   const org = S.org || {};
   side.innerHTML = `<div class="pt-brand"><img class="pt-logo" src="/centro-gestion/logo.png" alt="Llévatelo"><span class="pt-tag">Concesionarios</span><button class="pt-close" id="ptclose" aria-label="Cerrar menú">${I('x')}</button></div>
     <nav class="pt-nav">${it.map(([k, t, ic, n]) => `<button class="pt-item${S.sec === k ? ' on' : ''}" data-ptsec="${k}" aria-current="${S.sec === k ? 'page' : 'false'}">${I(ic)}<span>${t}</span>${n ? `<b class="pt-badge${k === 'flota' ? ' red' : ''}">${n}</b>` : ''}</button>`).join('')}</nav>
-    <div class="pt-org"><div class="pt-av">${org.logoUrl ? `<img src="${esc(org.logoUrl)}" alt="">` : esc((S.dealer.nombre || '?').slice(0, 2).toUpperCase())}</div><div class="pt-orgt"><b>${esc(S.dealer.nombre || '')}</b><small>${esc(org.tipo === 'A' ? 'Aliado Tipo A · Nuevos y usados' : 'Aliado Tipo B · Usados multimarca')}</small></div><button class="pt-out" id="ptsalir" title="Cerrar sesión" aria-label="Cerrar sesión">${I('out')}</button></div>`;
+    <div class="pt-org"><div class="pt-av">${org.logoUrl ? `<img src="${esc(org.logoUrl)}" alt="">` : esc((S.dealer.nombre || '?').slice(0, 2).toUpperCase())}</div><div class="pt-orgt"><b>${esc(S.dealer.nombre || '')}</b><small>${esc(org.tipo === 'A' ? 'Aliado Tipo A · Nuevos y usados' : 'Aliado Tipo B · Usados multimarca')}</small></div><button class="pt-out" id="ptsalir" title="${S.adm ? 'Volver a administrador' : 'Cerrar sesión'}" aria-label="${S.adm ? 'Volver a administrador' : 'Cerrar sesión'}">${I('out')}</button></div>`;
 }
 function pintar() {
   if (!S) return; pintarSide();
@@ -110,7 +110,7 @@ function pintar() {
   }
   const home = document.querySelector('main.wrap'); [vs, vm].forEach(v => { if (v && m.contains(v) && home) home.appendChild(v); });
   if (S.sec === 'solicitudes') { if (!m.querySelector('#ptvt')) { m.innerHTML = head('Solicitudes de financiamiento', 'Registra a tus clientes, carga sus recaudos y sigue cada solicitud hasta la entrega. El equipo de Llévatelo las recibe al instante.') + '<div class="pt-card"><div id="ptvt"></div></div>';
-      VTUI.montar(document.getElementById('ptvt'), {modo: 'aliado', firebase: fb, vista: 'exps', vistas: ['tareas', 'exps'], actor: {tipo: 'aliado', uid: S.uid, email: S.email, nombre: S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.email}}}); }
+      VTUI.montar(document.getElementById('ptvt'), {modo: 'aliado', firebase: fb, vista: 'exps', vistas: ['tareas', 'exps'], actor: {tipo: 'aliado', uid: S.uid, email: S.email, nombre: S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.orgEmail}}}); }
     return; }
   if (window.VTUI && m.querySelector('#ptvt')) VTUI.desmontar();
   const a = document.activeElement, aid = a && a.id, pos = a && a.selectionStart;
@@ -183,7 +183,7 @@ function nuevoForm(v) { v = v ? JSON.parse(JSON.stringify(v)) : {condicion: '', 
   v.fotos = (v.fotos || []).slice(); while (v.fotos.length < PT.MIN_FOTOS) v.fotos.push(''); v.variantes = v.variantes && v.variantes.length ? v.variantes : [{color: v.color || '', colorInt: '', stock: v.stock || 1}];
   return {v, nuevas: {}, docsNuevos: {}, err: ''}; }
 function vFormVeh() {
-  const F = S.form, v = F.v, org = S.org || {}, pct = org.margenPct != null ? +org.margenPct : 3, tipoA = org.tipo === 'A';
+  const F = S.form, v = F.v, org = S.org || {}, pct = 3, tipoA = org.tipo === 'A';
   const p = PT.precio(v.precio, v.modalidad || 'INCLUIDO', pct), anio = new Date().getFullYear() + 1;
   const sel = (n, op, val, ph) => `<select id="pf_${n}" data-pf="${n}"><option value="">${esc(ph || 'Selecciona')}</option>${op.map(o => `<option${String(o) === String(val) ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   const inp = (n, val, o = {}) => `<input id="pf_${n}" data-pf="${n}" value="${esc(val == null ? '' : val)}"${o.t ? ` type="${o.t}"` : ''}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''}${o.list ? ` list="${o.list}"` : ''}${o.step ? ` step="${o.step}"` : ''} autocomplete="off">`;
@@ -256,8 +256,8 @@ async function guardarVeh(enviar) {
   try {
     if (!st && (Object.keys(F.nuevas).length || Object.keys(F.docsNuevos).length)) throw new Error('El almacenamiento de archivos no está disponible.');
     const ref = v.id ? db.collection('vta_veh').doc(v.id) : db.collection('vta_veh').doc(); const id = ref.id;
-    const pct = org.margenPct != null ? +org.margenPct : 3, pr = PT.precio(v.precio, v.modalidad || 'INCLUIDO', pct);
-    const base = {orgId: S.uid, org: {nombre: S.dealer.nombre || '', email: S.email}, condicion: v.condicion || '', marca: v.marca, modelo: v.modelo, version: v.version || '', anio: v.anio || null, km: v.condicion === 'NUEVO' ? 0 : (v.km == null ? null : v.km),
+    const pct = 3, pr = PT.precio(v.precio, v.modalidad || 'INCLUIDO', pct);
+    const base = {orgId: S.uid, org: {nombre: S.dealer.nombre || '', email: S.orgEmail}, condicion: v.condicion || '', marca: v.marca, modelo: v.modelo, version: v.version || '', anio: v.anio || null, km: v.condicion === 'NUEVO' ? 0 : (v.km == null ? null : v.km),
       color: v.color || '', placa: (v.placa || '').toUpperCase(), vin: v.vin || '', combustible: v.combustible || '', transmision: v.transmision || '', motor: v.motor || '', precio: v.precio || 0, moneda: 'USD', modalidad: v.modalidad || 'INCLUIDO', margenPct: pct, precioWeb: pr.web, recibe: pr.recibe,
       desc: v.desc || '', variantes: v.condicion === 'NUEVO' ? v.variantes : [], stock: v.condicion === 'NUEVO' ? v.stock : 1, ubicacion: v.ubicacion || {}, vendedor: v.vendedor || {}, actualizado: nowIso()};
     if (!v.id) { base.creado = nowIso(); base.estado = 'BORRADOR'; base.fotos = []; base.docs = {}; await ref.set(base); }
@@ -313,10 +313,10 @@ function vPerfil() { const o = S.org || {}, d = S.dealer || {};
       <div class="pt-ids"><label class="pt-idbox"><span class="pt-logoprev">${o.logoUrl ? `<img src="${esc(o.logoUrl)}" alt="Logo">` : 'Sin logo'}</span><span><b>Logo</b><small>JPG, PNG o WEBP · máx. 5 MB</small></span><input type="file" name="logo" accept="image/jpeg,image/png,image/webp"></label>
         <label class="pt-idbox wide"><span class="pt-bannerprev"${o.bannerUrl ? ` style="background-image:url('${esc(o.bannerUrl)}')"` : ''}>${o.bannerUrl ? '' : 'Sin banner'}</span><span><b>Banner</b><small>JPG, PNG o WEBP · máx. 10 MB</small></span><input type="file" name="banner" accept="image/jpeg,image/png,image/webp"></label></div>
       <div class="pt-formfoot"><button class="pt-btn" type="submit">Guardar cambios</button></div></form>
-      <form class="pt-card" id="ptpass" novalidate><h2>Seguridad de la cuenta</h2><div class="pt-g"><label class="pt-f"><span>Contraseña actual</span><input name="actual" type="password" autocomplete="current-password"></label><label class="pt-f"><span>Nueva contraseña</span><input name="nueva" type="password" autocomplete="new-password" minlength="8"></label><label class="pt-f"><span>Confirmar nueva</span><input name="nueva2" type="password" autocomplete="new-password"></label></div>
-      <div class="pt-formfoot"><button class="pt-btn sec" type="submit">Cambiar contraseña</button></div></form></div>
+      ${S.adm ? '' : `<form class="pt-card" id="ptpass" novalidate><h2>Seguridad de la cuenta</h2><div class="pt-g"><label class="pt-f"><span>Contraseña actual</span><input name="actual" type="password" autocomplete="current-password"></label><label class="pt-f"><span>Nueva contraseña</span><input name="nueva" type="password" autocomplete="new-password" minlength="8"></label><label class="pt-f"><span>Confirmar nueva</span><input name="nueva2" type="password" autocomplete="new-password"></label></div>
+      <div class="pt-formfoot"><button class="pt-btn sec" type="submit">Cambiar contraseña</button></div></form>`}</div>
     <div><section class="pt-card"><h2>Recaudos corporativos</h2><p class="pt-mut">Expediente legal de tu concesionario en Llévatelo. Carga los pendientes o vuelve a subir los que te observen.</p><div id="ptrec" class="pt-recs"><p class="pt-mut">Cargando…</p></div></section>
-      <section class="pt-card"><h2>Condiciones con Llévatelo</h2><dl class="pt-dl"><div><dt>Tipo de aliado</dt><dd>${o.tipo === 'A' ? 'Tipo A · Nuevos y usados' : 'Tipo B · Usados multimarca'}</dd></div><div><dt>Comisión de Llévatelo</dt><dd>${o.margenPct != null ? o.margenPct : 3}%</dd></div><div><dt>Correo de acceso</dt><dd>${esc(S.email)}</dd></div></dl><p class="pt-mut">Estas condiciones las define Llévatelo. Si necesitas cambiarlas, escríbele a tu contacto comercial.</p></section></div></div>`;
+      <section class="pt-card"><h2>Condiciones con Llévatelo</h2><dl class="pt-dl"><div><dt>Tipo de aliado</dt><dd>${o.tipo === 'A' ? 'Tipo A · Nuevos y usados' : 'Tipo B · Usados multimarca'}</dd></div><div><dt>Comisión de Llévatelo</dt><dd>3% (igual para todos los aliados)</dd></div><div><dt>Correo de acceso</dt><dd>${esc(S.orgEmail)}</dd></div></dl><p class="pt-mut">Estas condiciones las define Llévatelo. Si necesitas cambiarlas, escríbele a tu contacto comercial.</p></section></div></div>`;
 }
 async function cargarRecaudos() { const box = document.getElementById('ptrec'); if (!box) return; let docs = {};
   try { const s = await db.collection('vta_org').doc(S.uid).collection('recaudos').get(); s.forEach(d => { docs[d.id] = d.data(); }); } catch (e) {}
@@ -342,7 +342,8 @@ document.addEventListener('click', async e => { if (!S) return;
   const d = b.dataset;
   if (b.id === 'ptburger') { document.body.classList.add('pt-menu'); return; }
   if (b.id === 'ptclose') { document.body.classList.remove('pt-menu'); return; }
-  if (b.id === 'ptsalir') { fb.auth().signOut(); return; }
+  if (b.id === 'ptsalir') { if (S.adm && S.salir) { S.salir(); return; } fb.auth().signOut(); return; }
+  if (b.id === 'ptadm') { S.salir && S.salir(); return; }
   if (d.ptsec) { e.preventDefault(); ir(d.ptsec); return; }
   if (d.pttab) { S.tab = d.pttab === 'APROBADO' ? 'PUBLICADO' : d.pttab; if (S.sec !== 'flota') ir('flota'); else pintar(); return; }
   if (d.ptnew !== undefined) { S.sec = 'flota'; S.form = nuevoForm(); history.pushState(null, '', '#flota/nuevo'); pintar(); window.scrollTo(0, 0); return; }
@@ -360,7 +361,7 @@ document.addEventListener('click', async e => { if (!S) return;
 });
 document.addEventListener('click', e => { if (e.target.id === 'ptbk') document.body.classList.remove('pt-menu'); });
 document.addEventListener('input', e => { if (!S) return; if (e.target.id === 'ptq') { S.q = e.target.value; pintar(); }
-  if (S.form && e.target.closest && e.target.closest('#ptvf') && ['precio'].includes(e.target.dataset.pf)) { leerForm(); const org = S.org || {}, pct = org.margenPct != null ? +org.margenPct : 3, p = PT.precio(S.form.v.precio, S.form.v.modalidad, pct);
+  if (S.form && e.target.closest && e.target.closest('#ptvf') && ['precio'].includes(e.target.dataset.pf)) { leerForm(); const org = S.org || {}, pct = 3, p = PT.precio(S.form.v.precio, S.form.v.modalidad, pct);
     const pv = document.querySelector('.pt-prev'); if (pv) pv.innerHTML = `<div><small>Precio publicado en web</small><b>${money(p.web)}</b></div><div><small>Comisión Llévatelo (${pct}%)</small><b>${money(p.ganancia)}</b></div><div><small>Recibes al venderse</small><b class="g">${money(p.recibe)}</b></div>`; } });
 document.addEventListener('change', async e => { if (!S) return; const t = e.target;
   if (S.form && t.closest && t.closest('#ptvf')) {
