@@ -9,7 +9,7 @@ service firebase.storage {
     function sup() { return dom() && email() == 'luis@llevatelo.com.ve'; }
     function perfil() { return fs(/cyc_perfiles/$(email())); }
     function mod(m) { return sup() || (dom() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && (perfil().superadmin == true || m in perfil().modulos)); }
-    function interno() { return mod('cobranza') || mod('credito') || mod('admin') || mod('finanzas') || mod('comercial') || mod('legal') || mod('mercadeo') || mod('operaciones'); }
+    function interno() { return sup() || (dom() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && (perfil().superadmin == true || perfil().modulos.hasAny(['cobranza', 'credito', 'admin', 'finanzas', 'comercial', 'legal', 'mercadeo', 'operaciones']))); }
     function aliado() { return request.auth != null && existe(/dealers/$(request.auth.uid)) && fs(/dealers/$(request.auth.uid)).estado == 'aprobado'; }
     function exp(e) { return fs(/vta_exp/$(e)); }
     function aliadoDe(e) { return aliado() && exp(e).orgId == request.auth.uid; }

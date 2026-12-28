@@ -99,7 +99,9 @@ service cloud.firestore {
     function cycActivo() { return cycSuper() || (cycHas() && cycP().activo == true); }
     function cycMod(m) { return cycSuper() || (cycActivo() && cycP().modulos is list && m in cycP().modulos && (!cycExc() || m == 'cumplimiento')); }
     // Quien solo tiene Cumplimiento ve solo ese módulo: no lee cartera, pagos, gestiones ni configuración.
-    function cycOper() { return cycMod('cobranza') || cycMod('credito') || cycMod('admin') || cycMod('finanzas'); }
+    // Una sola lectura del perfil (evaluar cycMod varias veces agota el límite de expresiones de las reglas)
+    function cycAlguno(l) { return cycSuper() || (cycHas() && cycP().activo == true && cycP().modulos is list && cycP().modulos.hasAny(l) && !cycExc()); }
+    function cycOper() { return cycAlguno(['cobranza', 'credito', 'admin', 'finanzas']); }
     function cycCob() { return cycMod('cobranza') || cycMod('admin'); }
     function cycModsOk(l) { return l is list && l.size() <= 9 && l.toSet().difference(['cobranza', 'credito', 'admin', 'finanzas', 'cumplimiento', 'comercial', 'legal', 'mercadeo', 'operaciones'].toSet()).size() == 0; }
 
@@ -231,7 +233,7 @@ service cloud.firestore {
 
     // ===================== VENTAS (vta_) =====================
     // Personal interno con acceso a Ventas: módulos operativos y las áreas de Ventas (no Cumplimiento solo)
-    function vtaInt() { return cycOper() || cycMod('comercial') || cycMod('legal') || cycMod('mercadeo') || cycMod('operaciones'); }
+    function vtaInt() { return cycAlguno(['cobranza', 'credito', 'admin', 'finanzas', 'comercial', 'legal', 'mercadeo', 'operaciones']); }
     function vtaAdm() { return cycSuper() || cycMod('admin'); }
     function vtaExp(id) { return get(/databases/$(database)/documents/vta_exp/$(id)).data; }
     function vtaAli(e) { return isApproved() && e.orgId == request.auth.uid; }
