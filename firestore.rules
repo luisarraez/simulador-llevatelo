@@ -36,7 +36,7 @@ service cloud.firestore {
 
     // ---------- concesionarios ----------
     match /dealers/{uid} {
-      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow read: if isAdmin() || vtaInt() || (signedIn() && request.auth.uid == uid);
       allow create: if signedIn() && request.auth.uid == uid
         && onlyKeys(request.resource.data, ['razonSocial', 'nombre', 'direccion', 'red', 'contacto', 'telefono', 'email', 'estado', 'creado', 'nota'])
         && req(request.resource.data.razonSocial, 150) && req(request.resource.data.nombre, 100) && req(request.resource.data.direccion, 300)
@@ -44,7 +44,7 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.estado == 'pendiente' && request.resource.data.nota == '' && request.resource.data.creado == request.time;
       // Solo Llévatelo cambia el estado de un concesionario
-      allow update: if isAdmin()
+      allow update: if (isAdmin() || cycAlguno(['admin', 'comercial']))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'revisadoPor', 'revisadoEn', 'nota'])
         && request.resource.data.estado in ['pendiente', 'aprobado', 'rechazado', 'suspendido']
         && request.resource.data.revisadoPor == request.auth.token.email && request.resource.data.revisadoEn == request.time;
@@ -308,19 +308,38 @@ service cloud.firestore {
     }
     match /vta_veh/{v} {
       allow read: if vtaInt() || (isApproved() && resource.data.orgId == request.auth.uid);
-      allow create: if isApproved() && request.resource.data.orgId == request.auth.uid && request.resource.data.estado in ['BORRADOR', 'EN_REVISION'];
+      allow create: if isApproved() && request.resource.data.orgId == request.auth.uid && request.resource.data.estado in ['BORRADOR', 'EN_REVISION'] && !('publicado' in request.resource.data);
       allow update: if vtaInt() || (isApproved() && resource.data.orgId == request.auth.uid && request.resource.data.orgId == resource.data.orgId
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['publicado', 'revisadoPor', 'revisadoEn'])
-        && (request.resource.data.estado in ['BORRADOR', 'EN_REVISION', 'RESERVADO', 'VENDIDO', 'APROBADO'] || request.resource.data.estado == resource.data.estado));
+        && (request.resource.data.estado in ['BORRADOR', 'EN_REVISION', 'RESERVADO', 'VENDIDO', 'RETIRADO'] || request.resource.data.estado == resource.data.estado));
       allow delete: if false;
     }
     match /vta_pub/{v} {
       allow read: if true;
       allow write: if cycMod('mercadeo');
+      allow delete: if signedIn() && resource.data.orgId == request.auth.uid;
     }
+    // Perfil del concesionario: él edita sus datos; las condiciones (tipo, comisión, modalidad) solo las fija Llévatelo
+    function vtaGestAli() { return cycAlguno(['admin', 'comercial']); }
+    function vtaOrgCond() { return ['tipo', 'margenPct', 'modalidad', 'condPor', 'condEn', 'rifValidado']; }
     match /vta_org/{u} {
       allow read: if vtaInt() || (signedIn() && request.auth.uid == u);
-      allow write: if cycSuper() || (isApproved() && request.auth.uid == u);
+      allow create: if vtaGestAli() || (signedIn() && request.auth.uid == u && !request.resource.data.keys().hasAny(vtaOrgCond()));
+      allow update: if vtaGestAli() || (signedIn() && request.auth.uid == u && !request.resource.data.diff(resource.data).affectedKeys().hasAny(vtaOrgCond()));
+      match /recaudos/{r} {
+        allow read: if vtaInt() || (signedIn() && request.auth.uid == u);
+        allow write: if vtaGestAli() || (signedIn() && request.auth.uid == u && request.resource.data.estado == 'CARGADO' && str(request.resource.data.path, 300));
+      }
+    }
+    // Notificaciones del portal del concesionario
+    match /vta_notif/{n} {
+      allow get: if resource == null || vtaInt() || (signedIn() && resource.data.orgId == request.auth.uid);
+      allow list: if vtaInt() || (signedIn() && resource.data.orgId == request.auth.uid);
+      allow create: if (vtaInt() || (signedIn() && request.resource.data.orgId == request.auth.uid)
+          || (request.resource.data.exp is string && request.resource.data.exp != '' && vtaParte(request.resource.data.exp) && vtaExp(request.resource.data.exp).orgId == request.resource.data.orgId))
+        && str(request.resource.data.titulo, 300) && str(request.resource.data.cuerpo, 600);
+      allow update: if signedIn() && resource.data.orgId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leida']);
+      allow delete: if false;
     }
     match /vta_config/{k} {
       allow read: if vtaInt() || (k == 'general' && vtaNoAnon()) || (k == 'contador' && isApproved());
@@ -331,7 +350,8 @@ service cloud.firestore {
     match /vta_outbox/{m} {
       allow get: if resource == null || vtaInt();
       allow list: if vtaInt();
-      allow create: if (vtaInt() || vtaParte(request.resource.data.exp) || vtaGrantDe(request.resource.data.exp))
+      allow create: if (vtaInt() || (request.resource.data.exp == '' && request.resource.data.rol == 'MERCADEO' && isApproved() && request.resource.data.orgId == request.auth.uid)
+          || (request.resource.data.exp != '' && (vtaParte(request.resource.data.exp) || vtaGrantDe(request.resource.data.exp))))
         && request.resource.data.estado in ['PENDIENTE', 'SIN_DESTINATARIO'] && str(request.resource.data.asunto, 300) && str(request.resource.data.cuerpo, 4000)
         && request.resource.data.rol is string && request.resource.data.rol.size() < 20;
       allow update, delete: if false;

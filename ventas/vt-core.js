@@ -405,7 +405,9 @@ VT.KANBAN = [['Registro', ['BORRADOR_REGISTRO', 'PENDIENTE_DE_ACTIVACION_O_RECAU
 VT.resumen = c => { const R = VT.evaluar(c), est = VT.estadoGeneral(c, R), t = {}, ab = {};
   for (const x of Object.values(R)) { if (x.estado === 'NO_APLICA') continue; t[x.code] = {e: x.estado, r: x.rol, n: x.nombre, f: x.fase, m: x.motivo || (x.faltan || []).slice(0, 3).map(f => f.t).join(' · ')};
     if (VT.ABIERTA(x.estado) && x.rol !== 'SISTEMA') ab[x.rol] = (ab[x.rol] || 0) + 1; }
-  return {estado: est, tareas: t, abiertas: ab, roles: Object.keys(ab), en: nowIso()}; };
+  const pl = pagosDe(c, 'LIQUIDACION').find(p => p.estado === 'VALIDADO'), la = dec(c, 'liqauth'), fv = dec(c, 'finval');
+  const liq = pl ? {estado: 'PAGADO', monto: pl.monto, fecha: pl.fecha, ref: pl.ref} : la && la.estado === 'AUTORIZADA' ? {estado: 'POR_PAGAR', monto: la.monto} : fv && fv.estado === 'VALIDADA' && fv.liquidacion ? {estado: 'POR_PAGAR', monto: fv.liquidacion} : null;
+  return {estado: est, tareas: t, abiertas: ab, roles: Object.keys(ab), liq, en: nowIso()}; };
 
 /* ---------- acceso a datos (Firestore + Storage) ---------- */
 let fb = null, db = null, st = null, actor = null;
@@ -529,6 +531,8 @@ VT.avisar = async (c, plantilla, rol, clave, extraUrl) => {
   try { await db.runTransaction(async tx => { const s = await tx.get(ref); if (s.exists) return;
     tx.set(ref, {exp: c.id, plantilla, rol, clave, para: to, asunto: p.asunto, cuerpo: p.cuerpo, estado: to.length ? 'PENDIENTE' : 'SIN_DESTINATARIO', intentos: 0, error: to.length ? '' : 'No hay correo configurado para ' + (VT.ROLES[rol] || rol), creado: nowIso(), creadoPor: actor.email || actor.uid || ''}); }); }
   catch (e) { /* sin permiso para crear avisos: lo registra el siguiente participante interno */ }
+  if (rol === 'ALIADO' && c.exp.orgId) { const nref = col('vta_notif').doc(id);
+    try { const s = await nref.get(); if (!s.exists) await nref.set({orgId: c.exp.orgId, exp: c.id, titulo: p.asunto.replace(/^\[Llévatelo\]\s*/, '').replace(/\s*-\s*LV-\d{4}-\d{6}$/, ''), cuerpo: String(p.cuerpo).split('\n\n')[0].slice(0, 300), icono: 'sol', tono: plantilla === 'PAGO_CONCESIONARIO' ? 'green' : 'blue', en: nowIso(), leida: false}); } catch (e) {} }
 };
 
 /* acceso seguro para proveedores sin cuenta: enlace con token, limitado a ese expediente, tareas y documentos */
@@ -601,7 +605,7 @@ VT.sincronizar = async id => {
 };
 
 /* ---------- inventario ---------- */
-VT.VEH_EST = {BORRADOR: 'Borrador', EN_REVISION: 'En revisión de Mercadeo', OBSERVADO: 'Observado por Mercadeo', APROBADO: 'Aprobado', PUBLICADO: 'Publicado', RESERVADO: 'En una venta', VENDIDO: 'Vendido', NO_DISPONIBLE: 'No disponible'};
+VT.VEH_EST = {BORRADOR: 'Borrador', EN_REVISION: 'Por aprobar', OBSERVADO: 'Rechazado', APROBADO: 'Aprobado', PUBLICADO: 'Publicado', RESERVADO: 'Reservado', VENDIDO: 'Vendido', RETIRADO: 'Retirado', NO_DISPONIBLE: 'Retirado'};
 VT.subirFoto = async (vehId, file, carpeta) => { if (!st) throw new Error('El almacenamiento de archivos todavía no está activado.');
   if (file.size > VT.MAX_MB * 1048576) throw new Error('La foto pesa más de ' + VT.MAX_MB + ' MB.'); if (!/^image\//.test(file.type)) throw new Error('Usa una imagen JPG, PNG o WEBP.');
   const path = (carpeta === 'pub' ? 'pub/' : 'veh/') + vehId + '/' + (carpeta === 'pub' ? '' : 'orig/') + Date.now() + '-' + file.name.replace(/[^\w.\-]+/g, '_').slice(-60);

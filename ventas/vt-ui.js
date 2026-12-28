@@ -14,6 +14,7 @@ const nombreVeh = e => { const v = e.veh || {}; return v.marca ? [v.marca, v.mod
 const misRoles = () => S.actor.roles || [];
 const esMio = rol => misRoles().includes(rol) || (S.actor.super && S.modo === 'interno' && rol !== 'ALIADO' && rol !== 'CLIENTE');
 const puedeConfig = () => S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN'));
+const puedeAliados = () => S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN') || misRoles().includes('COMERCIAL'));
 const ico = {x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg>',
   dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>',
@@ -58,7 +59,7 @@ U.toast = toast;
 /* ---------- montaje y datos ---------- */
 U.montar = async (el, o) => {
   U.desmontar(); root = el; fb = o.firebase;
-  S = {modo: o.modo, actor: o.actor, vista: o.vista || (o.modo === 'cliente' ? 'exps' : 'tareas'), lista: [], veh: [], orgs: [], q: '', fEst: '', fOrg: '', kan: true, exp: null, c: null, tabE: 'resumen', hist: null, com: null, cargando: true, resp: [], pend: null};
+  S = {modo: o.modo, actor: o.actor, vistas: o.vistas || null, vista: o.vista || (o.modo === 'cliente' ? 'exps' : 'tareas'), tabInv: 'EN_REVISION', dealers: null, lista: [], veh: [], orgs: [], q: '', fEst: '', fOrg: '', kan: true, exp: null, c: null, tabE: 'resumen', hist: null, com: null, cargando: true, resp: [], pend: null};
   VT.conectar(fb, Object.assign({}, o.actor, {tipo: o.modo === 'interno' ? 'interno' : o.modo}));
   root.classList.add('vt'); root.innerHTML = '<div class="vtload">Cargando ventas…</div>';
   await VT.cargarConfig();
@@ -74,6 +75,7 @@ U.montar = async (el, o) => {
     unsubs.push(qv.onSnapshot(s => { S.veh = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }, () => {}));
   }
   if (o.modo === 'interno') { db.collection('vta_org').get().then(s => { S.orgs = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => {});
+    if (S.actor.super || (S.actor.roles || []).some(r => r === 'ADMIN' || r === 'COMERCIAL')) unsubs.push(db.collection('dealers').onSnapshot(s => { S.dealers = s.docs.map(d => Object.assign({id: d.id}, d.data())); if (S.vista === 'ali' || S.vista === 'tareas') pintar(); }, () => { S.dealers = []; }));
     db.collection('vta_config').doc('pendientes').onSnapshot(s => { S.pend = s.exists ? s.data() : {}; if (S.vista === 'pend') pintar(); }, () => {}); }
   const p = new URLSearchParams(location.search).get('exp'); if (p) { S.exp = p; S.vista = 'exp'; }
   pintar();
@@ -101,14 +103,17 @@ function pintar() {
   else if (S.vista === 'inv') body = vistaInv();
   else if (S.vista === 'cfg') body = vistaCfg();
   else if (S.vista === 'pend') body = vistaPend();
+  else if (S.vista === 'ali') body = vistaAli();
   else body = vistaTareas();
   root.innerHTML = nav + body;
   if (aid) { const n = document.getElementById(aid); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }
 }
 function navegacion() {
   if (S.modo === 'cliente') return '';
-  const it = [['tareas', 'Mis tareas', contarMias()], ['exps', S.modo === 'aliado' ? 'Mis ventas' : 'Expedientes', null], ['inv', 'Inventario', S.modo === 'interno' ? S.veh.filter(v => v.estado === 'EN_REVISION').length : null]];
+  let it = [['tareas', 'Mis tareas', contarMias()], ['exps', S.modo === 'aliado' ? 'Mis solicitudes' : 'Expedientes', null], ['inv', S.modo === 'interno' ? 'Vehículos' : 'Inventario', S.modo === 'interno' ? S.veh.filter(v => v.estado === 'EN_REVISION').length : null]];
+  if (S.modo === 'interno' && puedeAliados()) it.push(['ali', 'Concesionarios', (S.dealers || []).filter(d => d.estado === 'pendiente').length]);
   if (S.modo === 'interno') it.push(['pend', 'Por definir', null]); if (puedeConfig()) it.push(['cfg', 'Configuración', null]);
+  if (S.vistas) it = it.filter(x => S.vistas.includes(x[0]));
   const act = S.vista === 'exp' ? 'exps' : S.vista;
   return `<nav class="vtnav" aria-label="Ventas">${it.map(([k, t, n]) => `<button class="vtnb${act === k ? ' on' : ''}" data-vtv="${k}" aria-current="${act === k}">${t}${n ? `<b>${n}</b>` : ''}</button>`).join('')}
     ${S.modo === 'aliado' || (S.modo === 'interno' && (S.actor.super || misRoles().includes('COMERCIAL'))) ? '<button class="vtb sm" data-vtnew>Nueva venta</button>' : ''}</nav>`;
@@ -339,8 +344,8 @@ function formInicial(c) { const e = c ? c.exp : {}, i = e.inicial || {}, t = e.t
 async function guardarInicial(c, o) { if (o.origen === 'tercero' && !(o.tnombre && o.tcedula)) throw new Error('Indica nombre y cédula o RIF del tercero.');
   const datos = {inicial: {origen: o.origen || 'por_definir'}, receptorInicial: o.receptor || 'ALIADO', tercero: o.origen === 'tercero' ? {nombre: o.tnombre, cedula: o.tcedula, relacion: o.trelacion} : {}};
   if (!c) return datos; await VT.actualizarExp(c.id, datos, 'Origen de la inicial'); }
-function formVehiculo(c) { const disp = S.veh.filter(v => (!v.expId || (c && v.expId === c.id)) && !['VENDIDO', 'NO_DISPONIBLE'].includes(v.estado) && (S.modo !== 'interno' || !c || v.orgId === c.exp.orgId));
-  if (!disp.length) return nota('No hay vehículos disponibles en tu inventario. Agrega uno en «Inventario» y vuelve aquí.', 'warn');
+function formVehiculo(c) { const disp = S.veh.filter(v => (!v.expId || (c && v.expId === c.id)) && ['PUBLICADO', 'APROBADO', 'EN_REVISION', 'RESERVADO'].includes(v.estado) && (S.modo !== 'interno' || !c || v.orgId === c.exp.orgId));
+  if (!disp.length) return nota('No hay vehículos disponibles en tu flota. Carga uno en «Mi flota» y vuelve aquí.', 'warn');
   return fld('veh', 'Vehículo del inventario', {t: 'sel', req: true, v: c && c.exp.vehId, op: [['', 'Elegir…']].concat(disp.map(v => [v.id, [v.marca, v.modelo, v.anio, v.condicion === 'NUEVO' ? '0 km' : 'usado', v.placa || v.vin || ''].filter(Boolean).join(' · ') + ' · ' + money(v.precio, v.moneda)]))}); }
 async function vincularVeh(c, o) { const v = S.veh.find(x => x.id === o.veh); if (!v) throw new Error('Elige un vehículo.');
   const prev = c.exp.vehId; const snap = {marca: v.marca, modelo: v.modelo, version: v.version || '', anio: v.anio, condicion: v.condicion, color: v.color || '', vin: v.vin || '', placa: v.placa || '', precio: v.precio, moneda: v.moneda || 'USD'};
@@ -436,7 +441,7 @@ async function guardarFinval(c, o) { const t = VT.tablaVigente(c) || {};
 
 /* nueva venta */
 function formNueva() { const orgSel = S.modo === 'interno' ? fld('org', 'Concesionario', {t: 'sel', req: true, op: [['', 'Elegir…']].concat(S.orgs.map(o => [o.id, o.nombre || o.email]))}) : '';
-  return (S.modo === 'interno' && !S.orgs.length ? nota('Todavía no hay concesionarios con perfil de ventas. Cada concesionario completa su perfil desde su portal.', 'warn') : '') + orgSel + sec('Cliente', formCliente(null)) + sec('Pago de la inicial', formInicial(null)) + (S.veh.length ? sec('Vehículo (opcional)', fld('veh', 'Vehículo del inventario', {t: 'sel', op: [['', 'Todavía no']].concat(S.veh.filter(v => !v.expId && !['VENDIDO', 'NO_DISPONIBLE'].includes(v.estado)).map(v => [v.id, [v.marca, v.modelo, v.anio, v.placa || ''].filter(Boolean).join(' · ')]))})) : ''); }
+  return (S.modo === 'interno' && !S.orgs.length ? nota('Todavía no hay concesionarios con perfil de ventas. Cada concesionario completa su perfil desde su portal.', 'warn') : '') + orgSel + sec('Cliente', formCliente(null)) + sec('Pago de la inicial', formInicial(null)) + (S.veh.length ? sec('Vehículo (opcional)', fld('veh', 'Vehículo del inventario', {t: 'sel', op: [['', 'Todavía no']].concat(S.veh.filter(v => !v.expId && ['PUBLICADO', 'APROBADO', 'EN_REVISION'].includes(v.estado)).map(v => [v.id, [v.marca, v.modelo, v.anio, v.placa || ''].filter(Boolean).join(' · ')]))})) : ''); }
 async function crearNueva(o) { const datos = Object.assign({}, await guardarCliente(null, o), await guardarInicial(null, o));
   let org; if (S.modo === 'aliado') org = {id: S.actor.uid, nombre: (S.actor.org || {}).nombre || S.actor.nombre || '', email: (S.actor.org || {}).email || S.actor.email};
   else { const x = S.orgs.find(z => z.id === o.org); if (!x) throw new Error('Elige el concesionario.'); org = {id: x.id, nombre: x.nombre || '', email: x.email || ''}; }
@@ -446,12 +451,17 @@ async function crearNueva(o) { const datos = Object.assign({}, await guardarClie
   S.tabE = 'resumen'; abrirExp(id); }
 
 /* ---------- inventario ---------- */
+const VEH_TABS = [['EN_REVISION', 'Por aprobar'], ['PUBLICADO', 'Publicados'], ['RESERVADO', 'Reservados'], ['OBSERVADO', 'Rechazados'], ['VENDIDO', 'Vendidos'], ['RETIRADO', 'Retirados']];
+const vehGrupo = e => e === 'APROBADO' ? 'PUBLICADO' : e === 'NO_DISPONIBLE' ? 'RETIRADO' : e;
 function vistaInv() {
-  const xs = S.veh.slice().sort((a, b) => String(b.actualizado || '').localeCompare(String(a.actualizado || '')));
-  const puedeAgregar = S.modo === 'aliado';
-  const head = `<div class="vtbar">${puedeAgregar ? '<button class="vtb sm" data-vtveh="">Agregar vehículo</button>' : ''}<p class="vtmut">${S.modo === 'aliado' ? 'Los vehículos que envíes a revisión los aprueba Mercadeo antes de publicarse en el catálogo de Llévatelo.' : 'Inventario de los concesionarios. Mercadeo revisa y publica.'}</p></div>`;
-  if (!xs.length) return head + `<div class="vtempty"><b>Sin vehículos</b>${S.modo === 'aliado' ? 'Agrega los vehículos que tienes a la venta.' : 'Los concesionarios aún no han cargado vehículos.'}</div>`;
-  return head + `<div class="vtcards">${xs.map(v => `<button class="vtcard" data-vtveh="${esc(v.id)}"><b>${esc([v.marca, v.modelo].join(' '))}</b><span>${esc([v.version, v.anio, v.condicion === 'NUEVO' ? '0 km' : 'Usado'].filter(Boolean).join(' · '))}</span><span>${money(v.precio, v.moneda)}</span>${S.modo === 'interno' ? `<span class="vtmut">${esc((v.org || {}).nombre || '')}</span>` : ''}<span class="vtcf">${chip(v.estado || 'BORRADOR', VT.VEH_EST[v.estado || 'BORRADOR'])}${v.expId ? `<span class="vtmut">${esc(v.expId)}</span>` : ''}</span></button>`).join('')}</div>`;
+  if (S.modo === 'aliado') return `<div class="vtempty"><b>Inventario</b>Gestiona tus vehículos en «Mi flota».</div>`;
+  const vs = S.veh.filter(v => v.estado && v.estado !== 'BORRADOR'), cnt = {}; vs.forEach(v => { const g = vehGrupo(v.estado); cnt[g] = (cnt[g] || 0) + 1; });
+  const xs = vs.filter(v => vehGrupo(v.estado) === S.tabInv).sort((a, b) => String(a.enviadoEn || a.actualizado || '').localeCompare(String(b.enviadoEn || b.actualizado || '')));
+  const head = `<div class="vtbar"><div class="vtseg" role="tablist">${VEH_TABS.map(([k, t]) => `<button role="tab" aria-checked="${S.tabInv === k}" data-vtinv="${k}">${t} ${cnt[k] ? `(${cnt[k]})` : ''}</button>`).join('')}</div><p class="vtmut">Mercadeo valida fotos, documentos y precio en máximo 24 horas.</p></div>`;
+  if (!xs.length) return head + `<div class="vtempty"><b>Nada en esta vista</b>${S.tabInv === 'EN_REVISION' ? 'No hay vehículos esperando aprobación.' : ''}</div>`;
+  return head + `<div class="vtcards">${xs.map(v => { const h = v.enviadoEn ? (Date.now() - Date.parse(v.enviadoEn)) / 36e5 : 0;
+    return `<button class="vtcard" data-vtveh="${esc(v.id)}"><span class="vtcid">${esc((v.org || {}).nombre || '')}</span><b>${esc([v.marca, v.modelo, v.anio].filter(Boolean).join(' '))}</b><span>${esc([v.version, v.condicion === 'NUEVO' ? '0 km' : 'Usado', v.placa].filter(Boolean).join(' · '))}</span><span>${money(v.precioWeb || v.precio)} web · recibe ${money(v.recibe || v.precio)}</span>
+      <span class="vtcf">${chip(v.estado, VT.VEH_EST[v.estado])}${v.estado === 'EN_REVISION' ? `<span class="${h > 24 ? 'vtwhy' : 'vtmut'}">${h > 24 ? 'SLA excedido · ' + Math.floor(h) + ' h' : Math.max(0, Math.ceil(24 - h)) + ' h para responder'}</span>` : ''}${v.expId ? `<span class="vtmut">${esc(v.expId)}</span>` : ''}</span></button>`; }).join('')}</div>`;
 }
 function formVeh(v) { v = v || {}; const u = v.ubicacion || {};
   return sec('Vehículo', grid(fld('marca', 'Marca', {req: true, v: v.marca}), fld('modelo', 'Modelo', {req: true, v: v.modelo}), fld('version', 'Versión', {v: v.version}), fld('anio', 'Año', {t: 'number', req: true, v: v.anio}), fld('condicion', 'Condición', {t: 'sel', req: true, v: v.condicion, op: [['', 'Elegir…'], ['NUEVO', '0 km'], ['USADO', 'Usado']]}), fld('km', 'Kilometraje', {t: 'number', v: v.km}),
@@ -469,20 +479,55 @@ async function guardarVeh(id, o, f) { const db = VT.db, ref = id ? db.collection
   await ref.set(data, {merge: true});
   if (f.fotos && f.fotos.length) { const paths = (prev.fotos || []).slice(); for (const x of f.fotos) paths.push(await VT.subirFoto(ref.id, x)); await ref.set({fotos: paths}, {merge: true}); }
 }
+async function notifAliado(v, titulo, cuerpo, tono, plantilla) {
+  try { await VT.db.collection('vta_notif').add({orgId: v.orgId, vehId: v.id, titulo, cuerpo, icono: 'car', tono, en: nowIso(), leida: false}); } catch (e) {}
+  try { await VT.db.collection('vta_outbox').add({exp: '', orgId: v.orgId, vehId: v.id, plantilla, rol: 'ALIADO', clave: plantilla + '_' + v.id, para: [], asunto: '[Llévatelo] ' + titulo, cuerpo: cuerpo + '\n\nhttps://aliadosllevatelo.com/#flota', estado: 'PENDIENTE', intentos: 0, error: '', creado: nowIso(), creadoPor: S.actor.email}); } catch (e) {}
+}
 function verVeh(id) { const v = S.veh.find(x => x.id === id);
-  if (S.modo === 'aliado') return modal(v ? 'Editar vehículo' : 'Agregar vehículo', formVeh(v), (o, f) => guardarVeh(id || null, o, f));
-  if (!v) return; const merc = S.actor.super || misRoles().includes('MERCADEO');
-  const info = `<dl class="vtdl">${[['Concesionario', (v.org || {}).nombre], ['Vehículo', [v.marca, v.modelo, v.version, v.anio].filter(Boolean).join(' ')], ['Condición', v.condicion === 'NUEVO' ? '0 km' : 'Usado'], ['Precio', money(v.precio)], ['Color', v.color], ['Kilometraje', v.km], ['Placa', v.placa], ['Fotos', (v.fotos || []).length], ['Estado', VT.VEH_EST[v.estado]], ['Expediente', v.expId]].filter(x => x[1] != null && x[1] !== '').map(([k, x]) => `<div><dt>${esc(k)}</dt><dd>${esc(x)}</dd></div>`).join('')}</dl>${v.desc ? nota(esc(v.desc)) : ''}<div class="vtfotos" data-vtfotos="${esc(v.id)}"></div>`;
+  if (S.modo === 'aliado' || !v) return; const merc = S.actor.super || misRoles().includes('MERCADEO');
+  const nombre = [v.marca, v.modelo, v.version, v.anio].filter(Boolean).join(' '), u = v.ubicacion || {};
+  const docs = Object.entries(v.docs || {}).map(([k, d]) => `<button type="button" class="vtlink" data-vtvdoc="${esc(d.path)}" data-vtvn="${esc(d.nombre || k)}">${esc({TITULO: 'Título de propiedad', REGISTRO: 'Certificado de registro', ORIGEN: 'Certificado de origen', FACTURA: 'Factura'}[k] || k)}</button>`).join(' · ');
+  const info = `<dl class="vtdl">${[['Concesionario', (v.org || {}).nombre], ['Vehículo', nombre], ['Condición', v.condicion === 'NUEVO' ? '0 km' : 'Usado'], ['Kilometraje', v.condicion === 'NUEVO' ? '' : v.km], ['Color', v.color], ['Placa', v.placa], ['Combustible', v.combustible], ['Transmisión', v.transmision], ['Motor', v.motor],
+      ['Precio del concesionario', money(v.precio)], ['Precio publicado web', money(v.precioWeb || v.precio)], ['Recibe el concesionario', money(v.recibe || v.precio)], ['Comisión', (v.modalidad === 'SUMAR' ? 'Sumada' : 'Incluida') + ' · ' + (v.margenPct != null ? v.margenPct : 3) + '%'],
+      ['Stock', v.condicion === 'NUEVO' ? (v.variantes || []).map(x => x.color + ': ' + x.stock).join(', ') : ''], ['Ubicación', [u.ciudad, u.direccion].filter(Boolean).join(' · ')], ['Estado', VT.VEH_EST[v.estado]], ['Expediente', v.expId]].filter(x => x[1] != null && x[1] !== '').map(([k, x]) => `<div><dt>${esc(k)}</dt><dd>${esc(x)}</dd></div>`).join('')}</dl>
+    ${v.desc ? nota(esc(v.desc)) : ''}${docs ? `<p class="vtfiles"><b>Documentos:</b> ${docs}</p>` : nota('No cargó documentos legales.', 'warn')}<div class="vtfotos" data-vtfotos="${esc(v.id)}"></div>`;
   if (!merc || !['EN_REVISION', 'APROBADO', 'PUBLICADO', 'OBSERVADO', 'RESERVADO'].includes(v.estado)) { modal('Vehículo', info, null); cargarFotos(v); return; }
-  modal('Revisión de publicación', info + grid(fld('res', 'Decisión', {t: 'sel', op: v.estado === 'PUBLICADO' ? [['RETIRAR', 'Retirar del catálogo'], ['MANTENER', 'Mantener publicado']] : [['PUBLICAR', 'Aprobar y publicar en el catálogo'], ['APROBADO', 'Aprobar sin publicar'], ['OBSERVADO', 'Observar']]})) + fld('obs', 'Observación para el concesionario', {t: 'area', v: v.obs}),
-    async o => { if (o.res === 'MANTENER') return; if (o.res === 'OBSERVADO' && !o.obs) throw new Error('Escribe la observación.');
+  const ops = v.estado === 'PUBLICADO' || v.estado === 'APROBADO' ? [['MANTENER', 'Mantener publicado'], ['RETIRAR', 'Retirar del catálogo']] : [['PUBLICAR', 'Aprobar y publicar'], ['OBSERVADO', 'Rechazar: hay que corregir']];
+  modal('Revisión del vehículo', info + grid(fld('res', 'Decisión', {t: 'sel', op: ops})) + fld('obs', 'Motivo (obligatorio si se rechaza; lo ve el concesionario)', {t: 'area', v: v.obs}),
+    async o => { if (o.res === 'MANTENER') return; if (o.res === 'OBSERVADO' && !o.obs) throw new Error('Escribe el motivo del rechazo.');
       const ref = VT.db.collection('vta_veh').doc(v.id);
       if (o.res === 'PUBLICAR') { const pubs = []; for (const p of (v.fotos || []).slice(0, 12)) { try { const r = await fetch(await VT.verFoto(p)); const b = await r.blob(); pubs.push(await VT.subirFoto(v.id, new File([b], p.split('/').pop(), {type: b.type || 'image/jpeg'}), 'pub')); } catch (e) {} }
-        await VT.db.collection('vta_pub').doc(v.id).set({marca: v.marca, modelo: v.modelo, version: v.version || '', anio: v.anio, condicion: v.condicion, km: v.km || null, color: v.color || '', precio: v.precio, moneda: 'USD', desc: v.desc || '', fotos: pubs, aliado: (v.org || {}).nombre || '', ciudad: '', publicado: nowIso()});
-        await ref.set({estado: v.expId ? v.estado : 'PUBLICADO', publicado: true, obs: '', revisadoPor: S.actor.email, revisadoEn: nowIso()}, {merge: true}); return; }
-      if (o.res === 'RETIRAR') { await VT.db.collection('vta_pub').doc(v.id).delete(); await ref.set({estado: v.expId ? v.estado : 'APROBADO', publicado: false, obs: o.obs}, {merge: true}); return; }
-      await ref.set({estado: o.res, obs: o.obs, revisadoPor: S.actor.email, revisadoEn: nowIso()}, {merge: true}); }, {ok: 'Guardar decisión'});
+        await VT.db.collection('vta_pub').doc(v.id).set({orgId: v.orgId, marca: v.marca, modelo: v.modelo, version: v.version || '', anio: v.anio, condicion: v.condicion, km: v.km || null, color: v.color || '', combustible: v.combustible || '', transmision: v.transmision || '', precio: v.precioWeb || v.precio, moneda: 'USD', desc: v.desc || '', fotos: pubs, aliado: (v.org || {}).nombre || '', ciudad: (v.ubicacion || {}).ciudad || '', publicado: nowIso()});
+        await ref.set({estado: v.expId ? v.estado : 'PUBLICADO', publicado: true, obs: '', revisadoPor: S.actor.email, revisadoEn: nowIso()}, {merge: true});
+        await notifAliado(v, 'Vehículo aprobado: ' + nombre, 'Llévatelo aprobó tu ' + nombre + '. Ya está publicado y disponible para la venta.', 'green', 'VEHICULO_APROBADO'); return; }
+      if (o.res === 'RETIRAR') { await VT.db.collection('vta_pub').doc(v.id).delete().catch(() => {}); await ref.set({estado: v.expId ? v.estado : 'RETIRADO', publicado: false, obs: o.obs}, {merge: true});
+        await notifAliado(v, 'Vehículo retirado del catálogo: ' + nombre, o.obs || 'Llévatelo retiró la publicación de este vehículo.', 'amber', 'VEHICULO_RETIRADO'); return; }
+      await VT.db.collection('vta_pub').doc(v.id).delete().catch(() => {});
+      await ref.set({estado: 'OBSERVADO', publicado: false, obs: o.obs, revisadoPor: S.actor.email, revisadoEn: nowIso()}, {merge: true});
+      await notifAliado(v, 'Vehículo rechazado: ' + nombre, 'Motivo: ' + o.obs + '. Corrige los datos o las fotos y vuelve a enviarlo a aprobación.', 'red', 'VEHICULO_RECHAZADO'); }, {ok: 'Guardar decisión'});
   cargarFotos(v); }
+
+/* ---------- concesionarios (aprobación, tipo de aliado, comisión y recaudos) ---------- */
+const DEST = {pendiente: ['Por aprobar', 'pendiente'], aprobado: ['Aprobado', 'completada'], rechazado: ['Rechazado', 'rechazada'], suspendido: ['Suspendido', 'cancelada']};
+function vistaAli() { if (!S.dealers) return '<div class="vtload">Cargando concesionarios…</div>';
+  const orden = {pendiente: 0, aprobado: 1, suspendido: 2, rechazado: 3}, xs = S.dealers.slice().sort((a, b) => (orden[a.estado] - orden[b.estado]) || String(a.nombre).localeCompare(String(b.nombre)));
+  const org = id => (S.orgs.find(o => o.id === id) || {});
+  if (!xs.length) return '<div class="vtempty"><b>Sin concesionarios</b>Los concesionarios se registran en aliadosllevatelo.com.</div>';
+  return `<ul class="vtlist">${xs.map(d => { const o = org(d.id), nv = S.veh.filter(v => v.orgId === d.id && v.estado && v.estado !== 'BORRADOR').length, ne = S.lista.filter(e => e.orgId === d.id).length;
+    return `<li><button class="vtrow" data-vtali="${esc(d.id)}"><span class="vtrm"><b>${esc(d.nombre || '')}</b><small>${esc([d.razonSocial, o.rif, d.email].filter(Boolean).join(' · '))}</small><small>${d.estado === 'aprobado' ? `${o.tipo === 'A' ? 'Tipo A · nuevos y usados' : 'Tipo B · usados'} · comisión ${o.margenPct != null ? o.margenPct : 3}% · ${nv} vehículo(s) · ${ne} solicitud(es)` : esc([d.contacto, d.telefono, d.direccion].filter(Boolean).join(' · '))}</small></span>${chip(DEST[d.estado] ? DEST[d.estado][1].toUpperCase() : 'PENDIENTE', (DEST[d.estado] || [d.estado])[0])}</button></li>`; }).join('')}</ul>`; }
+async function verAli(id) { const d = (S.dealers || []).find(x => x.id === id); if (!d) return; let o = S.orgs.find(x => x.id === id) || {};
+  try { const s = await VT.db.collection('vta_org').doc(id).get(); if (s.exists) o = Object.assign({id}, s.data()); } catch (e) {}
+  let recs = []; try { const s = await VT.db.collection('vta_org').doc(id).collection('recaudos').get(); recs = s.docs.map(x => Object.assign({id: x.id}, x.data())); } catch (e) {}
+  const RN = {RIF: 'RIF de la empresa', ACTA: 'Documento constitutivo', CED_REP: 'Cédula del representante legal', BANCO: 'Datos bancarios'};
+  const info = `<dl class="vtdl">${[['Razón social', d.razonSocial], ['Nombre comercial', d.nombre], ['RIF', o.rif], ['Correo', d.email], ['Contacto', d.contacto], ['Teléfono', o.telefono || d.telefono], ['Ciudad', o.ciudad], ['Dirección', o.direccion || d.direccion], ['Red social o web', o.red || d.red], ['Representante legal', [o.repNombre, o.repCedula].filter(Boolean).join(' · ')], ['Registrado', d.creado && d.creado.toDate ? fh(d.creado.toDate().toISOString()) : '']].filter(x => x[1]).map(([k, x]) => `<div><dt>${esc(k)}</dt><dd>${esc(x)}</dd></div>`).join('')}</dl>
+    ${sec('Recaudos corporativos', recs.length ? recs.map(r => `<p class="vtfiles"><b>${esc(RN[r.id] || r.id)}</b> <button type="button" class="vtlink" data-vtvdoc="${esc(r.path)}" data-vtvn="${esc(r.nombre || r.id)}">${esc(r.nombre || 'Ver')}</button> ${chip(r.estado || 'CARGADO')}</p>`).join('') + fld('recval', 'Marcar todos los recaudos cargados como validados', {t: 'chk'}) : '<p class="vtmut">Todavía no ha cargado recaudos.</p>')}`;
+  modal(d.nombre || 'Concesionario', info + grid(fld('estado', 'Estado', {t: 'sel', v: d.estado, op: [['pendiente', 'Por aprobar'], ['aprobado', 'Aprobado'], ['rechazado', 'Rechazado'], ['suspendido', 'Suspendido']]}), fld('tipo', 'Tipo de aliado', {t: 'sel', v: o.tipo || 'B', op: [['A', 'Tipo A · nuevos y usados'], ['B', 'Tipo B · usados multimarca']]}),
+      fld('margenPct', 'Comisión de Llévatelo (%)', {t: 'number', step: '0.1', v: o.margenPct != null ? o.margenPct : 3}), fld('modalidad', 'Modalidad sugerida', {t: 'sel', v: o.modalidad || 'INCLUIDO', op: [['INCLUIDO', 'Incluida en el precio'], ['SUMAR', 'Se suma al precio']]})) + fld('nota', 'Nota para el concesionario', {t: 'area', v: d.nota}),
+    async x => { const pct = num(x.margenPct); if (!(pct >= 0 && pct <= 30)) throw new Error('Revisa la comisión.');
+      if (x.estado !== d.estado || (x.nota || '') !== (d.nota || '')) await VT.db.collection('dealers').doc(id).update({estado: x.estado, nota: x.nota || '', revisadoPor: S.actor.email, revisadoEn: firebase.firestore.FieldValue.serverTimestamp()});
+      await VT.db.collection('vta_org').doc(id).set({tipo: x.tipo, margenPct: pct, modalidad: x.modalidad, condPor: S.actor.email, condEn: nowIso()}, {merge: true});
+      if (x.recval) for (const r of recs) await VT.db.collection('vta_org').doc(id).collection('recaudos').doc(r.id).set({estado: 'VALIDADO', validadoPor: S.actor.email, validadoEn: nowIso()}, {merge: true});
+      try { const s = await VT.db.collection('vta_org').get(); S.orgs = s.docs.map(q => Object.assign({id: q.id}, q.data())); } catch (e) {} }); }
 async function cargarFotos(v) { const box = document.querySelector('[data-vtfotos="' + v.id + '"]'); if (!box) return;
   for (const p of (v.fotos || []).slice(0, 8)) { try { const u = await VT.verFoto(p); const im = document.createElement('img'); im.src = u; im.alt = 'Foto del vehículo'; box.appendChild(im); } catch (e) {} } }
 
@@ -518,6 +563,9 @@ document.addEventListener('click', async e => {
   if (d.vttab) { S.tabE = d.vttab; pintar(); return; }
   if (d.vtnew !== undefined) { modal('Nueva venta', formNueva(), o => crearNueva(o), {ok: 'Crear expediente'}); return; }
   if (d.vtveh !== undefined) { verVeh(d.vtveh); return; }
+  if (d.vtinv) { S.tabInv = d.vtinv; pintar(); return; }
+  if (d.vtali) { verAli(d.vtali); return; }
+  if (d.vtvdoc) { try { const u = await VT.verFoto(d.vtvdoc); const a = document.createElement('a'); a.href = u; a.download = d.vtvn || 'documento'; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove(); } catch (x) { toast('No se pudo abrir el documento.'); } return; }
   if (d.vtpend !== undefined) { const i = +d.vtpend, x = ((S.pend || {}).items || {})[i] || {};
     modal('Decisión pendiente', nota(esc(VT.PENDIENTES_DEF[i][1])) + grid(fld('estado', 'Estado', {t: 'sel', v: x.estado || 'ABIERTO', op: [['ABIERTO', 'Por definir'], ['DEFINIDO', 'Definido']]})) + fld('nota', 'Qué se decidió o qué falta', {t: 'area', v: x.nota}),
       async o => { await VT.db.collection('vta_config').doc('pendientes').set({items: {[i]: {estado: o.estado, nota: o.nota, por: S.actor.email, en: nowIso()}}}, {merge: true}); }); return; }

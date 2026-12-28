@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Fm6TtQQbo31kGTTcfzwe5e8jTWlXsazE5n9czmw1hQg=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-o35+Ndkycvr2/oWAEGfIGLGf0ZxYjOeRx8WSw1jlGvw=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Simulador Llévatelo</title>
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icono-32.png"><link rel="icon" type="image/png" sizes="192x192" href="/icono-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#0047FF">
@@ -12,8 +12,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-<script src="ventas/vt-core.js?v=2" defer></script><script src="ventas/vt-ui.js?v=1" defer></script>
-<link rel="stylesheet" href="ventas/vt.css?v=1">
+<script src="ventas/vt-core.js?v=3" defer></script><script src="ventas/vt-ui.js?v=2" defer></script><script src="ventas/portal.js?v=1" defer></script>
+<link rel="stylesheet" href="ventas/vt.css?v=1"><link rel="stylesheet" href="ventas/portal.css?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -259,6 +259,8 @@ dialog::backdrop{background:rgba(25,25,91,.55)}
       <label class="fld">Nombre comercial<input id="coNombre" required placeholder="Ej.: XYZ Motors"></label>
       <label class="fld">Dirección<input id="coDir" required placeholder="Ciudad, zona y dirección"></label>
       <label class="fld">Red social o página web<input id="coRed" required placeholder="Ej.: @xyzmotors o www.xyzmotors.com"></label>
+      <div class="grid2"><label class="fld">RIF jurídico<input id="coRif" required placeholder="J-12345678-9"></label><label class="fld">Ciudad principal<input id="coCiudad" required placeholder="Ej.: Barquisimeto"></label></div>
+      <div class="grid2"><label class="fld">Representante legal<input id="coRep" required placeholder="Nombre completo"></label><label class="fld">Cédula del representante<input id="coRepCi" required placeholder="V-12345678"></label></div>
       <div class="grid2"><label class="fld">Persona de contacto<input id="coContacto" required autocomplete="name"></label><label class="fld">Teléfono de contacto<input id="coTel" required inputmode="tel" placeholder="0412-0000000"></label></div>
       <p class="msg" id="coMsg" role="alert"></p>
       <button class="btn" type="submit" style="width:100%">Enviar solicitud de afiliación</button>
@@ -1009,15 +1011,17 @@ $('logoutBtn').addEventListener('click', () => auth.signOut());
 $('companyForm').addEventListener('submit', async e => { e.preventDefault(); msg('coMsg');
   const v = id => $(id).value.trim();
   const d = {razonSocial: v('coRazon'), nombre: v('coNombre'), direccion: v('coDir'), red: v('coRed'), contacto: v('coContacto'), telefono: v('coTel')};
-  const miss = [['razonSocial', 'razón social'], ['nombre', 'nombre comercial'], ['direccion', 'dirección'], ['red', 'red social o página'], ['contacto', 'persona de contacto'], ['telefono', 'teléfono']].filter(x => !d[x[0]]).map(x => x[1]);
+  const ex = {rif: v('coRif').toUpperCase(), ciudad: v('coCiudad'), repNombre: v('coRep'), repCedula: v('coRepCi')};
+  const miss = [['razonSocial', 'razón social'], ['nombre', 'nombre comercial'], ['direccion', 'dirección'], ['red', 'red social o página'], ['contacto', 'persona de contacto'], ['telefono', 'teléfono']].filter(x => !d[x[0]]).map(x => x[1]).concat([['rif', 'RIF'], ['ciudad', 'ciudad'], ['repNombre', 'representante legal'], ['repCedula', 'cédula del representante']].filter(x => !ex[x[0]]).map(x => x[1]));
   if (miss.length) return msg('coMsg', 'Falta: ' + miss.join(', ') + '.');
   Object.assign(d, {email: U.user.email, estado: 'pendiente', creado: TS(), nota: ''});
+  try { await db.collection('vta_org').doc(U.user.uid).set(Object.assign({}, ex, {nombre: d.nombre, razonSocial: d.razonSocial, email: (U.user.email || '').toLowerCase(), telefono: d.telefono, direccion: d.direccion, red: d.red, contacto: d.contacto, actualizado: new Date().toISOString()}), {merge: true}); } catch(err){}
   try { await db.collection('dealers').doc(U.user.uid).set(d); } catch(err){ msg('coMsg', errText(err)); } });
 
 /* ---------- estado de la sesión ---------- */
 function stopAll(){ for (const f of U.unsub) try { f(); } catch(e) {} U.unsub = []; }
 async function onUser(user){
-  stopAll(); if (window.VTUI) VTUI.desmontar(); ventasK = ''; if ($('vtroot')) $('vtroot').innerHTML = '';
+  stopAll(); if (window.PT) PT.desmontar(); if (window.VTUI) VTUI.desmontar(); ventasK = ''; if ($('vtroot')) $('vtroot').innerHTML = '';
   Object.assign(U, {user, admin: false, dealer: null, dealers: {}, props: [], admins: [], view: null});
   $('userBox').hidden = !user; $('tabs').hidden = true;
   if (!user){ $('heroText').textContent = 'Ingresa o regístrate para usar el simulador de financiamiento de Llévatelo.'; document.querySelector('.authtabs button[data-a=login]').click(); $('liPass').value = ''; $('saveBtn').hidden = true; $('dealer').readOnly = false; $('dealer').value = ''; show('v-auth'); return; }
@@ -1057,6 +1061,7 @@ function dealerRoute(){
   const d = U.dealer;
   if (!d){ $('heroText').textContent = 'Último paso: cuéntanos de tu empresa.'; show('v-company'); return; }
   if (d.estado !== 'aprobado'){
+    if (window.PT) PT.desmontar();
     if (propsUnsub){ propsUnsub(); propsUnsub = null; }
     const t = {pendiente: ['Tu solicitud está en revisión', 'Llévatelo está revisando los datos de <b>' + esc(d.nombre) + '</b>. Cuando aprueben tu afiliación, esta página se actualizará sola y podrás usar la calculadora.'],
       rechazado: ['Tu solicitud no fue aprobada', 'Comunícate con Llévatelo para más información.'], suspendido: ['Tu acceso está suspendido', 'Comunícate con Llévatelo para reactivarlo.']}[d.estado] || ['Cuenta en revisión', ''];
@@ -1066,6 +1071,8 @@ function dealerRoute(){
   $('heroText').textContent = d.nombre + ' · detalla el precio del vehículo, lo que tiene el cliente de inicial y el plazo a convenir.';
   if (!$('dealer').value) $('dealer').value = d.nombre; if (!$('asesor').value) $('asesor').value = d.contacto || '';
   if (!propsUnsub){ propsUnsub = db.collection('propuestas').where('uid', '==', U.user.uid).onSnapshot(s => { U.props = s.docs.map(x => Object.assign({id: x.id}, x.data())); if (U.view === 'v-mis') renderMis(); }, () => {}); U.unsub.push(() => { if (propsUnsub){ propsUnsub(); propsUnsub = null; } }); }
+  if (!window.PT && !dealerRoute.esperado){ dealerRoute.esperado = true; return setTimeout(dealerRoute, 600); }
+  if (window.PT) { PT.montar({user: U.user, dealer: d, firebase, go}); $('saveBtn').hidden = false; return; }
   if (!U.view || !tabsFor().some(t => t[0] === U.view)) go(new URLSearchParams(location.search).get('exp') ? 'v-ventas' : 'v-sim'); else renderTabs();
   $('saveBtn').hidden = false;
 }
