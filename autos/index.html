@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vehículos disponibles · Llévatelo</title><meta name="description" content="Vehículos de concesionarios aliados con financiamiento Llévatelo.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../ventas/vt.css?v=1">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
+<script src="../ventas/vt-page.js?v=1"></script>
+</head><body class="vtpage">
+<header class="vtph"><div class="in"><img src="../credito-cobranza/logo.png" alt="Llévatelo"><p>Vehículos con financiamiento</p></div></header>
+<main class="vtpm vt">
+  <h1 style="font-size:26px;margin:6px 0 4px">Vehículos disponibles</h1>
+  <p class="vtmut" style="margin:0 0 16px">Unidades de nuestros concesionarios aliados. Pregunta por el financiamiento Llévatelo en el concesionario.</p>
+  <div class="vtbar"><label class="vtsearch"><span class="vh">Buscar</span><input id="q" type="search" placeholder="Buscar marca o modelo"></label>
+    <select id="fc" aria-label="Condición"><option value="">Nuevos y usados</option><option value="NUEVO">0 km</option><option value="USADO">Usados</option></select>
+    <select id="fo" aria-label="Orden"><option value="rec">Más recientes</option><option value="pa">Precio: menor a mayor</option><option value="pd">Precio: mayor a menor</option></select></div>
+  <div class="vtautos" id="list"><p class="vtmut">Cargando…</p></div>
+</main>
+<script>
+(function(){
+const {$, esc} = VTP; const fb = VTP.init(), db = fb.firestore();
+const BK = 'llevatelo-aliados.firebasestorage.app', url = p => 'https://firebasestorage.googleapis.com/v0/b/' + BK + '/o/' + encodeURIComponent(p) + '?alt=media';
+const money = v => '$' + (+v || 0).toLocaleString('es-VE', {maximumFractionDigits: 0});
+let xs = [];
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function pintar() { let a = xs.slice(); const q = norm($('q').value), c = $('fc').value, o = $('fo').value;
+  if (q) a = a.filter(x => norm([x.marca, x.modelo, x.version, x.anio].join(' ')).includes(q)); if (c) a = a.filter(x => x.condicion === c);
+  a.sort((x, y) => o === 'pa' ? x.precio - y.precio : o === 'pd' ? y.precio - x.precio : String(y.publicado).localeCompare(String(x.publicado)));
+  $('list').innerHTML = a.map(x => `<article class="vtauto"><div class="ph" role="img" aria-label="${esc(x.marca + ' ' + x.modelo)}" style="${(x.fotos || [])[0] ? `background-image:url('${url(x.fotos[0])}')` : ''}"></div>
+    <div class="bd"><h3>${esc(x.marca)} ${esc(x.modelo)}</h3><span class="mt">${esc([x.version, x.anio, x.condicion === 'NUEVO' ? '0 km' : 'Usado', x.km ? (+x.km).toLocaleString('es-VE') + ' km' : '', x.color].filter(Boolean).join(' · '))}</span>
+    ${x.desc ? `<span class="mt">${esc(x.desc)}</span>` : ''}<span class="mt">${esc(x.aliado || '')}</span><span class="pr">${money(x.precio)}</span></div></article>`).join('') || '<p class="vtmut">No hay vehículos con esos filtros.</p>'; }
+['q', 'fc', 'fo'].forEach(id => $(id).addEventListener('input', pintar));
+db.collection('vta_pub').get().then(s => { xs = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => { $('list').innerHTML = '<p class="vtmut">El catálogo no está disponible en este momento.</p>'; });
+})();
+</script>
+</body></html>

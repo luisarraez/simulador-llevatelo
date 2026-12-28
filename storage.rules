@@ -1,0 +1,41 @@
+rules_version = '2';
+// Archivos de Ventas. Las fotos públicas del catálogo (pub/) se leen sin sesión; todo lo demás pide permiso.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function fs(p) { return firestore.get(/databases/(default)/documents/$(p)).data; }
+    function existe(p) { return firestore.exists(/databases/(default)/documents/$(p)); }
+    function email() { return request.auth.token.email.lower(); }
+    function dom() { return request.auth != null && request.auth.token.email is string && request.auth.token.email_verified == true && email().matches('^[^@]+@llevatelo[.]com[.]ve$'); }
+    function sup() { return dom() && email() == 'luis@llevatelo.com.ve'; }
+    function perfil() { return fs(/cyc_perfiles/$(email())); }
+    function mod(m) { return sup() || (dom() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && (perfil().superadmin == true || m in perfil().modulos)); }
+    function interno() { return mod('cobranza') || mod('credito') || mod('admin') || mod('finanzas') || mod('comercial') || mod('legal') || mod('mercadeo') || mod('operaciones'); }
+    function aliado() { return request.auth != null && existe(/dealers/$(request.auth.uid)) && fs(/dealers/$(request.auth.uid)).estado == 'aprobado'; }
+    function exp(e) { return fs(/vta_exp/$(e)); }
+    function aliadoDe(e) { return aliado() && exp(e).orgId == request.auth.uid; }
+    function clienteDe(e) { return request.auth != null && request.auth.token.email is string && request.auth.token.email_verified == true && exp(e).clienteEmail == email(); }
+    function grantDe(e) { return request.auth != null && existe(/vta_grant/$(request.auth.uid)) && fs(/vta_grant/$(request.auth.uid)).exp == e && request.time.toMillis() < fs(/vta_grant/$(request.auth.uid)).venceMs; }
+    function archivo() { return request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('application/pdf|image/(jpeg|png|webp|heic|heif)'); }
+    function visible(e, t, quien) { return existe(/vta_exp/$(e)/docs/$(t)) && quien in fs(/vta_exp/$(e)/docs/$(t)).vis; }
+
+    match /ventas/{e}/prov/{u}/{f} {
+      allow read: if interno() || (request.auth != null && request.auth.uid == u && grantDe(e));
+      allow create: if request.auth != null && request.auth.uid == u && grantDe(e) && archivo();
+    }
+    match /ventas/{e}/{t}/{f} {
+      allow read: if interno() || (aliadoDe(e) && visible(e, t, 'ALIADO')) || (clienteDe(e) && visible(e, t, 'CLIENTE'))
+        || (grantDe(e) && t in fs(/vta_grant/$(request.auth.uid)).tipos);
+      allow create: if archivo() && (interno() || aliadoDe(e) || clienteDe(e));
+    }
+    match /veh/{v}/{rest=**} {
+      allow read: if interno() || (aliado() && fs(/vta_veh/$(v)).orgId == request.auth.uid);
+      allow create: if request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('image/.*')
+        && (mod('mercadeo') || (aliado() && (!existe(/vta_veh/$(v)) || fs(/vta_veh/$(v)).orgId == request.auth.uid)));
+    }
+    match /pub/{v}/{f} {
+      allow read: if true;
+      allow create: if mod('mercadeo') && request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('image/.*');
+    }
+    match /{all=**} { allow read, write: if false; }
+  }
+}

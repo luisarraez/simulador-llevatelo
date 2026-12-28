@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mi solicitud · Llévatelo</title><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../ventas/vt.css?v=1">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script src="../ventas/vt-page.js?v=1"></script><script src="../ventas/vt-core.js?v=1"></script><script src="../ventas/vt-ui.js?v=1"></script>
+</head><body class="vtpage">
+<header class="vtph"><div class="in"><img src="../credito-cobranza/logo.png" alt="Llévatelo"><p id="who"></p><button id="salir" hidden>Salir</button></div></header>
+<main class="vtpm">
+  <section class="vtpc narrow vt" id="login" hidden>
+    <h1>Tu solicitud de financiamiento</h1>
+    <p class="lead">Entra con el correo que le diste a tu concesionario. Te enviaremos un enlace para entrar, sin contraseña.</p>
+    <form id="lf" novalidate><label class="vtf" for="em"><span>Tu correo</span><input id="em" type="email" autocomplete="email" required></label>
+    <p style="margin:14px 0 0"><button class="vtb" type="submit" id="lb">Enviarme el enlace</button></p></form>
+    <p class="vtpmsg" id="lm" role="status" hidden></p>
+  </section>
+  <section class="vtpc" id="app" hidden><div id="vtroot"></div></section>
+  <p class="vtpc narrow" id="cargando">Cargando…</p>
+</main>
+<script>
+(function(){
+const {$, esc, err} = VTP; const fb = VTP.init(), auth = fb.auth();
+const vista = v => { ['login', 'app', 'cargando'].forEach(x => $(x).hidden = x !== v); };
+const msg = (t, ok) => { $('lm').textContent = t; $('lm').className = 'vtpmsg ' + (ok ? 'ok' : 'bad'); $('lm').hidden = !t; };
+$('lf').addEventListener('submit', async e => { e.preventDefault(); const em = $('em').value.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return msg('Revisa el correo.');
+  $('lb').disabled = true;
+  try { await auth.sendSignInLinkToEmail(em, {url: location.origin + location.pathname + location.search, handleCodeInApp: true});
+    try { localStorage.setItem('vt_cli_email', em); } catch (x) {}
+    msg('Listo. Revisa tu correo ' + em + ' y abre el enlace desde este mismo dispositivo.', true); }
+  catch (x) { msg(err(x)); } $('lb').disabled = false; });
+$('salir').onclick = () => auth.signOut();
+(async () => {
+  if (auth.isSignInWithEmailLink(location.href)) {
+    let em = ''; try { em = localStorage.getItem('vt_cli_email') || ''; } catch (x) {}
+    if (!em) em = (prompt('Confirma tu correo para entrar') || '').trim().toLowerCase();
+    try { await auth.signInWithEmailLink(em, location.href); const u = new URL(location.href); ['apiKey', 'oobCode', 'mode', 'lang'].forEach(k => u.searchParams.delete(k)); history.replaceState(null, '', u.pathname + u.search); }
+    catch (x) { vista('login'); msg(err(x)); }
+  }
+  auth.onAuthStateChanged(u => {
+    if (!u || !u.email) { if (window.VTUI) VTUI.desmontar(); $('who').textContent = ''; $('salir').hidden = true; vista('login'); return; }
+    $('who').textContent = u.email; $('salir').hidden = false; vista('app');
+    VTUI.montar($('vtroot'), {modo: 'cliente', firebase: fb, actor: {tipo: 'cliente', uid: u.uid, email: u.email.toLowerCase(), nombre: u.email, roles: ['CLIENTE']}});
+  });
+})();
+})();
+</script>
+</body></html>

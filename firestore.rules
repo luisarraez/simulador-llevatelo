@@ -101,7 +101,7 @@ service cloud.firestore {
     // Quien solo tiene Cumplimiento ve solo ese módulo: no lee cartera, pagos, gestiones ni configuración.
     function cycOper() { return cycMod('cobranza') || cycMod('credito') || cycMod('admin') || cycMod('finanzas'); }
     function cycCob() { return cycMod('cobranza') || cycMod('admin'); }
-    function cycModsOk(l) { return l is list && l.size() <= 5 && l.toSet().difference(['cobranza', 'credito', 'admin', 'finanzas', 'cumplimiento'].toSet()).size() == 0; }
+    function cycModsOk(l) { return l is list && l.size() <= 9 && l.toSet().difference(['cobranza', 'credito', 'admin', 'finanzas', 'cumplimiento', 'comercial', 'legal', 'mercadeo', 'operaciones'].toSet()).size() == 0; }
 
     match /cyc_perfiles/{e} {
       allow read: if cycActivo() || (cycCorp() && e == email());
@@ -227,6 +227,127 @@ service cloud.firestore {
           || (request.resource.data.estado == 'aprobado' && (email() == 'luis@llevatelo.com.ve' || (!exists(cycIdx()) && existsAfter(cycIdx())))));
       allow update: if cycSuper() || (cycCorp() && resource.data.email == email() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ultimo']));
       allow delete: if cycSuper();
+    }
+
+    // ===================== VENTAS (vta_) =====================
+    // Personal interno con acceso a Ventas: módulos operativos y las áreas de Ventas (no Cumplimiento solo)
+    function vtaInt() { return cycOper() || cycMod('comercial') || cycMod('legal') || cycMod('mercadeo') || cycMod('operaciones'); }
+    function vtaAdm() { return cycSuper() || cycMod('admin'); }
+    function vtaExp(id) { return get(/databases/$(database)/documents/vta_exp/$(id)).data; }
+    function vtaAli(e) { return isApproved() && e.orgId == request.auth.uid; }
+    function vtaCli(e) { return signedIn() && verified() && e.clienteEmail is string && email() == e.clienteEmail; }
+    function vtaParte(id) { return vtaInt() || vtaAli(vtaExp(id)) || vtaCli(vtaExp(id)); }
+    function vtaNoAnon() { return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous'; }
+    function vtaGrant() { return request.auth != null && exists(/databases/$(database)/documents/vta_grant/$(request.auth.uid)); }
+    function vtaG() { return get(/databases/$(database)/documents/vta_grant/$(request.auth.uid)).data; }
+    function vtaGrantDe(id) { return vtaGrant() && vtaG().exp == id && request.time.toMillis() < vtaG().venceMs
+      && get(/databases/$(database)/documents/vta_tokens/$(vtaG().tok)).data.revocado == false; }
+    // documentos que puede cargar cada parte, y los que no requieren revisión
+    function vtaDocsAli() { return ['CED_COMP', 'RIF_COMP', 'CERT_ING', 'CONST_TRAB', 'EDO_CTA', 'ISLR', 'CARTA_ISLR', 'REF_BANC', 'LIC_COND', 'CERT_MED', 'CED_CONY', 'RIF_CONY', 'SENT_DIV', 'ACTA_CONST', 'RIF_EMP', 'CED_REP', 'PODER_REP', 'TER_CED', 'TER_RIF',
+      'CERT_ORIGEN', 'FACTURA', 'TITULO', 'PROFORMA', 'CERTICAR', 'VEND_CED', 'VEND_RIF', 'VEND_CED_CONY', 'VEND_RIF_CONY', 'VEND_ACTA', 'VEND_RIF_EMP', 'VEND_CED_REP', 'VEND_PODER', 'COMP_INICIAL', 'FOTO_ENTREGA']; }
+    function vtaDocsCli() { return ['CED_COMP', 'RIF_COMP', 'CERT_ING', 'CONST_TRAB', 'EDO_CTA', 'ISLR', 'CARTA_ISLR', 'REF_BANC', 'LIC_COND', 'CERT_MED', 'CED_CONY', 'RIF_CONY', 'SENT_DIV', 'ACTA_CONST', 'RIF_EMP', 'CED_REP', 'PODER_REP']; }
+    function vtaSinRev() { return ['REF_BANC', 'LIC_COND', 'CERT_MED', 'COMP_INICIAL', 'FOTO_ENTREGA']; }
+    function vtaDocOk(t) { return request.resource.data.estado == 'CARGADO' || (t in vtaSinRev() && request.resource.data.estado == 'VALIDADO'); }
+
+    match /vta_exp/{id} {
+      allow read: if vtaInt() || vtaAli(resource.data) || vtaCli(resource.data);
+      allow create: if (vtaInt() || (isApproved() && request.resource.data.orgId == request.auth.uid))
+        && request.resource.data.id == id && id.matches('^LV-[0-9]{4}-[0-9]{6}$') && request.resource.data.creadoPor == email();
+      allow update: if request.resource.data.id == resource.data.id && request.resource.data.orgId == resource.data.orgId && (
+        vtaInt()
+        || (vtaAli(resource.data) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'orgId', 'creado', 'creadoPor']))
+        || (vtaCli(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resumen', 'actualizado'])));
+      allow delete: if false;
+
+      match /d/{n} {
+        allow read: if vtaParte(id);
+        allow write: if vtaInt()
+          || (vtaAli(vtaExp(id)) && (n in ['envio', 'gps', 'liqacuse', 'entrega'] || (n in ['valaseg', 'segsol', 'gpsorden', 'finval'] && request.resource.data.estado == 'ANULADO')))
+          || (vtaCli(vtaExp(id)) && n == 'aceptacion')
+          || (n == 'gpsorden' && vtaGrantDe(id) && vtaG().rol == 'TRACKER' && resource != null
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fechaPropuesta', 'fechaPropuestaEn']));
+      }
+      match /docs/{t} {
+        allow read: if vtaParte(id) || (vtaGrantDe(id) && t in vtaG().tipos);
+        allow write: if vtaInt()
+          || (vtaAli(vtaExp(id)) && t in vtaDocsAli() && vtaDocOk(t))
+          || (vtaCli(vtaExp(id)) && t in vtaDocsCli() && vtaDocOk(t));
+      }
+      match /pagos/{p} {
+        allow read: if vtaParte(id);
+        allow create: if vtaInt() || (vtaAli(vtaExp(id)) && request.resource.data.concepto == 'INICIAL' && request.resource.data.estado == 'REPORTADO' && money(request.resource.data.monto));
+        allow update: if vtaInt();
+        allow delete: if false;
+      }
+      match /tablas/{t} {
+        allow read: if vtaParte(id);
+        allow write: if vtaInt();
+      }
+      match /cotiz/{k} {
+        allow read: if vtaParte(id);
+        allow write: if vtaInt() || (vtaAli(vtaExp(id)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']) && request.resource.data.estado == 'ANULADA');
+      }
+      match /firmas/{f} {
+        allow read: if vtaParte(id);
+        allow create: if vtaCli(vtaExp(id)) && f in ['ORIGEN', 'DATOS', 'DIVISAS'] && request.resource.data.email == email() && request.resource.data.decl == f;
+        allow update, delete: if false;
+      }
+      match /ev/{e} {
+        allow read: if vtaInt();
+        allow create: if vtaParte(id) && request.resource.data.por == email() && str(request.resource.data.detalle, 1000);
+        allow update, delete: if false;
+      }
+      match /resp/{r} {
+        allow read: if vtaInt() || (vtaGrantDe(id) && resource.data.uid == request.auth.uid);
+        allow create: if vtaGrantDe(id) && request.resource.data.uid == request.auth.uid && request.resource.data.rol == vtaG().rol
+          && request.resource.data.tipo in ['COT_VEH', 'COT_VIDA', 'CONST_CONTRAT', 'POL_VEH', 'POL_VIDA', 'GPS_INSTALACION', 'GPS_FECHA'] && str(request.resource.data.nota, 1500);
+        allow update, delete: if false;
+      }
+    }
+    match /vta_veh/{v} {
+      allow read: if vtaInt() || (isApproved() && resource.data.orgId == request.auth.uid);
+      allow create: if isApproved() && request.resource.data.orgId == request.auth.uid && request.resource.data.estado in ['BORRADOR', 'EN_REVISION'];
+      allow update: if vtaInt() || (isApproved() && resource.data.orgId == request.auth.uid && request.resource.data.orgId == resource.data.orgId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['publicado', 'revisadoPor', 'revisadoEn'])
+        && (request.resource.data.estado in ['BORRADOR', 'EN_REVISION', 'RESERVADO', 'VENDIDO', 'APROBADO'] || request.resource.data.estado == resource.data.estado));
+      allow delete: if false;
+    }
+    match /vta_pub/{v} {
+      allow read: if true;
+      allow write: if cycMod('mercadeo');
+    }
+    match /vta_org/{u} {
+      allow read: if vtaInt() || (signedIn() && request.auth.uid == u);
+      allow write: if cycSuper() || (isApproved() && request.auth.uid == u);
+    }
+    match /vta_config/{k} {
+      allow read: if vtaInt() || (k == 'general' && vtaNoAnon()) || (k == 'contador' && isApproved());
+      allow write: if (k == 'general' && vtaAdm()) || (k == 'pendientes' && vtaInt())
+        || (k == 'contador' && (vtaInt() || isApproved()) && request.resource.data.keys().hasOnly(['n'])
+            && request.resource.data.n == (resource == null ? 1 : resource.data.n + 1));
+    }
+    match /vta_outbox/{m} {
+      allow get: if resource == null || vtaInt();
+      allow list: if vtaInt();
+      allow create: if (vtaInt() || vtaParte(request.resource.data.exp) || vtaGrantDe(request.resource.data.exp))
+        && request.resource.data.estado in ['PENDIENTE', 'SIN_DESTINATARIO'] && str(request.resource.data.asunto, 300) && str(request.resource.data.cuerpo, 4000)
+        && request.resource.data.rol is string && request.resource.data.rol.size() < 20;
+      allow update, delete: if false;
+    }
+    match /vta_tokens/{t} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create, update: if vtaInt();
+    }
+    match /vta_grant/{u} {
+      allow get: if request.auth != null && request.auth.uid == u;
+      allow create, update: if request.auth != null && request.auth.uid == u
+        && get(/databases/$(database)/documents/vta_tokens/$(request.resource.data.tok)).data.exp == request.resource.data.exp
+        && get(/databases/$(database)/documents/vta_tokens/$(request.resource.data.tok)).data.rol == request.resource.data.rol
+        && get(/databases/$(database)/documents/vta_tokens/$(request.resource.data.tok)).data.tipos == request.resource.data.tipos
+        && get(/databases/$(database)/documents/vta_tokens/$(request.resource.data.tok)).data.venceMs == request.resource.data.venceMs
+        && get(/databases/$(database)/documents/vta_tokens/$(request.resource.data.tok)).data.revocado == false
+        && request.time.toMillis() < request.resource.data.venceMs;
     }
 
     // Todo lo demás, cerrado

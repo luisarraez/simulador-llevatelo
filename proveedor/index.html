@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solicitud de Llévatelo · Proveedores</title><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../ventas/vt.css?v=1">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script src="../ventas/vt-page.js?v=1"></script><script src="../ventas/vt-core.js?v=1"></script>
+</head><body class="vtpage">
+<header class="vtph"><div class="in"><img src="../credito-cobranza/logo.png" alt="Llévatelo"><p>Enlace seguro para proveedores</p></div></header>
+<main class="vtpm vt"><section class="vtpc" id="box"><p>Verificando el enlace…</p></section></main>
+<script>
+(function(){
+const {$, esc, err} = VTP; const fb = VTP.init(), auth = fb.auth(), db = fb.firestore(), st = fb.storage();
+const tok = new URLSearchParams(location.search).get('t') || '';
+const box = $('box'); let T = null, grant = null;
+const money = VT.money, dmy = VT.dmy, fh = VT.fh;
+const fail = t => { box.innerHTML = `<h1>No se puede abrir</h1><p class="lead">${esc(t)}</p><p class="vtmut">Si crees que es un error, responde el correo de Llévatelo que te envió este enlace.</p>`; };
+const TIPOS = {SEGUROS: [['COT_VEH', 'Cotización del seguro del vehículo', true], ['COT_VIDA', 'Cotización del seguro de vida', true], ['CONST_CONTRAT', 'Constancia de contratación', false], ['POL_VEH', 'Póliza del vehículo emitida', false], ['POL_VIDA', 'Póliza de vida emitida', false]],
+  TRACKER: [['GPS_INSTALACION', 'Soporte de la instalación del GPS', false]]};
+async function entrar() {
+  if (!/^[a-f0-9]{48}$/.test(tok)) return fail('El enlace está incompleto.');
+  try { if (!auth.currentUser) await auth.signInAnonymously(); }
+  catch (e) { return fail(e.code === 'auth/operation-not-allowed' || e.code === 'auth/admin-restricted-operation' ? 'El acceso para proveedores todavía no está habilitado.' : err(e)); }
+  try { const s = await db.collection('vta_tokens').doc(tok).get(); if (!s.exists) return fail('El enlace no existe.'); T = s.data(); }
+  catch (e) { return fail('El enlace no es válido.'); }
+  if (T.revocado) return fail('Este enlace fue anulado por Llévatelo.'); if (Date.now() > T.venceMs) return fail('Este enlace venció el ' + dmy(T.vence.slice(0, 10)) + '.');
+  const uid = auth.currentUser.uid;
+  grant = {tok, exp: T.exp, rol: T.rol, tipos: T.tipos || [], venceMs: T.venceMs, en: new Date().toISOString()};
+  try { await db.collection('vta_grant').doc(uid).set(grant); } catch (e) { return fail('No se pudo validar el enlace.'); }
+  pintar();
+}
+function dl(arr) { return `<dl class="vtdl">${arr.filter(x => x[1] != null && x[1] !== '').map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`; }
+async function pintar() {
+  const p = T.paquete || {}, v = p.vehiculo || {}, u = p.ubicacion || {}, c = p.comprador || {};
+  let docs = '';
+  for (const d of (T.docs || [])) { try { const s = await db.collection('vta_exp').doc(T.exp).collection('docs').doc(d.tipo).get(); const x = s.data() || {}; const ver = (x.versiones || []).find(z => z.v === d.v) || (x.versiones || []).slice(-1)[0];
+    if (ver) docs += `<li><div class="vtrm"><b>${esc((VT.DOC[d.tipo] || {}).nombre || d.tipo)}</b><span class="vtfiles">${ver.archivos.map((a, i) => `<button class="vtlink" data-p="${esc(a.path)}" data-n="${esc(a.nombre)}">${esc(a.nombre)}</button>`).join('')}</span></div></li>`; } catch (e) {} }
+  const tipos = TIPOS[T.rol] || [];
+  box.innerHTML = `<h1>${T.rol === 'SEGUROS' ? 'Solicitud de cotización y emisión de seguros' : 'Solicitud de instalación de GPS'}</h1><p class="lead">Expediente ${esc(T.exp)} · este enlace vence el ${esc(dmy(T.vence.slice(0, 10)))}.</p>
+    <section class="vtsec"><h3>Vehículo</h3>${dl([['Marca', v.marca], ['Modelo', v.modelo], ['Versión', v.version], ['Año', v.anio], ['Condición', v.condicion === 'NUEVO' ? '0 km' : 'Usado'], ['Serial', v.serial], ['Placa', v.placa], ['Color', v.color]])}</section>
+    <section class="vtsec"><h3>Ubicación y contacto</h3>${dl([['Dirección', u.direccion], ['Google Maps', u.maps], ['Contacto', u.contacto], ['Teléfono', u.telefono], ['Notas', u.notas]])}</section>
+    ${T.rol === 'SEGUROS' ? `<section class="vtsec"><h3>Asegurado</h3>${dl([['Nombre', c.nombre], ['Cédula o RIF', c.cedula], ['Fecha de nacimiento', dmy(c.nacimiento)], ['Correo', c.email], ['Teléfono', c.telefono], ['Valor asegurable', money((p.valorAsegurable || {}).monto)], ['Beneficiario del seguro de vida', p.beneficiarioVida]])}</section>` : `<section class="vtsec"><h3>Servicio</h3>${dl([['Años de servicio GPS', p.anosServicio]])}</section>`}
+    ${docs ? `<section class="vtsec"><h3>Documentos autorizados</h3><ul class="vttl">${docs}</ul></section>` : ''}
+    <section class="vtsec"><h3>Responder a Llévatelo</h3>
+      <form id="rf" novalidate><div class="vtg">
+        <label class="vtf"><span>Qué envías</span><select name="tipo">${tipos.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}${T.rol === 'TRACKER' ? '<option value="GPS_FECHA">Fecha propuesta de instalación</option>' : ''}</select></label>
+        ${T.rol === 'SEGUROS' ? '<label class="vtf"><span>Aseguradora</span><input name="aseguradora" maxlength="80"></label><label class="vtf"><span>Prima anual (USD)</span><input name="monto" type="number" step="0.01" min="0"></label>' : '<label class="vtf"><span>Fecha</span><input name="fecha" type="date"></label>'}
+      </div><label class="vtf w vtfile"><span>Archivo (PDF o imagen)</span><input name="arch" type="file" accept="application/pdf,image/*" multiple></label>
+      <label class="vtf w"><span>Comentario</span><textarea name="nota" rows="3" maxlength="1500"></textarea></label>
+      <p><button class="vtb" type="submit">Enviar a Llévatelo</button></p><p class="vtpmsg" id="rm" role="status" hidden></p></form></section>
+    <section class="vtsec"><h3>Lo que ya enviaste</h3><ul class="vttl" id="env"><li class="vtmut">Nada todavía.</li></ul></section>`;
+  cargarEnviados();
+}
+async function cargarEnviados() { try { const q = await db.collection('vta_exp').doc(T.exp).collection('resp').where('uid', '==', auth.currentUser.uid).get();
+  const xs = q.docs.map(d => d.data()).sort((a, b) => String(b.en).localeCompare(String(a.en)));
+  if (xs.length) $('env').innerHTML = xs.map(r => `<li><div class="vtrm"><b>${esc(r.tipo === 'GPS_FECHA' ? 'Fecha propuesta: ' + dmy(r.fecha) : (VT.DOC[r.tipo] || {}).nombre || r.tipo)}</b><small>${esc(fh(r.en))}${r.monto ? ' · ' + money(r.monto) : ''}${r.nota ? ' · ' + esc(r.nota) : ''}</small></div></li>`).join(''); } catch (e) {} }
+document.addEventListener('click', async e => { const b = e.target.closest('[data-p]'); if (!b) return;
+  try { const t = await auth.currentUser.getIdToken(); const r = await fetch('https://firebasestorage.googleapis.com/v0/b/' + st.ref().bucket + '/o/' + encodeURIComponent(b.dataset.p) + '?alt=media', {headers: {Authorization: 'Firebase ' + t}});
+    if (!r.ok) throw new Error(); const u = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = u; a.download = b.dataset.n; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
+  catch (x) { alert('No se pudo descargar el documento.'); } });
+document.addEventListener('submit', async e => { if (e.target.id !== 'rf') return; e.preventDefault(); const f = e.target, m = $('rm'), btn = f.querySelector('button');
+  const tipo = f.tipo.value, files = [...(f.arch.files || [])];
+  const say = (t, ok) => { m.textContent = t; m.className = 'vtpmsg ' + (ok ? 'ok' : 'bad'); m.hidden = false; };
+  if (tipo === 'GPS_FECHA' && !f.fecha.value) return say('Indica la fecha propuesta.');
+  if (tipo !== 'GPS_FECHA' && !files.length) return say('Adjunta el archivo.');
+  if ((tipo === 'COT_VEH' || tipo === 'COT_VIDA') && !(+f.monto.value > 0)) return say('Indica la prima anual.');
+  for (const x of files) { if (x.size > VT.MAX_MB * 1048576) return say(x.name + ' pesa más de ' + VT.MAX_MB + ' MB.'); if (!VT.TIPOS_OK.test(x.type)) return say(x.name + ': usa PDF o imagen.'); }
+  btn.disabled = true; btn.textContent = 'Enviando…';
+  try { const uid = auth.currentUser.uid, arch = [];
+    for (const x of files) { const path = 'ventas/' + T.exp + '/prov/' + uid + '/' + Date.now() + '-' + x.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.\-]+/g, '_').slice(-80);
+      await st.ref(path).put(x, {contentType: x.type, customMetadata: {exp: T.exp, rol: T.rol}}); arch.push({path, nombre: x.name, tipo: x.type, bytes: x.size}); }
+    const r = {uid, rol: T.rol, tipo, archivos: arch, nota: f.nota.value.trim().slice(0, 1500), en: new Date().toISOString()};
+    if (f.monto && f.monto.value) r.monto = +f.monto.value; if (f.aseguradora) r.aseguradora = f.aseguradora.value.trim().slice(0, 80); if (f.fecha && f.fecha.value) r.fecha = f.fecha.value;
+    await db.collection('vta_exp').doc(T.exp).collection('resp').add(r);
+    if (tipo === 'GPS_FECHA') await db.collection('vta_exp').doc(T.exp).collection('d').doc('gpsorden').set({fechaPropuesta: r.fecha, fechaPropuestaEn: r.en}, {merge: true}).catch(() => {});
+    await db.collection('vta_outbox').add({exp: T.exp, plantilla: 'TAREA', rol: 'OPERACIONES', clave: 'RESP_' + tipo, para: [], asunto: '[Llévatelo] Respuesta de ' + (T.rol === 'SEGUROS' ? 'Seguros' : 'Tracker GPS') + ' - ' + T.exp, cuerpo: 'Se recibió por el enlace seguro: ' + (tipo === 'GPS_FECHA' ? 'fecha propuesta de instalación ' + dmy(r.fecha) : (VT.DOC[tipo] || {}).nombre || tipo) + '. Regístralo en el expediente ' + T.exp + '.', estado: 'PENDIENTE', intentos: 0, error: '', creado: r.en, creadoPor: 'proveedor ' + T.rol}).catch(() => {});
+    f.reset(); say('Recibido. Gracias.', true); cargarEnviados(); }
+  catch (x) { console.error(x); say('No se pudo enviar. Intenta de nuevo.'); }
+  btn.disabled = false; btn.textContent = 'Enviar a Llévatelo'; });
+entrar();
+})();
+</script>
+</body></html>

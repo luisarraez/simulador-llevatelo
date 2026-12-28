@@ -61,7 +61,7 @@ function calc(c){
 }
 
 function kpis(){
-  if(soloCump()){$('kpis').innerHTML='';$('npend').hidden=true;const n=anList().length;$('sub').textContent='Cumplimiento · '+n+' '+(n===1?'solicitud':'solicitudes');return}
+  if(soloLim()){$('kpis').innerHTML='';$('npend').hidden=true;if(S.mods.includes('cumplimiento')){const n=anList().length;$('sub').textContent='Cumplimiento · '+n+' '+(n===1?'solicitud':'solicitudes')}else $('sub').textContent='Ventas';return}
   let v=0,nv=0,m=0;S.cred.forEach(c=>{const k=calc(c);v+=k.venc;if(k.venc>0.005)nv++;m+=k.mes});
   const fm=today().slice(0,7),mn=MES[+fm.slice(5,7)-1];
   const cobL=S.pagos.filter(p=>estadoPago(p)==='validado'&&(p.fecha||'').slice(0,7)===fm);
@@ -85,8 +85,8 @@ function who(){
   $('fab').hidden=!(isCob()&&S.loaded&&(S.tab==='cartera'||S.tab==='pagos'));
 }
 
-const VIS={cobranza:['dash','intel','cartera','pagos','reporte'],credito:['credito','intel','cartera'],admin:['dash','intel','cartera','pagos','credito','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','reporte'],cumplimiento:['cumplimiento']};
-const INICIO={cobranza:'cartera',credito:'credito',admin:'cartera',finanzas:'finanzas',cumplimiento:'cumplimiento'};
+const VIS={cobranza:['dash','intel','cartera','pagos','ventas','reporte'],credito:['credito','ventas','intel','cartera'],admin:['dash','intel','cartera','pagos','credito','ventas','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','ventas','reporte'],cumplimiento:['cumplimiento'],comercial:['ventas'],legal:['ventas'],mercadeo:['ventas'],operaciones:['ventas']};
+const INICIO={cobranza:'cartera',credito:'credito',admin:'cartera',finanzas:'finanzas',cumplimiento:'cumplimiento',comercial:'ventas',legal:'ventas',mercadeo:'ventas',operaciones:'ventas'};
 const canScore=()=>(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const GRUPOS=[['venc','Vencidos','var(--red)'],['semana','Vencen en los próximos 7 días','#e0a100'],['luego','Al día','var(--green)'],['pagado','Liquidados','var(--green)'],['sin','Sin plan de cuotas','#9aa0b8']];
 const FILTROS=[['todos','Todos',()=>true],['venc','Vencidos',r=>r.k.grp==='venc'],['singes','Vencidos sin gestión',r=>!!(r.sg&&r.sg.alerta)],['prev','Preventiva',r=>!!r.pv],['legal','Para Legal',r=>!!(r.lg&&!r.lg.ref)],['semana','Esta semana',r=>r.k.grp==='semana'],['prom','Con promesa',r=>!!r.k.prom],['val','Pendiente de registro',r=>r.k.porVal>0],['sinplan','Sin plan de cuotas',r=>r.k.grp==='sin'],['liq','Liquidados',r=>r.k.grp==='pagado'],['ce','Cobro especial',r=>r.c.ce],['vegas','Cartera Vegas',r=>r.c.origen==='Vegas'],['llev','Llévatelo',r=>r.c.origen==='Llévatelo']];
@@ -196,6 +196,15 @@ function reporte(){
   </div></div>`+seccionReportes();
 }
 
+/* ===== Ventas: el módulo vive en ventas/vt-core.js y ventas/vt-ui.js; aquí solo se monta ===== */
+function ventasMontar(){
+  if(!window.VTUI){$('main').innerHTML='<div class="empty"><b>Ventas no cargó</b>Recarga la página.</div>';return}
+  const roles=S.super?Object.keys(VT.ROLES).filter(r=>!['ALIADO','CLIENTE','SISTEMA','SEGUROS','TRACKER'].includes(r)):VT.rolesDeMods(S.mods);
+  const key=S.uid+'|'+roles.join(',');
+  if($('vtroot')&&ventasMontar.k===key)return;
+  ventasMontar.k=key;$('main').innerHTML='<div id="vtroot"></div>';
+  VTUI.montar($('vtroot'),{modo:'interno',firebase,actor:{tipo:'interno',email:S.uid,uid:S.uid,nombre:(S.me||{}).nombre||S.uid,roles,super:!!S.super,rolActivo:(VT.MOD_ROLES[S.role]||[])[0]||''}});
+}
 function render(){
   who();
   document.querySelectorAll('.tab').forEach(b=>{const on=b.dataset.t===S.tab;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1});
@@ -203,6 +212,8 @@ function render(){
   if(!S.loaded)return;kpis();
   const ro='';
   const a=document.activeElement,aid=a&&a.id,pos=a&&a.selectionStart;
+  if(S.tab==='ventas'){ventasMontar();return}
+  if(window.VTUI&&$('vtroot'))VTUI.desmontar();
   $('main').innerHTML=ro+(S.tab==='dash'?dash():S.tab==='intel'?intel():S.tab==='cartera'?cartera():S.tab==='pagos'?pagos():S.tab==='finanzas'?finanzas():S.tab==='credito'?credito():S.tab==='cumplimiento'?cumplimiento():S.tab==='equipo'?equipo():reporte());
   if(aid==='q'||aid==='dq'){const n=$(aid);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch{}}}
 }
@@ -570,6 +581,9 @@ function creditoScore(){
 /* ===== Análisis de solicitudes (Crédito + Cumplimiento) ===== */
 const canDocs=()=>S.super||(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const soloCump=()=>!S.super&&S.mods.length===1&&S.mods[0]==='cumplimiento';
+/* Perfiles sin acceso a la cartera (Cumplimiento y las áreas de Ventas) no leen créditos, pagos ni gestiones. */
+const MODS_LIM=['cumplimiento','comercial','legal','mercadeo','operaciones'];
+const soloLim=()=>!S.super&&S.mods.length>0&&S.mods.every(m=>MODS_LIM.includes(m));
 const canCump=()=>S.super||(S.role==='cumplimiento'&&S.mods.includes('cumplimiento'));
 const seeAnalisis=()=>S.super||['credito','admin','cumplimiento'].some(m=>S.mods.includes(m));
 function capacidad(i,g){i=+i||0;g=+g||0;if(!i)return null;return Math.round(Math.max(0,Math.min(i*0.3,(i-g)*0.7))*100)/100}
@@ -1300,10 +1314,10 @@ async function autoSeed(){if(!S.super||!S.loaded||S.importing||!S.seedJson)retur
 function startData(){
   started=true;
   const timer=setTimeout(()=>{if(!S.loaded)$('main').innerHTML='<div class="empty"><b>Sin conexión todavía</b>No se pudo conectar con la base de datos. La app sigue intentando; revisa tu internet.</div>'},10000);
-  let got=0;const N=soloCump()?2:S.super?10:8;const done=()=>{if(++got>=N&&!S.loaded){S.loaded=true;clearTimeout(timer)}};
+  let got=0;const N=soloLim()?(S.mods.includes('cumplimiento')?2:1):S.super?10:8;const done=()=>{if(++got>=N&&!S.loaded){S.loaded=true;clearTimeout(timer)}};
   let rt=0;const sched=()=>{S.ver=(S.ver||0)+1;cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{names();render();if(S.panel==='x'&&S.xid&&$('sheet').classList.contains('on')&&!$('panel').contains(document.activeElement&&document.activeElement.matches('input,textarea,select')?document.activeElement:null))detalle(S.xid,null,true);autoSeed()})};
   const sub=(col,fn)=>{let first=true;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));if(first){first=false;done()}sched()},err=>{if(first){first=false;done()}console.error(col,err);toast('Sin permiso para leer '+col+'.')})};
-  if(soloCump()){sub('analisis',a=>S.an=a);sub('perfiles',a=>S.perfiles=a);render();return}
+  if(soloLim()){if(S.mods.includes('cumplimiento'))sub('analisis',a=>S.an=a);sub('perfiles',a=>S.perfiles=a);render();return}
   sub('creditos',a=>S.cred=a);sub('pagos',a=>S.pagos=a);sub('validaciones',a=>{S.val={};a.forEach(v=>S.val[v.id]=v)});sub('gestiones',a=>{S.gestAll=a;S.gest=a.filter(g=>!g.borrado)});sub('reportes',a=>{S.reps={};a.forEach(v=>S.reps[v.id]=v)});sub('scores',a=>{S.scores={};a.forEach(v=>S.scores[v.id]=v)});if(seeAnalisis())sub('analisis',a=>S.an=a);
   if(canFin())db.collection('fin').onSnapshot(qs=>{const o={};qs.docs.forEach(d=>o[d.id]={id:d.id,...d.data()});S.fin=o;sched()},err=>console.warn('fin',err));
   sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.mora=(a.find(x=>x.id==='mora')||{});S.driveCfg=(a.find(x=>x.id==='drive')||null);S.cobCfg=(a.find(x=>x.id==='cobranza')||{});S.repDest=(a.find(x=>x.id==='reportes')||{});S.acredLink=((a.find(x=>x.id==='acredita')||{}).link)||'';S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.filter(x=>/^(seed|patch)/.test(x.id)&&x.json).sort((x,y)=>((x.id==='seed'?'0':'1')+x.id).localeCompare((y.id==='seed'?'0':'1')+y.id))[0];S.seedJson=sd&&sd.json||null;S.seedId=sd&&sd.id;const gs=a.find(x=>x.id==='gestores');let gl=gs&&gs.lista;if(!gl&&gs&&gs.json){try{gl=JSON.parse(gs.json)}catch(e){}}S.gestores=gl||S.gestores||{Mariel:'',Jorge:'',Juan:''}});if(S.super){sub('solicitudes',a=>S.solicitudes=a);sub('dispositivos',a=>S.devs=a)}
@@ -1801,7 +1815,7 @@ function ivLlenarListas(){const C=window.VE_CAT||{},e=$('c_estado')&&$('c_estado
   const vals=k=>S.cred.map(c=>c[k]).filter(Boolean);dl('dl_sec',vals('sector'));dl('dl_mar',vals('marca').concat(S.cred.map(ivMarca)).filter(x=>x!=='Sin dato'));dl('dl_mod',vals('modelo'))}
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261222j';
+const APP_V='20261228a';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
@@ -1812,7 +1826,7 @@ const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
 const DOMINIO='@llevatelo.com.ve',SUPER='luis@llevatelo.com.ve',PFX='cyc_';
 /* Correos fuera del dominio autorizados como caso excepcional, con los únicos módulos que pueden tener. */
 const EXCEP={'jaregon5@gmail.com':['cumplimiento']};
-const MODS=[['cobranza','Cobranza','Cartera, registro de pagos y gestiones, reporte diario'],['credito','Crédito','Análisis de solicitudes, score y comportamiento de pago'],['admin','Administración','Validar pagos, emitir recibos y editar créditos'],['finanzas','Finanzas','Indicadores, flujo esperado e informes (solo lectura)'],['cumplimiento','Cumplimiento','Veredicto de cumplimiento (Agile Check y PEP) antes de enviar Acredita']];
+const MODS=[['cobranza','Cobranza','Cartera, registro de pagos y gestiones, reporte diario'],['credito','Crédito','Análisis de solicitudes, score y comportamiento de pago'],['admin','Administración','Validar pagos, emitir recibos y editar créditos'],['finanzas','Finanzas','Indicadores, flujo esperado e informes (solo lectura)'],['cumplimiento','Cumplimiento','Veredicto de cumplimiento (Agile Check y PEP) antes de enviar Acredita'],['comercial','Comercial','Ventas: cotizaciones de seguros y tabla definitiva'],['legal','Legal','Ventas: revisión de documentos, contrato, notaría y firma'],['mercadeo','Mercadeo','Ventas: publicación de vehículos, material POP y entrega'],['operaciones','Operaciones','Ventas: seguros, GPS, INTT y servicios con proveedores']];
 let fs=null,auth=null,started=false,unsubs=[];
 firebase.initializeApp(FB);
 try{if(firebase.appCheck)firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(RECAPTCHA_KEY),true)}catch(e){}

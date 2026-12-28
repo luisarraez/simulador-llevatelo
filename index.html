@@ -10,6 +10,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script src="ventas/vt-core.js?v=1" defer></script><script src="ventas/vt-ui.js?v=1" defer></script>
+<link rel="stylesheet" href="ventas/vt.css?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -262,6 +265,8 @@ dialog::backdrop{background:rgba(25,25,91,.55)}
   </div>
 
   <div class="view" id="v-wait" hidden><div class="panel narrow" id="waitBox"></div></div>
+
+  <div class="view" id="v-ventas" hidden><div class="panel"><div id="vtroot"></div></div></div>
 
   <div class="view" id="v-mis" hidden>
     <div class="panel"><h2>Mis propuestas</h2><p class="lead">Las propuestas que guardaste y en qué estado va cada una.</p><div class="kpis" id="misKpi"></div><div class="list" id="misList"></div></div>
@@ -952,7 +957,7 @@ const U = {user: null, admin: false, dealer: null, view: null, dealers: {}, prop
 let auth = null, db = null, TS = null;
 const fechaHora = v => { const d = v && v.toDate ? v.toDate() : (v ? new Date(v) : null); return d && !isNaN(d) ? ddmmyyyy(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : ''; };
 const tsNum = v => v && v.toMillis ? v.toMillis() : (v ? new Date(v).getTime() : 0);
-const show = id => { for (const v of ['v-loading', 'v-auth', 'v-company', 'v-wait', 'v-sim', 'v-mis', 'v-bo-dealers', 'v-bo-props', 'v-bo-admins']) $(v).hidden = v !== id; };
+const show = id => { for (const v of ['v-loading', 'v-auth', 'v-company', 'v-wait', 'v-sim', 'v-ventas', 'v-mis', 'v-bo-dealers', 'v-bo-props', 'v-bo-admins']) $(v).hidden = v !== id; };
 const msg = (id, t, ok) => { const el = $(id); el.textContent = t || ''; el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : ''); };
 const errText = e => { const c = (e && e.code) || '';
   return ({'auth/invalid-email': 'El correo no es válido.', 'auth/user-not-found': 'Correo o contraseña incorrectos.', 'auth/wrong-password': 'Correo o contraseña incorrectos.', 'auth/invalid-credential': 'Correo o contraseña incorrectos.',
@@ -962,7 +967,7 @@ const errText = e => { const c = (e && e.code) || '';
 /* ---------- pestañas ---------- */
 function tabsFor(){
   if (U.admin) return [['v-sim', 'Calculadora'], ['v-bo-props', 'Propuestas'], ['v-bo-dealers', 'Concesionarios'], ['v-bo-admins', 'Administradores']];
-  if (U.dealer && U.dealer.estado === 'aprobado') return [['v-sim', 'Calculadora'], ['v-mis', 'Mis propuestas']];
+  if (U.dealer && U.dealer.estado === 'aprobado') return [['v-ventas', 'Ventas'], ['v-sim', 'Calculadora'], ['v-mis', 'Mis propuestas']];
   return [];
 }
 function renderTabs(){
@@ -970,7 +975,7 @@ function renderTabs(){
   $('tabs').hidden = t.length < 2;
   $('tabs').innerHTML = t.map(([id, n]) => `<button type="button" role="tab" data-v="${id}" aria-selected="${id === U.view}">${n}${id === 'v-bo-dealers' && pend ? '<span class="n">' + pend + '</span>' : ''}</button>`).join('');
 }
-function go(v){ U.view = v; show(v); renderTabs(); if (v === 'v-sim') update(); if (v === 'v-mis') renderMis(); if (v === 'v-bo-dealers') renderDealers(); if (v === 'v-bo-props') renderProps(); if (v === 'v-bo-admins') renderAdmins(); }
+function go(v){ U.view = v; show(v); renderTabs(); if (v === 'v-ventas') ventasAliado(); if (v === 'v-sim') update(); if (v === 'v-mis') renderMis(); if (v === 'v-bo-dealers') renderDealers(); if (v === 'v-bo-props') renderProps(); if (v === 'v-bo-admins') renderAdmins(); }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) go(b.dataset.v); });
 
 /* ---------- inicio de sesión y registro ---------- */
@@ -1011,7 +1016,8 @@ $('companyForm').addEventListener('submit', async e => { e.preventDefault(); msg
 /* ---------- estado de la sesión ---------- */
 function stopAll(){ for (const f of U.unsub) try { f(); } catch(e) {} U.unsub = []; }
 async function onUser(user){
-  stopAll(); Object.assign(U, {user, admin: false, dealer: null, dealers: {}, props: [], admins: [], view: null});
+  stopAll(); if (window.VTUI) VTUI.desmontar(); ventasK = ''; if ($('vtroot')) $('vtroot').innerHTML = '';
+  Object.assign(U, {user, admin: false, dealer: null, dealers: {}, props: [], admins: [], view: null});
   $('userBox').hidden = !user; $('tabs').hidden = true;
   if (!user){ $('heroText').textContent = 'Ingresa o regístrate para usar el simulador de financiamiento de Llévatelo.'; document.querySelector('.authtabs button[data-a=login]').click(); $('liPass').value = ''; $('saveBtn').hidden = true; $('dealer').readOnly = false; $('dealer').value = ''; show('v-auth'); return; }
   $('userEmail').textContent = user.email; show('v-loading');
@@ -1037,6 +1043,15 @@ function waitBox(title, html, verify){
     $('wResend').onclick = async () => { try { await auth.currentUser.sendEmailVerification(); msg('wMsg', 'Correo reenviado.', true); } catch(e){ msg('wMsg', errText(e)); } }; }
 }
 let propsUnsub = null;
+/* Ventas del concesionario: expedientes, inventario y tareas (módulo compartido en /ventas) */
+let ventasK = '';
+function ventasAliado(){
+  if (!window.VTUI){ $('vtroot').innerHTML = '<p class="lead">Cargando ventas…</p>'; setTimeout(ventasAliado, 400); return; }
+  const d = U.dealer || {}, k = U.user.uid; if (ventasK === k && $('vtroot').firstChild) return; ventasK = k;
+  const org = {nombre: d.nombre || '', email: U.user.email || ''};
+  db.collection('vta_org').doc(k).set({nombre: d.nombre || '', razonSocial: d.razonSocial || '', email: (U.user.email || '').toLowerCase(), contacto: d.contacto || '', telefono: d.telefono || '', direccion: d.direccion || '', actualizado: new Date().toISOString()}, {merge: true}).catch(() => {});
+  VTUI.montar($('vtroot'), {modo: 'aliado', firebase, actor: {tipo: 'aliado', uid: k, email: (U.user.email || '').toLowerCase(), nombre: d.contacto || d.nombre || '', roles: ['ALIADO'], org}});
+}
 function dealerRoute(){
   const d = U.dealer;
   if (!d){ $('heroText').textContent = 'Último paso: cuéntanos de tu empresa.'; show('v-company'); return; }
@@ -1050,7 +1065,7 @@ function dealerRoute(){
   $('heroText').textContent = d.nombre + ' · detalla el precio del vehículo, lo que tiene el cliente de inicial y el plazo a convenir.';
   if (!$('dealer').value) $('dealer').value = d.nombre; if (!$('asesor').value) $('asesor').value = d.contacto || '';
   if (!propsUnsub){ propsUnsub = db.collection('propuestas').where('uid', '==', U.user.uid).onSnapshot(s => { U.props = s.docs.map(x => Object.assign({id: x.id}, x.data())); if (U.view === 'v-mis') renderMis(); }, () => {}); U.unsub.push(() => { if (propsUnsub){ propsUnsub(); propsUnsub = null; } }); }
-  if (!U.view || !tabsFor().some(t => t[0] === U.view)) go('v-sim'); else renderTabs();
+  if (!U.view || !tabsFor().some(t => t[0] === U.view)) go(new URLSearchParams(location.search).get('exp') ? 'v-ventas' : 'v-sim'); else renderTabs();
   $('saveBtn').hidden = false;
 }
 function startAdmin(){
