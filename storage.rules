@@ -12,8 +12,12 @@ service firebase.storage {
     function interno() { return sup() || (dom() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && (perfil().superadmin == true || perfil().modulos.hasAny(['cobranza', 'credito', 'admin', 'finanzas', 'comercial', 'legal', 'mercadeo', 'operaciones']))); }
     function aliado() { return request.auth != null && existe(/dealers/$(request.auth.uid)) && fs(/dealers/$(request.auth.uid)).estado == 'aprobado'; }
     function exp(e) { return fs(/vta_exp/$(e)); }
-    function aliadoDe(e) { return aliado() && exp(e).orgId == request.auth.uid; }
-    function clienteDe(e) { return request.auth != null && request.auth.token.email is string && request.auth.token.email_verified == true && exp(e).clienteEmail == email(); }
+    function org() { return fs(/dealers/$(request.auth.uid)).get('orgId', request.auth.uid); }
+    function asesor() { return fs(/dealers/$(request.auth.uid)).get('rol', 'titular') == 'asesor'; }
+    function titular(u) { return aliado() && !asesor() && org() == u; }
+    function aliadoDe(e) { return aliado() && exp(e).orgId == org() && (!asesor() || exp(e).get('asesorUid', '') == request.auth.uid); }
+    function clienteDe(e) { return request.auth != null && (exp(e).get('clienteUid', '') == request.auth.uid
+      || (request.auth.token.email is string && request.auth.token.email_verified == true && exp(e).clienteEmail == email())); }
     function grantDe(e) { return request.auth != null && existe(/vta_grant/$(request.auth.uid)) && fs(/vta_grant/$(request.auth.uid)).exp == e && request.time.toMillis() < fs(/vta_grant/$(request.auth.uid)).venceMs; }
     function archivo() { return request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('application/pdf|image/(jpeg|png|webp|heic|heif)'); }
     function visible(e, t, quien) { return existe(/vta_exp/$(e)/docs/$(t)) && quien in fs(/vta_exp/$(e)/docs/$(t)).vis; }
@@ -28,23 +32,23 @@ service firebase.storage {
       allow create: if archivo() && (interno() || aliadoDe(e) || clienteDe(e));
     }
     match /veh/{v}/docs/{f} {
-      allow read: if interno() || (aliado() && fs(/vta_veh/$(v)).orgId == request.auth.uid);
+      allow read: if interno() || (aliado() && fs(/vta_veh/$(v)).orgId == org());
       allow create: if request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('application/pdf|image/(jpeg|png)')
-        && (interno() || (aliado() && (!existe(/vta_veh/$(v)) || fs(/vta_veh/$(v)).orgId == request.auth.uid)));
+        && (interno() || (aliado() && (!existe(/vta_veh/$(v)) || fs(/vta_veh/$(v)).orgId == org())));
     }
     match /org/{u}/recaudos/{f} {
-      allow read: if interno() || (request.auth != null && request.auth.uid == u);
-      allow create: if (interno() || (request.auth != null && request.auth.uid == u)) && request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('application/pdf|image/(jpeg|png)');
+      allow read: if interno() || (aliado() && org() == u);
+      allow create: if (interno() || titular(u)) && request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('application/pdf|image/(jpeg|png)');
     }
     match /veh/{v}/{rest=**} {
-      allow read: if interno() || (aliado() && fs(/vta_veh/$(v)).orgId == request.auth.uid);
+      allow read: if interno() || (aliado() && fs(/vta_veh/$(v)).orgId == org());
       allow create: if request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('image/.*')
-        && (interno() || (aliado() && (!existe(/vta_veh/$(v)) || fs(/vta_veh/$(v)).orgId == request.auth.uid)));
+        && (interno() || (aliado() && (!existe(/vta_veh/$(v)) || fs(/vta_veh/$(v)).orgId == org())));
     }
     match /pub/{v}/{f} {
       allow read: if true;
       allow create: if request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('image/(jpeg|png|webp)')
-        && (interno() || (request.auth != null && v == 'org-' + request.auth.uid));
+        && (interno() || (request.auth != null && v.matches('^org-.*') && titular(v.replace('^org-', ''))));
     }
     match /{all=**} { allow read, write: if false; }
   }

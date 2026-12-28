@@ -164,3 +164,13 @@ body.vtpage{margin:0;background:#F2F2F2;font-family:'Montserrat',system-ui,-appl
 .vtauto h3{margin:0;font-size:17px}
 .vtauto .pr{font-size:20px;font-weight:800;color:#0047FF;margin-top:auto;padding-top:8px}
 .vtauto .mt{color:#565b7c;font-size:13px}
+/* solicitud de crédito por secciones */
+.vtprog{background:#fff;border:1px solid var(--vl);border-radius:18px;padding:16px 18px;margin:0 0 14px;box-shadow:var(--vsh)}
+.vtprog>div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}.vtprog span{color:var(--vm);font-size:14px}
+.vtprog>i{display:block;height:8px;border-radius:99px;background:var(--vs);position:relative;overflow:hidden}.vtprog>i::after{content:'';position:absolute;inset:0 auto 0 0;width:var(--p);background:var(--vb);border-radius:99px}
+.vtscard{background:#fff;border:1px solid var(--vl);border-radius:18px;padding:14px 16px;margin:0 0 12px}
+.vtscard.ok{border-color:#bfe8cd}.vtscard.vtacc{background:var(--vs)}
+.vtscard>header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}.vtscard>header h3{margin:0;font-size:16px;flex:1;min-width:140px}
+.vtsn{width:30px;height:30px;border-radius:10px;background:var(--vs);color:var(--vn);display:grid;place-items:center;font-weight:800;font-size:14px;flex:none}
+.vtscard.ok .vtsn{background:var(--vob);color:var(--vo)}.vtsn svg{width:16px;height:16px}
+.vtscard .vtdl{margin:6px 0 4px}.vtscard .vttl{margin-top:8px}

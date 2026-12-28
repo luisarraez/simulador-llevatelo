@@ -9,9 +9,18 @@ service cloud.firestore {
     function isSuper() { return signedIn() && verified() && email() == 'luis@llevatelo.com.ve'; }
     function isAdmin() { return isSuper() || (signedIn() && verified() && exists(/databases/$(database)/documents/admins/$(email()))); }
     function dealerDoc() { return get(/databases/$(database)/documents/dealers/$(request.auth.uid)); }
+    // Concesionario = cuenta titular (su uid es el id del concesionario). Los asesores son subcuentas con orgId = titular.
+    function myOrg() { return dealerDoc().data.get('orgId', request.auth.uid); }
+    function esAsesor() { return dealerDoc().data.get('rol', 'titular') == 'asesor'; }
     function isApproved() {
-      return signedIn() && exists(/databases/$(database)/documents/dealers/$(request.auth.uid)) && dealerDoc().data.estado == 'aprobado';
+      return signedIn() && exists(/databases/$(database)/documents/dealers/$(request.auth.uid)) && dealerDoc().data.estado == 'aprobado'
+        && (myOrg() == request.auth.uid || get(/databases/$(database)/documents/dealers/$(myOrg())).data.estado == 'aprobado');
     }
+    function isTitular() { return isApproved() && !esAsesor(); }
+    function enOrg(o) { return isApproved() && myOrg() == o; }
+    function titularDe(o) { return isTitular() && myOrg() == o; }
+    function invDe(e) { return get(/databases/$(database)/documents/vta_inv/$(e)).data; }
+    function aseKeys() { return ['rol', 'orgId', 'estado', 'nombre', 'razonSocial', 'contacto', 'email', 'telefono', 'creado', 'agregadoPor']; }
 
     // ---------- validaciones ----------
     function str(v, max) { return v is string && v.size() <= max; }
@@ -36,19 +45,54 @@ service cloud.firestore {
 
     // ---------- concesionarios ----------
     match /dealers/{uid} {
-      allow read: if isAdmin() || vtaInt() || (signedIn() && request.auth.uid == uid);
-      allow create: if signedIn() && request.auth.uid == uid
+      allow read: if isAdmin() || vtaInt() || (signedIn() && request.auth.uid == uid)
+        || (isApproved() && (uid == myOrg() || (isTitular() && resource.data.get('orgId', '') == myOrg())));
+      // Subcuenta de asesor: la crea la cuenta titular (con invitación previa) o el propio asesor al aceptar la invitación
+      allow create: if (onlyKeys(request.resource.data, aseKeys()) && request.resource.data.rol == 'asesor' && request.resource.data.estado == 'aprobado'
+          && req(request.resource.data.contacto, 100) && str(request.resource.data.nombre, 100) && str(request.resource.data.razonSocial, 150) && str(request.resource.data.telefono, 40)
+          && str(request.resource.data.agregadoPor, 200) && request.resource.data.creado == request.time && request.resource.data.email is string
+          && exists(/databases/$(database)/documents/vta_inv/$(request.resource.data.email)) && invDe(request.resource.data.email).orgId == request.resource.data.orgId
+          && ((titularDe(request.resource.data.orgId) && uid != request.auth.uid)
+            || (signedIn() && verified() && request.auth.uid == uid && request.resource.data.email == email() && invDe(email()).estado == 'PENDIENTE')))
+        || signedIn() && request.auth.uid == uid
         && onlyKeys(request.resource.data, ['razonSocial', 'nombre', 'direccion', 'red', 'contacto', 'telefono', 'email', 'estado', 'creado', 'nota'])
         && req(request.resource.data.razonSocial, 150) && req(request.resource.data.nombre, 100) && req(request.resource.data.direccion, 300)
         && req(request.resource.data.red, 200) && req(request.resource.data.contacto, 100) && req(request.resource.data.telefono, 40)
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.estado == 'pendiente' && request.resource.data.nota == '' && request.resource.data.creado == request.time;
       // Solo Llévatelo cambia el estado de un concesionario
-      allow update: if (isAdmin() || cycAlguno(['admin', 'comercial']))
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'revisadoPor', 'revisadoEn', 'nota'])
-        && request.resource.data.estado in ['pendiente', 'aprobado', 'rechazado', 'suspendido']
-        && request.resource.data.revisadoPor == request.auth.token.email && request.resource.data.revisadoEn == request.time;
+      allow update: if ((isAdmin() || cycAlguno(['admin', 'comercial']))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'revisadoPor', 'revisadoEn', 'nota', 'rol', 'orgId', 'nombre', 'razonSocial'])
+        && request.resource.data.estado in ['pendiente', 'aprobado', 'rechazado', 'suspendido'] && request.resource.data.get('rol', 'titular') in ['titular', 'asesor']
+        && request.resource.data.revisadoPor == request.auth.token.email && request.resource.data.revisadoEn == request.time)
+        // La cuenta titular activa o desactiva a sus asesores
+        || (titularDe(resource.data.get('orgId', '')) && resource.data.get('rol', '') == 'asesor' && uid != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'revisadoPor', 'revisadoEn'])
+          && request.resource.data.estado in ['aprobado', 'suspendido']
+          && request.resource.data.revisadoPor == request.auth.token.email && request.resource.data.revisadoEn == request.time);
       allow delete: if isAdmin();
+    }
+
+    // ---------- invitaciones de asesores (id = correo del asesor) ----------
+    match /vta_inv/{e} {
+      allow get: if signedIn() && (e == email() || isAdmin() || vtaInt() || (resource != null && titularDe(resource.data.orgId)));
+      allow list: if isAdmin() || vtaInt() || (isTitular() && resource.data.orgId == myOrg());
+      allow create, update: if (titularDe(request.resource.data.orgId) && e == e.lower() && e.matches('^[^@\\s/]+@[^@\\s/]+\\.[^@\\s/]+$')
+          && onlyKeys(request.resource.data, ['orgId', 'orgNombre', 'nombre', 'estado', 'por', 'en', 'uid', 'aceptada'])
+          && request.resource.data.estado in ['PENDIENTE', 'ACEPTADA'] && (resource == null || resource.data.orgId == myOrg()))
+        || (signedIn() && verified() && e == email() && resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'uid', 'aceptada'])
+          && request.resource.data.estado == 'ACEPTADA' && request.resource.data.uid == request.auth.uid);
+      allow delete: if isAdmin() || (resource != null && titularDe(resource.data.orgId));
+    }
+    // ---------- cuentas de clientes creadas por el concesionario (id = correo). Clave inicial: la cédula ----------
+    match /vta_cli/{e} {
+      allow get: if signedIn() && ((resource != null && resource.data.uid == request.auth.uid) || e == email() || vtaInt() || isApproved());
+      allow list: if false;
+      allow create: if (vtaInt() || isApproved()) && e == e.lower() && onlyKeys(request.resource.data, ['uid', 'debeCambiarClave', 'creado'])
+        && request.resource.data.uid is string && request.resource.data.debeCambiarClave == true && str(request.resource.data.creado, 40);
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['debeCambiarClave', 'cambiada']) && request.resource.data.debeCambiarClave == false;
+      allow delete: if false;
     }
 
     // ---------- propuestas de financiamiento ----------
@@ -236,8 +280,8 @@ service cloud.firestore {
     function vtaInt() { return cycAlguno(['cobranza', 'credito', 'admin', 'finanzas', 'comercial', 'legal', 'mercadeo', 'operaciones']); }
     function vtaAdm() { return cycSuper() || cycMod('admin'); }
     function vtaExp(id) { return get(/databases/$(database)/documents/vta_exp/$(id)).data; }
-    function vtaAli(e) { return isApproved() && e.orgId == request.auth.uid; }
-    function vtaCli(e) { return signedIn() && verified() && e.clienteEmail is string && email() == e.clienteEmail; }
+    function vtaAli(e) { return isApproved() && e.orgId == myOrg() && (!esAsesor() || e.get('asesorUid', '') == request.auth.uid); }
+    function vtaCli(e) { return signedIn() && (e.get('clienteUid', '') == request.auth.uid || (verified() && e.clienteEmail is string && email() == e.clienteEmail)); }
     function vtaParte(id) { return vtaInt() || vtaAli(vtaExp(id)) || vtaCli(vtaExp(id)); }
     function vtaNoAnon() { return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous'; }
     function vtaGrant() { return request.auth != null && exists(/databases/$(database)/documents/vta_grant/$(request.auth.uid)); }
@@ -245,20 +289,23 @@ service cloud.firestore {
     function vtaGrantDe(id) { return vtaGrant() && vtaG().exp == id && request.time.toMillis() < vtaG().venceMs
       && get(/databases/$(database)/documents/vta_tokens/$(vtaG().tok)).data.revocado == false; }
     // documentos que puede cargar cada parte, y los que no requieren revisión
-    function vtaDocsAli() { return ['CED_COMP', 'RIF_COMP', 'CERT_ING', 'CONST_TRAB', 'EDO_CTA', 'ISLR', 'CARTA_ISLR', 'REF_BANC', 'LIC_COND', 'CERT_MED', 'CED_CONY', 'RIF_CONY', 'SENT_DIV', 'ACTA_CONST', 'RIF_EMP', 'CED_REP', 'PODER_REP', 'TER_CED', 'TER_RIF',
+    function vtaDocsAli() { return ['SOP_ING', 'SOP_CIVIL', 'DECL_JURADA', 'DECL_DOLARES', 'FIA_CED', 'FIA_RIF', 'FIA_ING', 'FIA_EDO_CTA', 'FIA_RECIBO', 'FIA_CARTA', 'CED_COMP', 'RIF_COMP', 'CERT_ING', 'CONST_TRAB', 'EDO_CTA', 'ISLR', 'CARTA_ISLR', 'REF_BANC', 'LIC_COND', 'CERT_MED', 'CED_CONY', 'RIF_CONY', 'SENT_DIV', 'ACTA_CONST', 'RIF_EMP', 'CED_REP', 'PODER_REP', 'TER_CED', 'TER_RIF',
       'CERT_ORIGEN', 'FACTURA', 'TITULO', 'PROFORMA', 'CERTICAR', 'VEND_CED', 'VEND_RIF', 'VEND_CED_CONY', 'VEND_RIF_CONY', 'VEND_ACTA', 'VEND_RIF_EMP', 'VEND_CED_REP', 'VEND_PODER', 'COMP_INICIAL', 'FOTO_ENTREGA']; }
-    function vtaDocsCli() { return ['CED_COMP', 'RIF_COMP', 'CERT_ING', 'CONST_TRAB', 'EDO_CTA', 'ISLR', 'CARTA_ISLR', 'REF_BANC', 'LIC_COND', 'CERT_MED', 'CED_CONY', 'RIF_CONY', 'SENT_DIV', 'ACTA_CONST', 'RIF_EMP', 'CED_REP', 'PODER_REP']; }
+    function vtaDocsCli() { return ['SOP_ING', 'SOP_CIVIL', 'DECL_JURADA', 'DECL_DOLARES', 'FIA_CED', 'FIA_RIF', 'FIA_ING', 'FIA_EDO_CTA', 'FIA_RECIBO', 'FIA_CARTA', 'CED_COMP', 'RIF_COMP', 'CERT_ING', 'CONST_TRAB', 'EDO_CTA', 'ISLR', 'CARTA_ISLR', 'REF_BANC', 'LIC_COND', 'CERT_MED', 'CED_CONY', 'RIF_CONY', 'SENT_DIV', 'ACTA_CONST', 'RIF_EMP', 'CED_REP', 'PODER_REP']; }
     function vtaSinRev() { return ['REF_BANC', 'LIC_COND', 'CERT_MED', 'COMP_INICIAL', 'FOTO_ENTREGA']; }
     function vtaDocOk(t) { return request.resource.data.estado == 'CARGADO' || (t in vtaSinRev() && request.resource.data.estado == 'VALIDADO'); }
 
     match /vta_exp/{id} {
       allow read: if vtaInt() || vtaAli(resource.data) || vtaCli(resource.data);
-      allow create: if (vtaInt() || (isApproved() && request.resource.data.orgId == request.auth.uid))
+      allow create: if (vtaInt() || (isApproved() && request.resource.data.orgId == myOrg() && (!esAsesor() || request.resource.data.get('asesorUid', '') == request.auth.uid)))
         && request.resource.data.id == id && id.matches('^LV-[0-9]{4}-[0-9]{6}$') && request.resource.data.creadoPor == email();
       allow update: if request.resource.data.id == resource.data.id && request.resource.data.orgId == resource.data.orgId && (
         vtaInt()
-        || (vtaAli(resource.data) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'orgId', 'creado', 'creadoPor']))
-        || (vtaCli(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resumen', 'actualizado'])));
+        || (vtaAli(resource.data) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'orgId', 'creado', 'creadoPor', 'asesorUid']))
+        || (vtaCli(resource.data) && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resumen', 'actualizado'])
+          // el cliente completa su solicitud mientras no se haya enviado a evaluación
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comprador', 'fiador', 'actualizado', 'actualizadoPor', 'resumen'])
+            && !exists(/databases/$(database)/documents/vta_exp/$(id)/d/envio) && request.resource.data.comprador.email == resource.data.comprador.email))));
       allow delete: if false;
 
       match /d/{n} {
@@ -307,9 +354,9 @@ service cloud.firestore {
       }
     }
     match /vta_veh/{v} {
-      allow read: if vtaInt() || (isApproved() && resource.data.orgId == request.auth.uid);
-      allow create: if (vtaInt() || (isApproved() && request.resource.data.orgId == request.auth.uid)) && request.resource.data.estado in ['BORRADOR', 'EN_REVISION'] && !('publicado' in request.resource.data);
-      allow update: if vtaInt() || (isApproved() && resource.data.orgId == request.auth.uid && request.resource.data.orgId == resource.data.orgId
+      allow read: if vtaInt() || enOrg(resource.data.orgId);
+      allow create: if (vtaInt() || enOrg(request.resource.data.orgId)) && request.resource.data.estado in ['BORRADOR', 'EN_REVISION'] && !('publicado' in request.resource.data);
+      allow update: if vtaInt() || (enOrg(resource.data.orgId) && request.resource.data.orgId == resource.data.orgId
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['publicado', 'revisadoPor', 'revisadoEn'])
         && (request.resource.data.estado in ['BORRADOR', 'EN_REVISION', 'RESERVADO', 'VENDIDO', 'RETIRADO'] || request.resource.data.estado == resource.data.estado));
       allow delete: if false;
@@ -317,28 +364,28 @@ service cloud.firestore {
     match /vta_pub/{v} {
       allow read: if true;
       allow write: if cycMod('mercadeo');
-      allow delete: if signedIn() && resource.data.orgId == request.auth.uid;
+      allow delete: if signedIn() && enOrg(resource.data.orgId);
     }
     // Perfil del concesionario: él edita sus datos; las condiciones (tipo, comisión, modalidad) solo las fija Llévatelo
     function vtaGestAli() { return cycAlguno(['admin', 'comercial']); }
     function vtaOrgCond() { return ['tipo', 'margenPct', 'modalidad', 'condPor', 'condEn', 'rifValidado']; }
     match /vta_org/{u} {
-      allow read: if vtaInt() || (signedIn() && request.auth.uid == u);
-      allow create: if vtaGestAli() || (signedIn() && request.auth.uid == u && !request.resource.data.keys().hasAny(vtaOrgCond()));
-      allow update: if vtaGestAli() || (signedIn() && request.auth.uid == u && !request.resource.data.diff(resource.data).affectedKeys().hasAny(vtaOrgCond()));
+      allow read: if vtaInt() || (signedIn() && request.auth.uid == u) || enOrg(u);
+      allow create: if vtaGestAli() || (titularDe(u) && !request.resource.data.keys().hasAny(vtaOrgCond()));
+      allow update: if vtaGestAli() || (titularDe(u) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(vtaOrgCond()));
       match /recaudos/{r} {
-        allow read: if vtaInt() || (signedIn() && request.auth.uid == u);
-        allow write: if vtaGestAli() || (signedIn() && request.auth.uid == u && request.resource.data.estado == 'CARGADO' && str(request.resource.data.path, 300));
+        allow read: if vtaInt() || enOrg(u);
+        allow write: if vtaGestAli() || (titularDe(u) && request.resource.data.estado == 'CARGADO' && str(request.resource.data.path, 300));
       }
     }
     // Notificaciones del portal del concesionario
     match /vta_notif/{n} {
-      allow get: if resource == null || vtaInt() || (signedIn() && resource.data.orgId == request.auth.uid);
-      allow list: if vtaInt() || (signedIn() && resource.data.orgId == request.auth.uid);
-      allow create: if (vtaInt() || (signedIn() && request.resource.data.orgId == request.auth.uid)
+      allow get: if resource == null || vtaInt() || enOrg(resource.data.orgId);
+      allow list: if vtaInt() || enOrg(resource.data.orgId);
+      allow create: if (vtaInt() || enOrg(request.resource.data.orgId)
           || (request.resource.data.exp is string && request.resource.data.exp != '' && vtaParte(request.resource.data.exp) && vtaExp(request.resource.data.exp).orgId == request.resource.data.orgId))
         && str(request.resource.data.titulo, 300) && str(request.resource.data.cuerpo, 600);
-      allow update: if (vtaInt() || (signedIn() && resource.data.orgId == request.auth.uid)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leida']);
+      allow update: if (vtaInt() || enOrg(resource.data.orgId)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leida']);
       allow delete: if false;
     }
     match /vta_config/{k} {
@@ -350,7 +397,7 @@ service cloud.firestore {
     match /vta_outbox/{m} {
       allow get: if resource == null || vtaInt();
       allow list: if vtaInt();
-      allow create: if (vtaInt() || (request.resource.data.exp == '' && request.resource.data.rol == 'MERCADEO' && isApproved() && request.resource.data.orgId == request.auth.uid)
+      allow create: if (vtaInt() || (request.resource.data.exp == '' && request.resource.data.rol == 'MERCADEO' && enOrg(request.resource.data.orgId))
           || (request.resource.data.exp != '' && (vtaParte(request.resource.data.exp) || vtaGrantDe(request.resource.data.exp))))
         && request.resource.data.estado in ['PENDIENTE', 'SIN_DESTINATARIO'] && str(request.resource.data.asunto, 300) && str(request.resource.data.cuerpo, 4000)
         && request.resource.data.rol is string && request.resource.data.rol.size() < 20;

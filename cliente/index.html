@@ -3,22 +3,32 @@
 <title>Mi solicitud · Llévatelo</title>
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icono-32.png"><link rel="icon" type="image/png" sizes="192x192" href="/icono-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#0047FF"><meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../ventas/vt.css?v=1">
+<link rel="stylesheet" href="../ventas/vt.css?v=2">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-<script src="../ventas/vt-page.js?v=1"></script><script src="../ventas/vt-core.js?v=3"></script><script src="../ventas/vt-ui.js?v=3"></script>
+<script src="../ventas/vt-page.js?v=1"></script><script src="../ventas/vt-core.js?v=4"></script><script src="../ventas/vt-ui.js?v=4"></script>
 </head><body class="vtpage">
 <header class="vtph"><div class="in"><img src="../centro-gestion/logo.png" alt="Llévatelo"><p id="who"></p><button id="salir" hidden>Salir</button></div></header>
 <main class="vtpm">
   <section class="vtpc narrow vt" id="login" hidden>
     <h1>Tu solicitud de financiamiento</h1>
-    <p class="lead">Entra con el correo que le diste a tu concesionario. Te enviaremos un enlace para entrar, sin contraseña.</p>
-    <form id="lf" novalidate><label class="vtf" for="em"><span>Tu correo</span><input id="em" type="email" autocomplete="email" required></label>
-    <p style="margin:14px 0 0"><button class="vtb" type="submit" id="lb">Enviarme el enlace</button></p></form>
+    <p class="lead">Entra con tu correo y tu clave. Si tu concesionario adelantó tu solicitud, tu clave inicial es tu número de cédula (solo los números).</p>
+    <form id="lf" novalidate><label class="vtf" for="em"><span>Correo</span><input id="em" type="email" autocomplete="username" required></label>
+      <label class="vtf" for="pw" style="margin-top:12px"><span>Clave</span><input id="pw" type="password" autocomplete="current-password" required></label>
+    <p style="margin:16px 0 0;display:flex;gap:10px;flex-wrap:wrap"><button class="vtb" type="submit" id="lb">Entrar</button><button class="vtb o" type="button" id="olv">¿Olvidaste tu clave?</button></p></form>
+    <p style="margin:14px 0 0"><button class="vtlink" type="button" id="enl">Prefiero recibir un enlace para entrar sin clave</button></p>
     <p class="vtpmsg" id="lm" role="status" hidden></p>
+  </section>
+  <section class="vtpc narrow vt" id="cambio" hidden>
+    <h1>Crea tu clave personal</h1>
+    <p class="lead">Es tu primer ingreso. Por seguridad, cambia la clave inicial (tu cédula) por una que solo tú conozcas.</p>
+    <form id="cf" novalidate><label class="vtf" for="n1"><span>Clave nueva</span><input id="n1" type="password" autocomplete="new-password" minlength="8" required><small>Mínimo 8 caracteres, con letras y números.</small></label>
+      <label class="vtf" for="n2" style="margin-top:12px"><span>Repite la clave</span><input id="n2" type="password" autocomplete="new-password" required></label>
+    <p style="margin:16px 0 0"><button class="vtb" type="submit" id="cb">Guardar y continuar</button></p></form>
+    <p class="vtpmsg" id="cm" role="status" hidden></p>
   </section>
   <section class="vtpc" id="app" hidden><div id="vtroot"></div></section>
   <p class="vtpc narrow" id="cargando">Cargando…</p>
@@ -26,16 +36,33 @@
 <script>
 (function(){
 const {$, esc, err} = VTP; const fb = VTP.init(), auth = fb.auth();
-const vista = v => { ['login', 'app', 'cargando'].forEach(x => $(x).hidden = x !== v); };
-const msg = (t, ok) => { $('lm').textContent = t; $('lm').className = 'vtpmsg ' + (ok ? 'ok' : 'bad'); $('lm').hidden = !t; };
-$('lf').addEventListener('submit', async e => { e.preventDefault(); const em = $('em').value.trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return msg('Revisa el correo.');
-  $('lb').disabled = true;
-  try { await auth.sendSignInLinkToEmail(em, {url: location.origin + location.pathname + location.search, handleCodeInApp: true});
-    try { localStorage.setItem('vt_cli_email', em); } catch (x) {}
-    msg('Listo. Revisa tu correo ' + em + ' y abre el enlace desde este mismo dispositivo.', true); }
-  catch (x) { msg(err(x)); } $('lb').disabled = false; });
+const vista = v => { ['login', 'cambio', 'app', 'cargando'].forEach(x => $(x).hidden = x !== v); };
+const msg = (t, ok, id) => { const el = $(id || 'lm'); el.textContent = t; el.className = 'vtpmsg ' + (ok ? 'ok' : 'bad'); el.hidden = !t; };
+const E = x => ({'auth/invalid-credential': 'Correo o clave incorrectos.', 'auth/wrong-password': 'Correo o clave incorrectos.', 'auth/user-not-found': 'Correo o clave incorrectos.', 'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos o usa «¿Olvidaste tu clave?».', 'auth/weak-password': 'La clave es muy débil: usa al menos 8 caracteres con letras y números.', 'auth/requires-recent-login': 'Por seguridad, vuelve a entrar e intenta de nuevo.'})[x && x.code] || err(x);
+const correo = () => $('em').value.trim().toLowerCase();
+$('lf').addEventListener('submit', async e => { e.preventDefault(); const em = correo(), pw = $('pw').value;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return msg('Revisa el correo.'); if (!pw) return msg('Escribe tu clave.');
+  $('lb').disabled = true; msg('');
+  try { await auth.signInWithEmailAndPassword(em, pw.trim()); } catch (x) { msg(E(x)); } $('lb').disabled = false; });
+$('olv').onclick = async () => { const em = correo(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return msg('Escribe tu correo y vuelve a pulsar «¿Olvidaste tu clave?».');
+  try { await auth.sendPasswordResetEmail(em, {url: location.origin + location.pathname}); } catch (x) {}
+  msg('Si ese correo tiene cuenta, te llegó un enlace para crear una clave nueva.', true); };
+$('enl').onclick = async () => { const em = correo(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return msg('Escribe tu correo y vuelve a pulsar el enlace.');
+  try { await auth.sendSignInLinkToEmail(em, {url: location.origin + location.pathname + location.search, handleCodeInApp: true}); try { localStorage.setItem('vt_cli_email', em); } catch (x) {}
+    msg('Listo. Revisa tu correo ' + em + ' y abre el enlace desde este mismo dispositivo.', true); } catch (x) { msg(err(x)); } };
 $('salir').onclick = () => auth.signOut();
+/* primer ingreso con la clave inicial (cédula): se obliga a crear una clave personal */
+let pendiente = null;
+$('cf').addEventListener('submit', async e => { e.preventDefault(); const a = $('n1').value, b = $('n2').value, u = auth.currentUser;
+  if (a.length < 8 || !/[A-Za-z]/.test(a) || !/\d/.test(a)) return msg('Usa al menos 8 caracteres, con letras y números.', false, 'cm');
+  if (a !== b) return msg('Las claves no coinciden.', false, 'cm');
+  if (pendiente && a.replace(/\D/g, '') === a && a === pendiente.cedula) return msg('La clave nueva no puede ser tu cédula.', false, 'cm');
+  $('cb').disabled = true;
+  try { await u.updatePassword(a); await fb.firestore().collection('vta_cli').doc(u.email.toLowerCase()).set({debeCambiarClave: false, cambiada: new Date().toISOString()}, {merge: true});
+    $('n1').value = $('n2').value = ''; pendiente = null; abrir(u); }
+  catch (x) { msg(E(x), false, 'cm'); } $('cb').disabled = false; });
+function abrir(u) { vista('app');
+  VTUI.montar($('vtroot'), {modo: 'cliente', firebase: fb, actor: {tipo: 'cliente', uid: u.uid, yo: u.uid, verificado: !!u.emailVerified, email: u.email.toLowerCase(), nombre: u.email, roles: ['CLIENTE']}}); }
 (async () => {
   if (auth.isSignInWithEmailLink(location.href)) {
     let em = ''; try { em = localStorage.getItem('vt_cli_email') || ''; } catch (x) {}
@@ -43,10 +70,13 @@ $('salir').onclick = () => auth.signOut();
     try { await auth.signInWithEmailLink(em, location.href); const u = new URL(location.href); ['apiKey', 'oobCode', 'mode', 'lang'].forEach(k => u.searchParams.delete(k)); history.replaceState(null, '', u.pathname + u.search); }
     catch (x) { vista('login'); msg(err(x)); }
   }
-  auth.onAuthStateChanged(u => {
+  auth.onAuthStateChanged(async u => {
     if (!u || !u.email) { if (window.VTUI) VTUI.desmontar(); $('who').textContent = ''; $('salir').hidden = true; vista('login'); return; }
-    $('who').textContent = u.email; $('salir').hidden = false; vista('app');
-    VTUI.montar($('vtroot'), {modo: 'cliente', firebase: fb, actor: {tipo: 'cliente', uid: u.uid, email: u.email.toLowerCase(), nombre: u.email, roles: ['CLIENTE']}});
+    $('who').textContent = u.email; $('salir').hidden = false; vista('cargando');
+    let cli = null; try { const s = await fb.firestore().collection('vta_cli').doc(u.email.toLowerCase()).get(); cli = s.exists ? s.data() : null; } catch (x) {}
+    const conClave = (u.providerData || []).some(p => p.providerId === 'password');
+    if (cli && cli.uid === u.uid && cli.debeCambiarClave && conClave) { pendiente = {cedula: ''}; vista('cambio'); $('n1').focus(); return; }
+    abrir(u);
   });
 })();
 })();

@@ -35,6 +35,13 @@ VT.rolesDeMods = mods => [...new Set((mods || []).flatMap(m => VT.MOD_ROLES[m] |
 const D = (tipo, nombre, o) => Object.assign({tipo, nombre, parte: 'COMPRADOR', solicita: 'Llévatelo', rev: null, vence: false, multi: false, grupo: 'comprador', aplica: () => true, vis: ['ALIADO']}, o);
 const nat = c => (c.exp.tipo || 'natural') === 'natural', jur = c => c.exp.tipo === 'juridica';
 const comp = c => c.exp.comprador || {}, vend = c => c.exp.vendedor || {}, cond = c => (c.exp.veh || {}).condicion;
+/* edad cumplida a hoy (hora de Venezuela) */
+VT.edad = f => { const m = String(f || '').match(/^(\d{4})-(\d\d)-(\d\d)/); if (!m) return null; const h = VT.hoyVE().split('-').map(Number); let e = h[0] - +m[1]; if (h[1] < +m[2] || (h[1] === +m[2] && h[2] < +m[3])) e--; return e; };
+/* de 18 a 21 años la solicitud lleva fiador (misma regla de la plataforma de clientes) */
+VT.requiereFiador = c => { if (!nat(c)) return false; const e = VT.edad(comp(c).nacimiento); return (e != null && e >= 18 && e <= 21) || !!(c.exp.fiador || {}).requerido; };
+const fia = c => VT.requiereFiador(c);
+/* capacidad de pago mensual: la menor entre el 30% del ingreso y el 70% de (ingreso - egresos) */
+VT.capacidad = p => { const i = +p.ingreso || 0, g = +p.egreso || 0; if (!(i > 0)) return null; return Math.max(0, Math.round(Math.min(i * 0.3, (i - g) * 0.7) * 100) / 100); };
 VT.DOCS = [
   D('CED_COMP', 'Cédula de identidad vigente y legible', {solicita: 'Crédito y Legal', rev: 'CREDITO', vence: true, aplica: nat, credito: true, legal: true, seguro: true, vis: ['ALIADO', 'CLIENTE']}),
   D('RIF_COMP', 'RIF vigente (formato nuevo SENIAT)', {solicita: 'Llévatelo y Legal', rev: 'CREDITO', vence: true, aplica: nat, credito: true, legal: true, vis: ['ALIADO', 'CLIENTE']}),
@@ -44,8 +51,18 @@ VT.DOCS = [
   D('ISLR', 'Declaración de ISLR', {solicita: 'Seguro de vida y Legal', rev: 'LEGAL', aplica: c => nat(c) && comp(c).declaraIslr !== false, legal: true, seguro: true, vis: ['ALIADO', 'CLIENTE']}),
   D('CARTA_ISLR', 'Carta de no declaración de ISLR', {solicita: 'Seguro de vida y Legal', rev: 'LEGAL', aplica: c => nat(c) && comp(c).declaraIslr === false, legal: true, seguro: true, pendiente: 'Aceptación definitiva de la carta por Legal', vis: ['ALIADO', 'CLIENTE']}),
   D('REF_BANC', 'Referencia bancaria', {solicita: 'Seguro de vida', aplica: nat, seguro: true, vis: ['ALIADO', 'CLIENTE']}),
-  D('LIC_COND', 'Licencia de conducir vigente y legible', {solicita: 'Seguro', vence: true, aplica: nat, seguro: true, vis: ['ALIADO', 'CLIENTE']}),
-  D('CERT_MED', 'Certificado médico vigente y legible', {solicita: 'Seguro', vence: true, aplica: nat, seguro: true, vis: ['ALIADO', 'CLIENTE']}),
+  D('SOP_ING', 'Soportes adicionales de ingresos', {rev: 'CREDITO', multi: true, aplica: c => nat(c) && comp(c).tipoIngreso === 'otro', credito: true, vis: ['ALIADO', 'CLIENTE']}),
+  D('LIC_COND', 'Licencia de conducir vigente y legible', {solicita: 'Crédito y Seguro', vence: true, aplica: nat, credito: true, seguro: true, vis: ['ALIADO', 'CLIENTE']}),
+  D('CERT_MED', 'Certificado médico vigente y legible', {solicita: 'Crédito y Seguro', vence: true, aplica: nat, credito: true, seguro: true, vis: ['ALIADO', 'CLIENTE']}),
+  D('SOP_CIVIL', 'Soporte legal del estado civil (acta de matrimonio, divorcio, defunción u otro)', {solicita: 'Crédito y Legal', rev: 'LEGAL', aplica: c => nat(c) && comp(c).civilCoincide === false, credito: true, legal: true, vis: ['ALIADO', 'CLIENTE']}),
+  D('DECL_JURADA', 'Declaración jurada (planilla de Llévatelo)', {rev: 'CREDITO', aplica: nat, credito: true, vis: ['ALIADO', 'CLIENTE']}),
+  D('DECL_DOLARES', 'Declaración de conocimiento de pago en dólares', {rev: 'CREDITO', aplica: nat, credito: true, vis: ['ALIADO', 'CLIENTE']}),
+  D('FIA_CED', 'Cédula de identidad o pasaporte del fiador', {parte: 'FIADOR', grupo: 'fiador', solicita: 'Crédito', rev: 'CREDITO', vence: true, aplica: fia, credito: true, vis: ['ALIADO', 'CLIENTE']}),
+  D('FIA_RIF', 'RIF vigente del fiador', {parte: 'FIADOR', grupo: 'fiador', solicita: 'Crédito', rev: 'CREDITO', vence: true, aplica: fia, credito: true, vis: ['ALIADO', 'CLIENTE']}),
+  D('FIA_ING', 'Constancia o certificación de ingresos del fiador', {parte: 'FIADOR', grupo: 'fiador', solicita: 'Crédito', rev: 'CREDITO', aplica: fia, credito: true, vis: ['ALIADO', 'CLIENTE']}),
+  D('FIA_EDO_CTA', 'Estados de cuenta del fiador (últimos 3 meses)', {parte: 'FIADOR', grupo: 'fiador', solicita: 'Crédito', rev: 'CREDITO', multi: true, periodo: true, aplica: fia, credito: true, vis: ['ALIADO', 'CLIENTE']}),
+  D('FIA_RECIBO', 'Recibo de servicio del fiador', {parte: 'FIADOR', grupo: 'fiador', solicita: 'Crédito', rev: 'CREDITO', aplica: fia, credito: true, vis: ['ALIADO', 'CLIENTE']}),
+  D('FIA_CARTA', 'Carta de residencia del fiador', {parte: 'FIADOR', grupo: 'fiador', solicita: 'Crédito', rev: 'CREDITO', aplica: fia, credito: true, vis: ['ALIADO', 'CLIENTE']}),
   D('CED_CONY', 'Cédula vigente del cónyuge', {parte: 'CONYUGE', solicita: 'Legal', rev: 'LEGAL', vence: true, aplica: c => nat(c) && comp(c).estadoCivil === 'casado', legal: true, vis: ['ALIADO', 'CLIENTE']}),
   D('RIF_CONY', 'RIF vigente del cónyuge (formato nuevo)', {parte: 'CONYUGE', solicita: 'Legal', rev: 'LEGAL', vence: true, aplica: c => nat(c) && comp(c).estadoCivil === 'casado', legal: true, vis: ['ALIADO', 'CLIENTE']}),
   D('SENT_DIV', 'Sentencia de divorcio legible', {solicita: 'Legal', rev: 'LEGAL', aplica: c => nat(c) && comp(c).estadoCivil === 'divorciado', legal: true, vis: ['ALIADO', 'CLIENTE']}),
@@ -89,7 +106,7 @@ VT.DOCS = [
   D('EVID_FIN', 'Soporte de la validación financiera', {parte: 'FINANZAS', grupo: 'proceso', aplica: () => false, vis: []})
 ];
 VT.DOC = Object.fromEntries(VT.DOCS.map(d => [d.tipo, d]));
-VT.PARTES = {COMPRADOR: 'Comprador', CONYUGE: 'Cónyuge del comprador', REPRESENTANTE: 'Representante', TERCERO: 'Tercero pagador', VEHICULO: 'Vehículo', VENDEDOR: 'Vendedor', VENDEDOR_CONYUGE: 'Cónyuge del vendedor', SEGURO: 'Seguros', OPERACION: 'Operación', PAGO: 'Pagos', LEGAL: 'Legal', ENTREGA: 'Entrega', FINANZAS: 'Finanzas'};
+VT.PARTES = {COMPRADOR: 'Comprador', CONYUGE: 'Cónyuge del comprador', FIADOR: 'Fiador', REPRESENTANTE: 'Representante', TERCERO: 'Tercero pagador', VEHICULO: 'Vehículo', VENDEDOR: 'Vendedor', VENDEDOR_CONYUGE: 'Cónyuge del vendedor', SEGURO: 'Seguros', OPERACION: 'Operación', PAGO: 'Pagos', LEGAL: 'Legal', ENTREGA: 'Entrega', FINANZAS: 'Finanzas'};
 VT.DOC_EST = {FALTANTE: 'Faltante', CARGADO: 'Cargado, por revisar', VALIDADO: 'Validado', OBSERVADO: 'Observado', VENCIDO: 'Vencido', NO_APLICA: 'No aplica'};
 
 /* declaraciones juradas (B04). Los textos los valida Legal: hasta entonces se muestran como texto provisional */
@@ -164,7 +181,27 @@ const conVeh = c => !!(c.exp.vehId && (c.exp.veh || {}).condicion);
 const inicialOk = c => (dec(c, 'inicial') || {}).estado === 'CONFIRMADA';
 const usado = c => cond(c) === 'USADO';
 const ubicOk = c => { const u = c.exp.ubicacion || {}; return !!(u.direccion && u.contacto && u.telefono && c.exp.ciudadFirma); };
-const compMin = c => { const p = comp(c); return nat(c) ? !!(p.nombres && p.apellidos && p.cedula && p.email && p.telefono && p.estadoCivil && p.laboral) : !!(p.razonSocial && p.rif && p.email && p.telefono && (p.rep || {}).nombre); };
+/* ---------- solicitud de crédito: secciones (las mismas que completa el cliente en la plataforma de Llévatelo) ---------- */
+const ld = (c, t) => VT.docCargado(c, t);
+const lleno = v => v != null && String(v).trim() !== '';
+VT.TIPOS_INGRESO = [['empleado', 'Empleado'], ['independiente', 'Independiente o profesional libre'], ['comerciante', 'Comerciante o empresario'], ['otro', 'Otro']];
+VT.SOPORTE_CIVIL = [['acta_matrimonio', 'Acta de matrimonio'], ['acta_divorcio', 'Acta de divorcio'], ['acta_defuncion', 'Acta de defunción del cónyuge'], ['otro', 'Otro soporte legal aplicable']];
+VT.secciones = c => { if (!nat(c)) return []; const p = comp(c), r = p.ref || {}, f = c.exp.fiador || {}, out = [];
+  const S = (id, t, ok, docs, extra) => out.push(Object.assign({id, t, ok: !!ok, docs: (docs || []).filter(x => VT.DOC[x] && VT.DOC[x].aplica(c))}, extra || {}));
+  S('basicos', 'Datos básicos', ['nombres', 'apellidos', 'cedula', 'nacimiento', 'email', 'telefono', 'ciudad'].every(k => lleno(p[k])) && +p.ingreso > 0 && +p.egreso > 0 && +p.egreso <= +p.ingreso);
+  S('identidad', 'Documentos de identidad', ld(c, 'CED_COMP'), ['CED_COMP']);
+  S('ingreso', 'Tipo de ingreso', lleno(p.tipoIngreso));
+  S('validacion', 'Validación de ingresos', ld(c, 'CERT_ING') && ld(c, 'EDO_CTA') && (p.tipoIngreso === 'otro' ? ld(c, 'SOP_ING') : p.tipoIngreso === 'empleado' ? (!VT.DOC.CONST_TRAB.aplica(c) || ld(c, 'CONST_TRAB')) : lleno(p.descIngreso)), ['CERT_ING', 'EDO_CTA', 'SOP_ING', 'CONST_TRAB'], {dep: !lleno(p.tipoIngreso)});
+  S('conducir', 'Documentos para conducir', ld(c, 'LIC_COND') && ld(c, 'CERT_MED'), ['LIC_COND', 'CERT_MED']);
+  S('rif', 'RIF y dirección', lleno(p.rif) && ld(c, 'RIF_COMP') && (p.mismaDir === true || (p.mismaDir === false && lleno(p.dirActual))), ['RIF_COMP']);
+  S('civil', 'Estado civil', lleno(p.estadoCivil) && (p.civilCoincide === true || (p.civilCoincide === false && lleno(p.soporteLegal) && ld(c, 'SOP_CIVIL')))
+    && (p.estadoCivil !== 'casado' || (ld(c, 'CED_CONY') && ld(c, 'RIF_CONY'))) && (p.estadoCivil !== 'divorciado' || ld(c, 'SENT_DIV')), ['SOP_CIVIL', 'CED_CONY', 'RIF_CONY', 'SENT_DIV']);
+  S('dependientes', 'Dependientes', p.dependientes === false || (p.dependientes === true && +p.nDep > 0));
+  S('referencia', 'Referencia personal', ['nombre', 'telefono', 'relacion', 'tiempo'].every(k => lleno(r[k])));
+  S('planillas', 'Planillas requeridas', ld(c, 'DECL_JURADA') && ld(c, 'DECL_DOLARES'), ['DECL_JURADA', 'DECL_DOLARES']);
+  if (VT.requiereFiador(c)) S('fiador', 'Fiador', ['nombre', 'cedula', 'telefono', 'email'].every(k => lleno(f[k])) && VT.reqs(c, d => d.grupo === 'fiador').every(d => ld(c, d.tipo)), VT.reqs(c, d => d.grupo === 'fiador').map(d => d.tipo));
+  return out; };
+const compMin = c => { const p = comp(c); return nat(c) ? !!(p.nombres && p.apellidos && p.cedula && p.email && p.telefono) : !!(p.razonSocial && p.rif && p.email && p.telefono && (p.rep || {}).nombre); };
 const aceptada = c => { const t = tablaVigente(c), a = dec(c, 'aceptacion'); return !!(t && a && a.version === t.version && a.estado === 'ACEPTADA'); };
 const config = c => Object.assign({}, VT.CONFIG_DEF, c.config || {});
 const segListo = c => (dec(c, 'polizas') || {}).estado === 'LISTO';
@@ -205,6 +242,7 @@ def('B06V', {fase: 'B', rol: 'ALIADO', nombre: 'Datos del vendedor (propietario 
 def('B07', {fase: 'B', rol: 'ALIADO', nombre: 'Enviar la solicitud a Crédito y Cobranza',
   deps: c => { const cf = config(c), f = [];
     if (!compMin(c)) f.push(F('Datos mínimos del cliente', 'ALIADO'));
+    VT.secciones(c).forEach(x => { if (!x.ok && !x.docs.length) f.push(F('Solicitud: ' + x.t, 'ALIADO')); });
     VT.reqs(c, d => d.credito).forEach(d => { if (!VT.docCargado(c, d.tipo)) f.push(F(d.nombre, 'ALIADO')); });
     if (cf.envioCredito.requiereKyc && (dec(c, 'kyc') || {}).estado !== 'COMPLETADO') f.push(F('Activación y KYC del cliente', 'CREDITO'));
     if (cf.envioCredito.requiereDeclaraciones && !VT.DECL.every(x => firmaDecl(c, x.id))) f.push(F('Declaraciones juradas firmadas', 'CLIENTE'));
@@ -510,7 +548,10 @@ const plant = {
   SEGUROS_COTIZACION: (c, t, url) => ({asunto: '[Llévatelo] Cotización de vehículo y vida - ' + c.id, cuerpo: 'Solicitamos cotización formal del seguro del vehículo y del seguro de vida (beneficiario: Llévatelo). El paquete autorizado (datos, valor asegurable, ubicación y contacto) está disponible en el enlace seguro:\n\n' + url + '\n\nPor ese mismo enlace puedes cargar las cotizaciones.'}),
   SEGUROS_CONTRATAR: (c, t, url) => ({asunto: '[Llévatelo] Inicial confirmada: proceder con la contratación - ' + c.id, cuerpo: 'La inicial está confirmada. Procede con la contratación y emisión conforme a las cotizaciones. Carga la constancia de contratación y luego las pólizas en:\n\n' + url}),
   TRACKER_ORDEN_GPS: (c, t, url) => ({asunto: '[Llévatelo] Solicitud de instalación GPS - ' + c.id, cuerpo: 'Solicitud de instalación de GPS. Vehículo, años de servicio, ubicación y contacto en el enlace seguro (incluye el certificado de origen si es 0 km):\n\n' + url + '\n\nPor ese enlace puedes proponer la fecha de instalación.'}),
-  CLIENTE_INVITACION: (c, t, url) => ({asunto: '[Llévatelo] Activa tu solicitud de financiamiento - ' + c.id, cuerpo: 'Hola. ' + ((c.exp.org || {}).nombre || 'Tu concesionario') + ' registró tu solicitud de financiamiento con Llévatelo.\n\nEntra con tu correo para firmar tus declaraciones, revisar tu solicitud y, más adelante, aceptar tu tabla definitiva:\n\n' + url + '\n\nNadie te pedirá tu contraseña.'})
+  CLIENTE_INVITACION: (c, t, url) => { const a = c.exp.acceso || {}, org = (c.exp.org || {}).nombre || 'Tu concesionario';
+    const como = a.estado === 'CREADO' ? 'Entra con tu correo y, como clave, tu número de cédula (solo los números). Al entrar te pediremos crear una clave nueva y personal.'
+      : 'Entra con tu correo y tu clave de Llévatelo. Si no la recuerdas, usa «¿Olvidaste tu clave?» en la misma página.';
+    return {asunto: '[Llévatelo] Tu solicitud de financiamiento ya está en marcha - ' + c.id, cuerpo: 'Hola. ' + org + ' adelantó tu solicitud de financiamiento con Llévatelo: ya cargó tus datos y documentos.\n\n' + como + '\n\n' + url + '\n\nAllí ves todo lo que se ha cargado, completas lo que falte y sigues cada paso de tu proceso.'}; }
 };
 VT.PLANTILLAS = plant;
 const destinatarios = (c, rol) => { const cf = config(c);
@@ -534,6 +575,26 @@ VT.avisar = async (c, plantilla, rol, clave, extraUrl) => {
   if (rol === 'ALIADO' && c.exp.orgId) { const nref = col('vta_notif').doc(id);
     try { const s = await nref.get(); if (!s.exists) await nref.set({orgId: c.exp.orgId, exp: c.id, titulo: p.asunto.replace(/^\[Llévatelo\]\s*/, '').replace(/\s*-\s*LV-\d{4}-\d{6}$/, ''), cuerpo: String(p.cuerpo).split('\n\n')[0].slice(0, 300), icono: 'sol', tono: plantilla === 'PAGO_CONCESIONARIO' ? 'green' : 'blue', en: nowIso(), leida: false}); } catch (e) {} }
 };
+
+/* ---------- alta de cuentas sin cerrar la sesión de quien la crea (cliente y asesores) ----------
+   Usa una segunda instancia de Firebase solo para crear el usuario y la cierra enseguida. */
+VT.APPCHECK_KEY = '6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
+VT.crearCuenta = async (email, clave) => { const app2 = fb.initializeApp(fb.app().options, 'alta-' + Date.now());
+  try { try { if (app2.appCheck) app2.appCheck().activate(new fb.appCheck.ReCaptchaEnterpriseProvider(VT.APPCHECK_KEY), true); } catch (e) {}
+    const a2 = app2.auth(); try { await a2.setPersistence(fb.auth.Auth.Persistence.NONE); } catch (e) {}
+    try { const r = await a2.createUserWithEmailAndPassword(email, clave); const uid = r.user.uid; await a2.signOut().catch(() => {}); return {uid}; }
+    catch (e) { if (e.code === 'auth/email-already-in-use') return {existe: true}; throw e; } }
+  finally { app2.delete().catch(() => {}); } };
+/* clave inicial del cliente: su cédula, solo números */
+VT.claveCedula = ced => String(ced || '').replace(/\D/g, '');
+/* crea (o reconoce) la cuenta del cliente. Devuelve los datos de acceso que se guardan en el expediente */
+VT.accesoCliente = async (email, cedula) => { email = String(email || '').trim().toLowerCase(); const ref = col('vta_cli').doc(email);
+  try { const s = await ref.get(); if (s.exists && s.data().uid) return {estado: 'EXISTENTE', uid: s.data().uid, en: nowIso()}; } catch (e) {}
+  const clave = VT.claveCedula(cedula); if (clave.length < 6) return {estado: 'SIN_CLAVE', en: nowIso(), motivo: 'La cédula tiene menos de 6 números: el cliente entra con el enlace a su correo.'};
+  const r = await VT.crearCuenta(email, clave);
+  if (r.existe) return {estado: 'EXISTENTE', en: nowIso()};
+  await ref.set({uid: r.uid, debeCambiarClave: true, creado: nowIso()});
+  return {estado: 'CREADO', uid: r.uid, en: nowIso(), por: actor.email || ''}; };
 
 /* acceso seguro para proveedores sin cuenta: enlace con token, limitado a ese expediente, tareas y documentos */
 VT.crearToken = async (c, rol, tareas, docs, paquete) => { const tok = [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');

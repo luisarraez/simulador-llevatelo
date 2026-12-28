@@ -65,11 +65,17 @@ U.montar = async (el, o) => {
   await VT.cargarConfig();
   const db = VT.db;
   let q = db.collection('vta_exp');
-  if (o.modo === 'aliado') q = q.where('orgId', '==', o.actor.uid);
-  else if (o.modo === 'cliente') q = q.where('clienteEmail', '==', (o.actor.email || '').toLowerCase());
-  unsubs.push(q.onSnapshot(s => { S.lista = s.docs.map(d => Object.assign({id: d.id}, d.data())).sort((a, b) => String(b.actualizado || '').localeCompare(String(a.actualizado || ''))); S.cargando = false;
+  const qs = [];
+  if (o.modo === 'aliado') { q = q.where('orgId', '==', o.actor.uid); if (o.actor.asesor) q = q.where('asesorUid', '==', o.actor.yo); qs.push(q); }
+  else if (o.modo === 'cliente') { qs.push(q.where('clienteUid', '==', o.actor.yo || '')); if (o.actor.verificado) qs.push(db.collection('vta_exp').where('clienteEmail', '==', (o.actor.email || '').toLowerCase())); }
+  else qs.push(q);
+  const parts = qs.map(() => null);
+  qs.forEach((qq, i) => unsubs.push(qq.onSnapshot(s => { parts[i] = s.docs.map(d => Object.assign({id: d.id}, d.data()));
+    const m = {}; parts.forEach(p => (p || []).forEach(x => { m[x.id] = x; }));
+    S.lista = Object.values(m).sort((a, b) => String(b.actualizado || '').localeCompare(String(a.actualizado || ''))); S.cargando = false;
+    if (S.modo === 'cliente' && !S.exp && S.lista.length === 1) { S.tabE = 'sol'; abrirExp(S.lista[0].id); return; }
     if (S.exp && !S.c) abrirExp(S.exp); else if (S.exp) { const e = S.lista.find(x => x.id === S.exp); if (e && S.c && e.actualizado !== S.c.exp.actualizado) recargarExp(); }
-    pintar(); }, err => { S.cargando = false; S.error = err.code === 'permission-denied' ? 'No tienes acceso a Ventas todavía. Falta publicar las reglas de seguridad o asignarte el módulo.' : err.message; pintar(); }));
+    pintar(); }, err => { if (i > 0) return; S.cargando = false; S.error = err.code === 'permission-denied' ? 'No tienes acceso a Ventas todavía. Falta publicar las reglas de seguridad o asignarte el módulo.' : err.message; pintar(); })));
   if (o.modo !== 'cliente') {
     let qv = db.collection('vta_veh'); if (o.modo === 'aliado') qv = qv.where('orgId', '==', o.actor.uid);
     unsubs.push(qv.onSnapshot(s => { S.veh = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }, () => {}));
@@ -156,7 +162,7 @@ function vistaExp() {
   if (S.errExp) return `<div class="vtempty"><b>No se pudo abrir el expediente</b>${esc(S.errExp)}</div>`;
   const c = S.c; if (!c) return '<div class="vtload">Abriendo expediente…</div>';
   const e = c.exp, Rr = S.R = VT.evaluar(c), est = VT.estadoGeneral(c, Rr);
-  const tabs = [['resumen', 'Qué falta'], ['tareas', 'Tareas'], ['docs', 'Documentos'], ['datos', 'Datos']];
+  const tabs = [['sol', 'Solicitud de crédito'], ['resumen', 'Qué falta'], ['tareas', 'Tareas'], ['docs', 'Documentos'], ['datos', 'Datos']];
   if (S.modo === 'interno') tabs.push(['hist', 'Historial'], ['com', 'Avisos']);
   const fases = FASES_ORDEN.map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.')); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f, n: ts.length, ok}; });
   const head = `<div class="vthead"><button class="vtback" data-vtv="${S.modo === 'cliente' ? 'exps' : 'exps'}">${ico.back}<span>${S.modo === 'aliado' ? 'Mis ventas' : 'Expedientes'}</span></button>
@@ -166,7 +172,8 @@ function vistaExp() {
     ${c.parcial && S.modo === 'interno' ? nota('Parte del expediente no se pudo leer. Revisa que las reglas de seguridad estén publicadas.', 'warn') : ''}
     <div class="vttabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${S.tabE === k}" data-vttab="${k}">${t}</button>`).join('')}</div>`;
   let b = '';
-  if (S.tabE === 'tareas') b = expTareas(c, Rr);
+  if (S.tabE === 'sol') b = expSolicitud(c, Rr);
+  else if (S.tabE === 'tareas') b = expTareas(c, Rr);
   else if (S.tabE === 'docs') b = expDocs(c);
   else if (S.tabE === 'datos') b = expDatos(c);
   else if (S.tabE === 'hist') b = expHist();
@@ -203,8 +210,8 @@ function expTareas(c, Rr) { return FASES_ORDEN.map(f => { const ts = Object.valu
 const tablaHtml = t => `<dl class="vtdl"><div><dt>Monto financiado</dt><dd>${money(t.monto)}</dd></div><div><dt>Inicial</dt><dd>${money(t.inicial)}</dd></div><div><dt>Plazo</dt><dd>${esc(t.plazo)} meses</dd></div><div><dt>Tasa anual</dt><dd>${esc(t.tasa)} %</dd></div><div><dt>Cuota</dt><dd>${money(t.cuota)}</dd></div><div><dt>Primera cuota</dt><dd>${esc(dmy(t.primera))}</dd></div><div><dt>Seguros (año)</dt><dd>${money(t.seguro)}</dd></div><div><dt>GPS</dt><dd>${t.gpsAnos ? esc(t.gpsAnos) + ' años' : '—'}</dd></div></dl>${t.nota ? nota(esc(t.nota)) : ''}`;
 
 /* documentos */
-function puedeSubir(d) { if (S.modo === 'cliente') return (d.vis || []).includes('CLIENTE') && ['comprador'].includes(d.grupo);
-  if (S.modo === 'aliado') return (d.vis || []).includes('ALIADO') && ['comprador', 'tercero', 'vehiculo', 'vendedor'].includes(d.grupo);
+function puedeSubir(d) { if (S.modo === 'cliente') return (d.vis || []).includes('CLIENTE') && ['comprador', 'fiador'].includes(d.grupo) && !(S.c && VT.dec(S.c, 'envio') && VT.docEstado(S.c, d.tipo) !== 'OBSERVADO');
+  if (S.modo === 'aliado') return (d.vis || []).includes('ALIADO') && ['comprador', 'fiador', 'tercero', 'vehiculo', 'vendedor'].includes(d.grupo);
   return true; }
 function expDocs(c) {
   const reqs = VT.reqs(c, d => d.grupo !== 'proceso'), proc = VT.DOCS.filter(d => d.grupo === 'proceso' && c.docs[d.tipo] && (S.modo === 'interno' || (d.vis || []).includes(S.modo === 'aliado' ? 'ALIADO' : 'CLIENTE')));
@@ -221,13 +228,99 @@ function expDocs(c) {
   if (!VT.conVeh(c)) h += nota('Cuando se vincule el vehículo aparecerán los documentos del vehículo y del vendedor.');
   return h;
 }
+/* ---------- solicitud de crédito (lo mismo que el cliente completa en la plataforma de Llévatelo) ---------- */
+const SIN = v => v === true ? 'Sí' : v === false ? 'No' : '';
+const lab = (arr, v) => (arr.find(x => x[0] === v) || [])[1] || '';
+const ECIV2 = [['soltero', 'Soltero(a)'], ['casado', 'Casado(a)'], ['divorciado', 'Divorciado(a)'], ['viudo', 'Viudo(a)'], ['concubinato', 'Unión estable de hecho']];
+const puedeSol = c => !VT.dec(c, 'cancel') && (S.modo !== 'cliente' || !VT.dec(c, 'envio'));
+function docMini(c, t) { const d = VT.DOC[t], e = VT.docEstado(c, t), x = c.docs[t] || {}, cur = (x.versiones || []).slice(-1)[0];
+  return `<li><div class="vtrm"><b>${esc(d.nombre)}</b><small>${d.vence ? 'Vigente y legible · ' : ''}${d.periodo ? 'Últimos 3 meses, puedes subir varios archivos · ' : ''}PDF o imagen, máximo ${VT.MAX_MB} MB</small>${x.obs && e === 'OBSERVADO' ? `<small class="vtwhy">Corregir: ${esc(x.obs)}</small>` : ''}
+    ${cur ? `<span class="vtfiles">${cur.archivos.map((a, i) => `<button class="vtlink" data-vtdl="${esc(t)}" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>`).join('')}</span>` : ''}</div>${chip(e)}<span class="vtacts">${puedeSubir(d) && puedeSol(c) || (puedeSubir(d) && e === 'OBSERVADO') ? `<button class="vtb o sm" data-vtup="${esc(t)}">${ico.up}${cur ? 'Sustituir' : 'Cargar'}</button>` : ''}</span></li>`; }
+const dlS = arr => { const xs = arr.filter(x => x[1] != null && x[1] !== ''); return xs.length ? `<dl class="vtdl">${xs.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''; };
+function solDatos(c, id) { const p = c.exp.comprador || {}, r = p.ref || {}, f = c.exp.fiador || {}, cap = VT.capacidad(p);
+  if (id === 'basicos') return dlS([['Nombre y apellido', [p.nombres, p.apellidos].filter(Boolean).join(' ')], ['Documento', p.cedula ? (p.tipoDoc || 'V') + '-' + String(p.cedula).replace(/^[VEP]-?/i, '') : ''], ['Fecha de nacimiento', dmy(p.nacimiento) + (VT.edad(p.nacimiento) != null ? ' · ' + VT.edad(p.nacimiento) + ' años' : '')], ['Correo', p.email], ['Teléfono', p.telefono], ['Ciudad', p.ciudad], ['Empresa donde trabaja', p.empresa], ['Ingreso mensual', p.ingreso ? money(p.ingreso) : ''], ['Egresos mensuales', p.egreso ? money(p.egreso) : ''], ['Capacidad de pago estimada', cap != null ? money(cap) + ' al mes' : '']])
+    + (cap != null && cap < 300 ? nota('La capacidad de pago estimada está por debajo de $300 al mes, el mínimo para pasar a evaluación.', 'warn') : '');
+  if (id === 'ingreso') return dlS([['Tipo de ingreso', lab(VT.TIPOS_INGRESO, p.tipoIngreso)], ['Descripción de la actividad', p.descIngreso]]);
+  if (id === 'rif') return dlS([['RIF', p.rif], ['¿Vive en la dirección del RIF?', SIN(p.mismaDir)], ['Dirección actual', p.mismaDir === false ? p.dirActual : '']]);
+  if (id === 'civil') return dlS([['Estado civil', lab(ECIV2, p.estadoCivil)], ['¿Coincide con el de la cédula?', SIN(p.civilCoincide)], ['Soporte legal', p.civilCoincide === false ? lab(VT.SOPORTE_CIVIL, p.soporteLegal) : ''], ['Cónyuge', p.estadoCivil === 'casado' ? [(p.conyuge || {}).nombre, (p.conyuge || {}).cedula].filter(Boolean).join(' · ') : '']]);
+  if (id === 'dependientes') return dlS([['¿Tiene dependientes?', SIN(p.dependientes)], ['Cantidad', p.dependientes ? p.nDep : ''], ['Detalle', p.dependientes ? p.comDep : '']]);
+  if (id === 'referencia') return dlS([['Nombre', r.nombre], ['Teléfono', r.telefono], ['Relación', r.relacion], ['Tiempo de conocerlo', r.tiempo]]);
+  if (id === 'fiador') return nota('Por la edad del solicitante (18 a 21 años), la evaluación requiere un fiador.') + dlS([['Nombre', f.nombre], ['Cédula', f.cedula], ['Teléfono', f.telefono], ['Correo', f.email], ['Empresa', f.empresa], ['Ingreso mensual', f.ingreso ? money(f.ingreso) : '']]);
+  if (id === 'planillas') return (VT.config.planillas && (VT.config.planillas.jurada || VT.config.planillas.dolares) ? `<p class="vtfiles">${VT.config.planillas.jurada ? `<a class="vtlink" href="${esc(VT.config.planillas.jurada)}" target="_blank" rel="noopener">${ico.dl}Planilla de declaración jurada</a>` : ''}${VT.config.planillas.dolares ? `<a class="vtlink" href="${esc(VT.config.planillas.dolares)}" target="_blank" rel="noopener">${ico.dl}Planilla de pago en dólares</a>` : ''}</p>` : nota('Descarga, firma y carga las planillas que entrega Llévatelo.'));
+  return ''; }
+const SEC_EDIT = ['basicos', 'ingreso', 'rif', 'civil', 'dependientes', 'referencia', 'fiador'];
+function expSolicitud(c, Rr) { const e = c.exp;
+  if (e.tipo === 'juridica') return nota('Para persona jurídica la solicitud se arma con los datos del comprador y los recaudos de la pestaña Documentos.') + expDocs(c);
+  const secs = VT.secciones(c), ok = secs.filter(x => x.ok).length, env = VT.dec(c, 'envio'), kyc = VT.dec(c, 'kyc') || {};
+  let h = '';
+  if (S.modo === 'cliente') h += nota(`<b>${esc((e.org || {}).nombre || 'Tu concesionario')}</b> adelantó tu solicitud de crédito. Aquí ves todo lo que se cargó${env ? '. Ya está en evaluación: si Llévatelo te pide corregir algo, lo verás marcado aquí.' : ' y puedes completar lo que falte.'}`);
+  h += `<div class="vtprog"><div><b>${ok}/${secs.length} secciones</b><span>${env ? 'Enviada a evaluación el ' + esc(fh(env.en)) : ok === secs.length ? 'Solicitud completa' : 'Solicitud en progreso'}</span></div><i style="--p:${Math.round(ok / secs.length * 100)}%"></i></div>`;
+  if (S.modo !== 'cliente') h += cardAcceso(c);
+  h += secs.map((x, i) => `<section class="vtscard${x.ok ? ' ok' : ''}"><header><span class="vtsn">${x.ok ? ico.ok : i + 1}</span><h3>${esc(x.t)}</h3>${chip(x.ok ? 'COMPLETADA' : 'PENDIENTE', x.ok ? 'Completa' : 'Pendiente')}${SEC_EDIT.includes(x.id) && puedeSol(c) ? `<button class="vtb o sm" data-vtsol="${x.id}">${x.ok ? 'Editar' : 'Completar'}</button>` : ''}</header>
+    ${x.dep ? '<p class="vtmut">Primero indica el tipo de ingreso.</p>' : solDatos(c, x.id)}${x.docs.length ? `<ul class="vttl vtdocs">${x.docs.map(t => docMini(c, t)).join('')}</ul>` : ''}</section>`).join('');
+  /* recaudos que no forman parte del formulario pero sí del expediente (seguros y otros) */
+  const usados = new Set(secs.flatMap(x => x.docs)); const otros = VT.reqs(c, d => (d.grupo === 'comprador') && !usados.has(d.tipo) && !['CED_COMP'].includes(d.tipo));
+  if (otros.length) h += `<section class="vtscard"><header><span class="vtsn">+</span><h3>Otros recaudos del expediente</h3>${puedeSol(c) ? '<button class="vtb o sm" data-vtsol="islr">ISLR</button>' : ''}</header><p class="vtmut">Los piden Seguros y Legal más adelante; puedes cargarlos desde ya.</p><ul class="vttl vtdocs">${otros.map(d => docMini(c, d.tipo)).join('')}</ul></section>`;
+  h += `<section class="vtscard"><header><span class="vtsn">${kyc.estado === 'COMPLETADO' ? ico.ok : '·'}</span><h3>Verificación de identidad</h3>${chip(kyc.estado === 'COMPLETADO' ? 'COMPLETADA' : kyc.estado === 'FALLIDO' ? 'OBSERVADA' : 'PENDIENTE', kyc.estado === 'COMPLETADO' ? 'Verificada' : kyc.estado === 'FALLIDO' ? 'No aprobada' : 'Pendiente')}</header><p class="vtmut">${S.modo === 'cliente' ? 'La verificación biométrica y del teléfono la haces tú desde tu cuenta de Llévatelo.' : 'La verificación biométrica y del teléfono la hace el cliente desde su cuenta de Llévatelo; Crédito registra el resultado.'}</p></section>`;
+  const b7 = Rr.B07;
+  if (env) h += nota('Solicitud enviada a evaluación el ' + esc(fh(env.en)) + '.', 'ok');
+  else if (b7 && accionable(b7)) h += `<div class="vtfoot"><button class="vtb" data-vtacc="B07">Enviar a revisión</button></div>`;
+  else if (b7 && b7.faltan && b7.faltan.length && S.modo !== 'cliente') h += `<section class="vtsec"><h3>Para enviar a revisión falta</h3><ul class="vtchk">${b7.faltan.map(f => `<li><i></i><span>${esc(f.t)}</span><small>${esc(R[f.r] || f.r)}</small></li>`).join('')}</ul></section>`;
+  else if (S.modo === 'cliente') h += nota('Cuando todo esté completo, tu concesionario envía la solicitud a evaluación.');
+  return h; }
+function cardAcceso(c) { const a = c.exp.acceso || {}, em = (c.exp.comprador || {}).email || '';
+  const url = (VT.config.urlBase || location.origin) + '/cliente/';
+  const txt = {CREADO: `El cliente entra en <b>${esc(url)}</b> con su correo y su cédula (solo números) como clave. En su primer ingreso debe crear una clave nueva.${a.cambiada ? ' <b>Ya entró y cambió su clave.</b>' : ''}`,
+    EXISTENTE: 'El cliente ya tenía cuenta con ese correo: entra con su clave de siempre en <b>' + esc(url) + '</b>.',
+    SIN_CLAVE: esc(a.motivo || 'El cliente entra con el enlace que le llega al correo.')}[a.estado];
+  return `<section class="vtscard vtacc"><header><span class="vtsn">${ico.lock}</span><h3>Acceso del cliente</h3>${a.estado ? chip('COMPLETADA', a.estado === 'CREADO' ? 'Cuenta creada' : 'Con cuenta') : chip('PENDIENTE', 'Sin acceso')}
+    ${a.estado ? `<button class="vtb o sm" data-vtcopiar>Copiar mensaje para el cliente</button>` : `<button class="vtb sm" data-vtacceso>Crear acceso</button>`}</header>
+    <p class="vtmut">${txt || `Crea la cuenta del cliente (${esc(em)}) para que siga su solicitud: entrará con su correo y su cédula como clave.`}</p></section>`; }
+function formSol(c, id) { const p = c.exp.comprador || {}, r = p.ref || {}, f = c.exp.fiador || {}, cl = S.modo === 'cliente';
+  const sino = (n, l, v, o) => fld(n, l, Object.assign({t: 'sel', req: true, v: v === true ? 'si' : v === false ? 'no' : '', op: [['', 'Elegir…'], ['si', 'Sí'], ['no', 'No']]}, o || {}));
+  if (id === 'basicos') return grid(fld('nombres', 'Nombres', {req: true, v: p.nombres}), fld('apellidos', 'Apellidos', {req: true, v: p.apellidos}),
+      fld('tipoDoc', 'Tipo de documento', {t: 'sel', v: p.tipoDoc || 'V', op: [['V', 'V · Venezolano'], ['E', 'E · Extranjero'], ['P', 'P · Pasaporte']]}), fld('cedula', 'Número de documento', {req: true, v: String(p.cedula || '').replace(/^[VEP]-?/i, ''), ph: '12345678', h: cl ? '' : 'Será la clave inicial del cliente'}),
+      fld('nacimiento', 'Fecha de nacimiento', {t: 'date', req: true, v: p.nacimiento}), cl ? '' : fld('email', 'Correo electrónico', {t: 'email', req: true, v: p.email}), fld('telefono', 'Teléfono', {t: 'tel', req: true, v: p.telefono, ph: '+58 412 000 0000'}),
+      fld('ciudad', 'Ciudad', {req: true, v: p.ciudad}), fld('empresa', 'Empresa donde trabaja', {v: p.empresa}), fld('ingreso', 'Ingreso mensual (USD)', {t: 'number', step: '0.01', min: 0, req: true, v: p.ingreso}), fld('egreso', 'Egresos mensuales (USD)', {t: 'number', step: '0.01', min: 0, req: true, v: p.egreso}))
+    + nota('Capacidad de pago estimada: la menor entre el 30% del ingreso y el 70% de lo que queda después de los egresos.');
+  if (id === 'ingreso') return grid(fld('tipoIngreso', 'Tipo de ingreso', {t: 'sel', req: true, v: p.tipoIngreso, op: [['', 'Elegir…']].concat(VT.TIPOS_INGRESO)})) + fld('descIngreso', 'Describe la actividad que genera los ingresos', {t: 'area', v: p.descIngreso, h: 'Obligatorio si no es empleado. Ej.: desarrollo de software para clientes en Venezuela y el exterior'});
+  if (id === 'rif') return grid(fld('rif', 'Número de RIF', {req: true, v: p.rif, ph: 'V-12345678-9'}), sino('mismaDir', '¿Vive en la misma dirección que aparece en el RIF?', p.mismaDir)) + fld('dirActual', 'Dirección actual (si es distinta a la del RIF)', {t: 'area', v: p.dirActual, h: 'Calle, edificio, sector, ciudad, estado'});
+  if (id === 'civil') { const y = p.conyuge || {}; return grid(fld('estadoCivil', 'Estado civil', {t: 'sel', req: true, v: p.estadoCivil, op: [['', 'Elegir…']].concat(ECIV2)}), sino('civilCoincide', '¿Coincide con el estado civil de la cédula?', p.civilCoincide),
+      fld('soporteLegal', 'Soporte legal (si no coincide)', {t: 'sel', v: p.soporteLegal, op: [['', '—']].concat(VT.SOPORTE_CIVIL)}), fld('conyNombre', 'Nombre del cónyuge (si es casado)', {v: y.nombre}), fld('conyCedula', 'Cédula del cónyuge', {v: y.cedula})); }
+  if (id === 'dependientes') return grid(sino('dependientes', '¿Tiene dependientes?', p.dependientes), fld('nDep', 'Cantidad', {t: 'number', min: 0, v: p.nDep})) + fld('comDep', 'Detalle', {t: 'area', rows: 2, v: p.comDep, h: 'Ej.: 2 hijos menores'});
+  if (id === 'referencia') return grid(fld('nombre', 'Nombre', {req: true, v: r.nombre}), fld('telefono', 'Teléfono', {t: 'tel', req: true, v: r.telefono}), fld('relacion', 'Relación', {req: true, v: r.relacion, ph: 'Amigo, primo, vecino…'}), fld('tiempo', 'Tiempo de conocerlo', {req: true, v: r.tiempo, ph: 'Ej. 5 años'}));
+  if (id === 'fiador') return grid(fld('nombre', 'Nombre y apellido', {req: true, v: f.nombre}), fld('cedula', 'Cédula', {req: true, v: f.cedula}), fld('telefono', 'Teléfono', {t: 'tel', req: true, v: f.telefono}), fld('email', 'Correo', {t: 'email', req: true, v: f.email}), fld('empresa', 'Empresa donde trabaja', {v: f.empresa}), fld('ingreso', 'Ingreso mensual (USD)', {t: 'number', step: '0.01', v: f.ingreso}));
+  if (id === 'islr') return grid(sino('declaraIslr', '¿Declara ISLR?', p.declaraIslr));
+  return ''; }
+const limpio = o => JSON.parse(JSON.stringify(o));
+async function guardarSol(c, id, o) { const p = Object.assign({}, c.exp.comprador || {}); const SIb = v => v === 'si' ? true : v === 'no' ? false : null; let extra = {};
+  if (id === 'basicos') { const ced = String(o.cedula || '').replace(/[^\dA-Za-z]/g, ''); if (ced.length < 5 || ced.length > 9) throw new Error('Revisa el número de documento (entre 5 y 9 caracteres).');
+    const ed = VT.edad(o.nacimiento); if (ed == null || ed < 18) throw new Error('El solicitante debe ser mayor de 18 años.'); if (ed > 100) throw new Error('Revisa la fecha de nacimiento.');
+    if (/\d/.test(o.nombres + o.apellidos)) throw new Error('El nombre no puede contener números.');
+    if (!(num(o.ingreso) > 0) || !(num(o.egreso) > 0)) throw new Error('Indica ingreso y egresos mensuales mayores a cero.'); if (num(o.egreso) > num(o.ingreso)) throw new Error('Los egresos no pueden superar el ingreso.');
+    Object.assign(p, {nombres: o.nombres, apellidos: o.apellidos, tipoDoc: o.tipoDoc || 'V', cedula: ced, nacimiento: o.nacimiento, telefono: o.telefono, ciudad: o.ciudad, empresa: o.empresa || '', ingreso: num(o.ingreso), egreso: num(o.egreso)});
+    if (S.modo !== 'cliente') { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.email)) throw new Error('Revisa el correo.'); p.email = o.email.toLowerCase(); extra.clienteEmail = p.email; } }
+  else if (id === 'ingreso') { if (o.tipoIngreso !== 'empleado' && !o.descIngreso) throw new Error('Describe la actividad que genera los ingresos.'); Object.assign(p, {tipoIngreso: o.tipoIngreso, descIngreso: o.descIngreso || '', laboral: o.tipoIngreso === 'empleado' ? 'dependiente' : 'independiente'}); }
+  else if (id === 'rif') { const m = SIb(o.mismaDir); if (m === false && !o.dirActual) throw new Error('Indica la dirección actual.'); Object.assign(p, {rif: o.rif.toUpperCase(), mismaDir: m, dirActual: m === false ? o.dirActual : ''}); }
+  else if (id === 'civil') { const co = SIb(o.civilCoincide); if (co === false && !o.soporteLegal) throw new Error('Elige el soporte legal.'); Object.assign(p, {estadoCivil: o.estadoCivil, civilCoincide: co, soporteLegal: co === false ? o.soporteLegal : '', conyuge: o.estadoCivil === 'casado' ? {nombre: o.conyNombre || '', cedula: o.conyCedula || ''} : {}}); }
+  else if (id === 'dependientes') { const d = SIb(o.dependientes); if (d && !(num(o.nDep) > 0)) throw new Error('Indica cuántos dependientes.'); Object.assign(p, {dependientes: d, nDep: d ? num(o.nDep) : 0, comDep: d ? o.comDep || '' : ''}); }
+  else if (id === 'referencia') p.ref = {nombre: o.nombre, telefono: o.telefono, relacion: o.relacion, tiempo: o.tiempo};
+  else if (id === 'islr') p.declaraIslr = SIb(o.declaraIslr);
+  else if (id === 'fiador') { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.email)) throw new Error('Revisa el correo del fiador.'); return VT.actualizarExp(c.id, {fiador: limpio({nombre: o.nombre, cedula: o.cedula, telefono: o.telefono, email: o.email.toLowerCase(), empresa: o.empresa || '', ingreso: num(o.ingreso)})}, 'Solicitud: fiador'); }
+  return VT.actualizarExp(c.id, Object.assign({comprador: limpio(p)}, extra), 'Solicitud: ' + id); }
+async function crearAcceso(c) { const p = c.exp.comprador || {}; if (!p.email || !p.cedula) throw new Error('Faltan el correo y la cédula del cliente.');
+  const a = await VT.accesoCliente(p.email, p.cedula); const d = {acceso: a}; if (a.uid) d.clienteUid = a.uid;
+  await VT.actualizarExp(c.id, d, 'Acceso del cliente: ' + a.estado); }
+function textoAcceso(c) { const a = c.exp.acceso || {}, p = c.exp.comprador || {}, url = (VT.config.urlBase || location.origin) + '/cliente/';
+  return `Hola ${p.nombres || ''}, ${(c.exp.org || {}).nombre || 'tu concesionario'} adelantó tu solicitud de crédito con Llévatelo. Entra en ${url} con tu correo ${p.email || ''}` + (a.estado === 'CREADO' ? ' y, como clave, tu número de cédula (solo los números). Al entrar te pedirá crear una clave nueva.' : ' y tu clave de Llévatelo.') + ' Allí ves todo lo cargado y sigues tu proceso.'; }
+
 function expDatos(c) {
   const e = c.exp, p = e.comprador || {}, v = e.veh || {}, u = e.ubicacion || {}, vd = e.vendedor || {}, i = e.inicial || {}, t = e.tercero || {};
   const dl = arr => `<dl class="vtdl">${arr.filter(x => x[1] != null && x[1] !== '').map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('') || '<p class="vtmut">Sin datos.</p>'}</dl>`;
   const edit = S.modo !== 'cliente' && !VT.dec(c, 'cancel');
   const ECIV = {soltero: 'Soltero(a)', casado: 'Casado(a)', divorciado: 'Divorciado(a)', viudo: 'Viudo(a)'};
-  return `<section class="vtsec"><h3>Comprador ${edit ? '<button class="vtlink" data-vtedit="cli">Editar</button>' : ''}</h3>${dl(e.tipo === 'juridica' ? [['Razón social', p.razonSocial], ['RIF', p.rif], ['Correo', p.email], ['Teléfono', p.telefono], ['Representante', (p.rep || {}).nombre], ['Cédula del representante', (p.rep || {}).cedula], ['Firma con poder', p.conPoder ? 'Sí' : 'No']]
-      : [['Nombres', p.nombres], ['Apellidos', p.apellidos], ['Cédula', p.cedula], ['RIF', p.rif], ['Fecha de nacimiento', dmy(p.nacimiento)], ['Correo', p.email], ['Teléfono', p.telefono], ['Estado civil', ECIV[p.estadoCivil] || p.estadoCivil], ['Situación laboral', p.laboral === 'dependiente' ? 'Relación de dependencia' : p.laboral === 'independiente' ? 'Independiente' : ''], ['Declara ISLR', p.declaraIslr === false ? 'No' : p.declaraIslr ? 'Sí' : ''], ['Monto solicitado', e.montoSolicitado ? money(e.montoSolicitado) : '']])}</section>
+  return `${S.modo !== 'cliente' && e.asesor ? `<section class="vtsec"><h3>Asesor</h3>${dl([['Asesor', e.asesor.nombre], ['Correo', e.asesor.email]])}</section>` : ''}<section class="vtsec"><h3>Comprador ${edit ? '<button class="vtlink" data-vtedit="cli">Editar</button>' : ''}</h3>${dl(e.tipo === 'juridica' ? [['Razón social', p.razonSocial], ['RIF', p.rif], ['Correo', p.email], ['Teléfono', p.telefono], ['Representante', (p.rep || {}).nombre], ['Cédula del representante', (p.rep || {}).cedula], ['Firma con poder', p.conPoder ? 'Sí' : 'No']]
+      : [['Nombres', p.nombres], ['Apellidos', p.apellidos], ['Cédula', p.cedula ? (p.tipoDoc || 'V') + '-' + String(p.cedula).replace(/^[VEP]-?/i, '') : ''], ['RIF', p.rif], ['Fecha de nacimiento', dmy(p.nacimiento)], ['Correo', p.email], ['Teléfono', p.telefono], ['Ciudad', p.ciudad], ['Empresa', p.empresa], ['Ingreso mensual', p.ingreso ? money(p.ingreso) : ''], ['Egresos mensuales', p.egreso ? money(p.egreso) : ''], ['Estado civil', ECIV[p.estadoCivil] || p.estadoCivil], ['Tipo de ingreso', lab(VT.TIPOS_INGRESO, p.tipoIngreso)], ['Declara ISLR', p.declaraIslr === false ? 'No' : p.declaraIslr ? 'Sí' : ''], ['Monto solicitado', e.montoSolicitado ? money(e.montoSolicitado) : '']])}</section>
     <section class="vtsec"><h3>Pago de la inicial ${edit ? '<button class="vtlink" data-vtedit="ini">Editar</button>' : ''}</h3>${dl([['Paga desde', {titular: 'Cuenta del titular', tercero: 'Cuenta de un tercero', por_definir: 'Por definir'}[i.origen] || 'Por definir'], ['Tercero', t.nombre], ['Cédula o RIF del tercero', t.cedula], ['Relación con el comprador', t.relacion], ['Recibe la inicial', {ALIADO: 'El concesionario', LLEVATELO: 'Llévatelo'}[e.receptorInicial || 'ALIADO']]])}</section>
     <section class="vtsec"><h3>Vehículo ${edit ? `<button class="vtlink" data-vtedit="veh">${e.vehId ? 'Cambiar' : 'Vincular del inventario'}</button>` : ''}</h3>${e.vehId ? dl([['Marca', v.marca], ['Modelo', v.modelo], ['Versión', v.version], ['Año', v.anio], ['Condición', v.condicion === 'NUEVO' ? '0 km' : 'Usado'], ['Color', v.color], ['Serial (VIN)', v.vin], ['Placa', v.placa], ['Precio', money(v.precio, v.moneda)]]) : '<p class="vtmut">Aprobada sin vehículo todavía. El crédito puede evaluarse; seguros y tabla esperan el vehículo.</p>'}</section>
     ${e.vehId ? `<section class="vtsec"><h3>Ubicación del vehículo y firma ${edit ? '<button class="vtlink" data-vtedit="ubi">Editar</button>' : ''}</h3>${dl([['Dirección', u.direccion], ['Google Maps', u.maps], ['Contacto', u.contacto], ['Teléfono de contacto', u.telefono], ['Notas', u.notas], ['Ciudad de firma', e.ciudadFirma]])}</section>
@@ -324,17 +417,20 @@ U.ACC = ACC;
 /* formularios de datos del expediente */
 function formCliente(c) { const e = c ? c.exp : {}, p = e.comprador || {}, tipo = e.tipo || 'natural';
   return `<div class="vtseg vttipo" role="radiogroup" aria-label="Tipo de comprador"><label><input type="radio" name="tipo" value="natural"${tipo === 'natural' ? ' checked' : ''}> Persona natural</label><label><input type="radio" name="tipo" value="juridica"${tipo === 'juridica' ? ' checked' : ''}> Persona jurídica</label></div>
-  <div data-tipo="natural"${tipo === 'natural' ? '' : ' hidden'}>${grid(fld('nombres', 'Nombres', {v: p.nombres}), fld('apellidos', 'Apellidos', {v: p.apellidos}), fld('cedula', 'Cédula', {v: p.cedula, ph: 'V-12345678'}), fld('rif', 'RIF', {v: p.rif, ph: 'V-12345678-9'}), fld('nacimiento', 'Fecha de nacimiento', {t: 'date', v: p.nacimiento}),
-    fld('estadoCivil', 'Estado civil', {t: 'sel', v: p.estadoCivil, op: [['', 'Elegir…'], ['soltero', 'Soltero(a)'], ['casado', 'Casado(a)'], ['divorciado', 'Divorciado(a)'], ['viudo', 'Viudo(a)']]}), fld('laboral', 'Situación laboral', {t: 'sel', v: p.laboral, op: [['', 'Elegir…'], ['dependiente', 'Relación de dependencia'], ['independiente', 'Independiente']]}), fld('declaraIslr', '¿Declara ISLR?', {t: 'sel', v: p.declaraIslr === false ? 'no' : p.declaraIslr ? 'si' : '', op: [['', 'Elegir…'], ['si', 'Sí'], ['no', 'No']]}))}</div>
+  <div data-tipo="natural"${tipo === 'natural' ? '' : ' hidden'}>${grid(fld('nombres', 'Nombres', {v: p.nombres}), fld('apellidos', 'Apellidos', {v: p.apellidos}), fld('cedula', 'Cédula (solo números)', {v: String(p.cedula || '').replace(/^[VEP]-?/i, ''), ph: '12345678', h: c ? '' : 'Será la clave inicial del cliente'}), fld('nacimiento', 'Fecha de nacimiento', {t: 'date', v: p.nacimiento}),
+    fld('ciudad', 'Ciudad', {v: p.ciudad}), fld('empresa', 'Empresa donde trabaja', {v: p.empresa}), fld('ingreso', 'Ingreso mensual (USD)', {t: 'number', step: '0.01', min: 0, v: p.ingreso}), fld('egreso', 'Egresos mensuales (USD)', {t: 'number', step: '0.01', min: 0, v: p.egreso}))}</div>
   <div data-tipo="juridica"${tipo === 'juridica' ? '' : ' hidden'}>${grid(fld('razonSocial', 'Razón social', {v: p.razonSocial}), fld('rifj', 'RIF de la empresa', {v: p.rif}), fld('repNombre', 'Representante que firmará', {v: (p.rep || {}).nombre}), fld('repCedula', 'Cédula del representante', {v: (p.rep || {}).cedula}), fld('conPoder', 'Firma con poder de representación', {t: 'sel', v: p.conPoder ? 'si' : 'no', op: [['no', 'No'], ['si', 'Sí']]}))}</div>
   ${grid(fld('email', 'Correo del cliente', {t: 'email', req: true, v: p.email, h: 'Con este correo el cliente entra a firmar y aceptar su tabla'}), fld('telefono', 'Teléfono', {t: 'tel', req: true, v: p.telefono}), fld('montoSolicitado', 'Monto a financiar estimado (USD)', {t: 'number', step: '0.01', v: e.montoSolicitado}))}`; }
 const SI = v => v === 'si' ? true : v === 'no' ? false : null;
 async function guardarCliente(c, o) { const tipo = o.tipo || 'natural';
   const comp = tipo === 'juridica' ? {razonSocial: o.razonSocial, rif: o.rifj, email: o.email.toLowerCase(), telefono: o.telefono, rep: {nombre: o.repNombre, cedula: o.repCedula}, conPoder: o.conPoder === 'si'}
-    : {nombres: o.nombres, apellidos: o.apellidos, cedula: o.cedula, rif: o.rif, nacimiento: o.nacimiento, email: o.email.toLowerCase(), telefono: o.telefono, estadoCivil: o.estadoCivil, laboral: o.laboral, declaraIslr: SI(o.declaraIslr)};
+    : {nombres: o.nombres, apellidos: o.apellidos, tipoDoc: (c && (c.exp.comprador || {}).tipoDoc) || 'V', cedula: String(o.cedula || '').replace(/^[VEP]-?/i, '').replace(/[^\dA-Za-z]/g, ''), nacimiento: o.nacimiento, email: o.email.toLowerCase(), telefono: o.telefono, ciudad: o.ciudad || '', empresa: o.empresa || '', ingreso: num(o.ingreso), egreso: num(o.egreso)};
   if (tipo === 'natural' && !(o.nombres && o.apellidos && o.cedula)) throw new Error('Nombres, apellidos y cédula son obligatorios.');
+  if (tipo === 'natural' && !c) { const ed = VT.edad(o.nacimiento); if (ed == null || ed < 18) throw new Error('Indica la fecha de nacimiento: el solicitante debe ser mayor de 18 años.');
+    if (!(num(o.ingreso) > 0) || !(num(o.egreso) > 0)) throw new Error('Indica ingreso y egresos mensuales.'); if (num(o.egreso) > num(o.ingreso)) throw new Error('Los egresos no pueden superar el ingreso.'); }
   if (tipo === 'juridica' && !(o.razonSocial && o.rifj)) throw new Error('Razón social y RIF son obligatorios.');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.email)) throw new Error('Revisa el correo del cliente.');
+  for (const k of Object.keys(comp)) if (comp[k] === undefined || comp[k] === null) delete comp[k];
   const datos = {tipo, comprador: comp, clienteEmail: comp.email, montoSolicitado: num(o.montoSolicitado)};
   if (!c) return datos;
   await VT.actualizarExp(c.id, datos, 'Datos del comprador'); }
@@ -407,7 +503,7 @@ function formAceptar(c) { const t = VT.tablaVigente(c); if (!t) return nota('Tod
     + grid(fld('res', 'Tu respuesta', {t: 'sel', op: [['ACEPTADA', 'Acepto la tabla definitiva'], ['RECHAZADA', 'No estoy de acuerdo']]}), fld('nombre', 'Tu nombre completo', {req: true}), fld('cedula', 'Tu cédula', {req: true})) + fld('motivo', 'Si no estás de acuerdo, cuéntanos por qué', {t: 'area'}); }
 async function aceptarTabla(c, o) { const t = VT.tablaVigente(c); const p = c.exp.comprador || {};
   if (o.res === 'RECHAZADA' && !o.motivo) throw new Error('Cuéntanos el motivo.');
-  if (p.cedula && norm(o.cedula).replace(/\W/g, '') !== norm(p.cedula).replace(/\W/g, '')) throw new Error('La cédula no coincide con la registrada en tu solicitud.');
+  if (p.cedula && VT.claveCedula(o.cedula) !== VT.claveCedula(p.cedula)) throw new Error('La cédula no coincide con la registrada en tu solicitud.');
   await VT.decidir(c.id, 'aceptacion', {version: t.version, estado: o.res, nombre: o.nombre, cedula: o.cedula, motivo: o.motivo, ua: navigator.userAgent.slice(0, 200)}, 'TABLA_' + o.res, 'Versión ' + t.version + (o.motivo ? ' · ' + o.motivo : '')); return VT.sincronizar(c.id); }
 const TXT_DECL = {ORIGEN: 'Declaro bajo fe de juramento que los fondos con los que pagaré la inicial y las cuotas de este financiamiento provienen de actividades lícitas, y que no guardan relación con legitimación de capitales, financiamiento al terrorismo ni otros delitos.',
   DATOS: 'Autorizo a Llévatelo a tratar mis datos personales y los documentos que entrego para evaluar, formalizar y administrar este financiamiento, y a compartirlos con las aseguradoras, el proveedor de GPS y la notaría solo para ese fin.',
@@ -416,7 +512,7 @@ function formDecl(c) { return nota('Texto provisional: el texto definitivo y el 
   return sec(d.nombre, `<p class="vtdecl">${esc(TXT_DECL[d.id])}</p>`, f ? nota('Firmada el ' + esc(fh(f.en)) + '.', 'ok') : fld('d_' + d.id, 'Leí y acepto esta declaración', {t: 'chk', req: true})); }).join('')
   + grid(fld('nombre', 'Tu nombre completo', {req: true}), fld('cedula', 'Tu cédula', {req: true})); }
 async function firmarDecl(c, o) { const p = c.exp.comprador || {};
-  if (p.cedula && norm(o.cedula).replace(/\W/g, '') !== norm(p.cedula).replace(/\W/g, '')) throw new Error('La cédula no coincide con la registrada en tu solicitud.');
+  if (p.cedula && VT.claveCedula(o.cedula) !== VT.claveCedula(p.cedula)) throw new Error('La cédula no coincide con la registrada en tu solicitud.');
   for (const d of VT.DECL) { if ((c.firmas || {})[d.id]) continue; const texto = TXT_DECL[d.id];
     const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)))].map(x => x.toString(16).padStart(2, '0')).join('');
     await VT.expRef(c.id).collection('firmas').doc(d.id).set({decl: d.id, nombre: o.nombre, cedula: o.cedula, email: S.actor.email, en: nowIso(), textoHash: h, textoVersion: 'provisional-1', ua: navigator.userAgent.slice(0, 200)});
@@ -441,14 +537,17 @@ async function guardarFinval(c, o) { const t = VT.tablaVigente(c) || {};
 
 /* nueva venta */
 function formNueva() { const orgSel = S.modo === 'interno' ? fld('org', 'Concesionario', {t: 'sel', req: true, op: [['', 'Elegir…']].concat(S.orgs.map(o => [o.id, o.nombre || o.email]))}) : '';
-  return (S.modo === 'interno' && !S.orgs.length ? nota('Todavía no hay concesionarios con perfil de ventas. Cada concesionario completa su perfil desde su portal.', 'warn') : '') + orgSel + sec('Cliente', formCliente(null)) + sec('Pago de la inicial', formInicial(null)) + (S.veh.length ? sec('Vehículo (opcional)', fld('veh', 'Vehículo del inventario', {t: 'sel', op: [['', 'Todavía no']].concat(S.veh.filter(v => !v.expId && ['PUBLICADO', 'APROBADO', 'EN_REVISION'].includes(v.estado)).map(v => [v.id, [v.marca, v.modelo, v.anio, v.placa || ''].filter(Boolean).join(' · ')]))})) : ''); }
+  return (S.modo === 'interno' && !S.orgs.length ? nota('Todavía no hay concesionarios con perfil de ventas. Cada concesionario completa su perfil desde su portal.', 'warn') : '') + orgSel + sec('Cliente', formCliente(null)) + nota('Con el correo y la cédula se crea la cuenta del cliente: entrará a Llévatelo con su correo y su cédula como clave, y en su primer ingreso la cambia. Después completas la solicitud por secciones, igual que en la plataforma de Llévatelo.') + sec('Pago de la inicial', formInicial(null)) + (S.veh.length ? sec('Vehículo (opcional)', fld('veh', 'Vehículo del inventario', {t: 'sel', op: [['', 'Todavía no']].concat(S.veh.filter(v => !v.expId && ['PUBLICADO', 'APROBADO', 'EN_REVISION'].includes(v.estado)).map(v => [v.id, [v.marca, v.modelo, v.anio, v.placa || ''].filter(Boolean).join(' · ')]))})) : ''); }
 async function crearNueva(o) { const datos = Object.assign({}, await guardarCliente(null, o), await guardarInicial(null, o));
   let org; if (S.modo === 'aliado') org = {id: S.actor.uid, nombre: (S.actor.org || {}).nombre || S.actor.nombre || '', email: (S.actor.org || {}).email || S.actor.email};
   else { const x = S.orgs.find(z => z.id === o.org); if (!x) throw new Error('Elige el concesionario.'); org = {id: x.id, nombre: x.nombre || '', email: x.email || ''}; }
   Object.assign(datos, {orgId: org.id, org: {nombre: org.nombre, email: org.email}, canal: S.modo});
+  if (S.modo === 'aliado' && S.actor.yo) Object.assign(datos, {asesorUid: S.actor.yo, asesor: {nombre: S.actor.miNombre || '', email: S.actor.email || ''}});
+  if (datos.tipo === 'natural') { const p = datos.comprador; p.tipoDoc = 'V'; p.cedula = String(p.cedula || '').replace(/^[VEP]-?/i, '').replace(/\D/g, '');
+    try { const a = await VT.accesoCliente(p.email, p.cedula); datos.acceso = a; if (a.uid) datos.clienteUid = a.uid; } catch (x) { datos.acceso = {estado: '', error: x.message || String(x)}; } }
   const id = await VT.crearExpediente(datos);
   if (o.veh) { const c = await VT.cargar(id); await vincularVeh(c, {veh: o.veh}); }
-  S.tabE = 'resumen'; abrirExp(id); }
+  S.tabE = 'sol'; abrirExp(id); }
 
 /* ---------- inventario ---------- */
 const VEH_TABS = [['EN_REVISION', 'Por aprobar'], ['PUBLICADO', 'Publicados'], ['RESERVADO', 'Reservados'], ['OBSERVADO', 'Rechazados'], ['VENDIDO', 'Vendidos'], ['RETIRADO', 'Retirados']];
@@ -510,11 +609,12 @@ function verVeh(id) { const v = S.veh.find(x => x.id === id);
 /* ---------- concesionarios (aprobación, tipo de aliado, comisión y recaudos) ---------- */
 const DEST = {pendiente: ['Por aprobar', 'pendiente'], aprobado: ['Aprobado', 'completada'], rechazado: ['Rechazado', 'rechazada'], suspendido: ['Suspendido', 'cancelada']};
 function vistaAli() { if (!S.dealers) return '<div class="vtload">Cargando concesionarios…</div>';
-  const orden = {pendiente: 0, aprobado: 1, suspendido: 2, rechazado: 3}, xs = S.dealers.slice().sort((a, b) => (orden[a.estado] - orden[b.estado]) || String(a.nombre).localeCompare(String(b.nombre)));
+  const ases = id => S.dealers.filter(x => x.rol === 'asesor' && x.orgId === id);
+  const orden = {pendiente: 0, aprobado: 1, suspendido: 2, rechazado: 3}, xs = S.dealers.filter(x => x.rol !== 'asesor').sort((a, b) => (orden[a.estado] - orden[b.estado]) || String(a.nombre).localeCompare(String(b.nombre)));
   const org = id => (S.orgs.find(o => o.id === id) || {});
   if (!xs.length) return '<div class="vtempty"><b>Sin concesionarios</b>Los concesionarios se registran en aliadosllevatelo.com.</div>';
   return `<ul class="vtlist">${xs.map(d => { const o = org(d.id), nv = S.veh.filter(v => v.orgId === d.id && v.estado && v.estado !== 'BORRADOR').length, ne = S.lista.filter(e => e.orgId === d.id).length;
-    return `<li><button class="vtrow" data-vtali="${esc(d.id)}"><span class="vtrm"><b>${esc(d.nombre || '')}</b><small>${esc([d.razonSocial, o.rif, d.email].filter(Boolean).join(' · '))}</small><small>${d.estado === 'aprobado' ? `${o.tipo === 'A' ? 'Tipo A · nuevos y usados' : 'Tipo B · usados'} · comisión 3% · ${nv} vehículo(s) · ${ne} solicitud(es)` : esc([d.contacto, d.telefono, d.direccion].filter(Boolean).join(' · '))}</small></span>${chip(DEST[d.estado] ? DEST[d.estado][1].toUpperCase() : 'PENDIENTE', (DEST[d.estado] || [d.estado])[0])}</button></li>`; }).join('')}</ul>`; }
+    return `<li><button class="vtrow" data-vtali="${esc(d.id)}"><span class="vtrm"><b>${esc(d.nombre || '')}</b><small>${esc([d.razonSocial, o.rif, d.email].filter(Boolean).join(' · '))}</small><small>${d.estado === 'aprobado' ? `${o.tipo === 'A' ? 'Tipo A · nuevos y usados' : 'Tipo B · usados'} · comisión 3% · ${nv} vehículo(s) · ${ne} solicitud(es) · ${ases(d.id).length} asesor(es)` : esc([d.contacto, d.telefono, d.direccion].filter(Boolean).join(' · '))}</small></span>${chip(DEST[d.estado] ? DEST[d.estado][1].toUpperCase() : 'PENDIENTE', (DEST[d.estado] || [d.estado])[0])}</button></li>`; }).join('')}</ul>`; }
 async function verAli(id) { const d = (S.dealers || []).find(x => x.id === id); if (!d) return; let o = S.orgs.find(x => x.id === id) || {};
   try { const s = await VT.db.collection('vta_org').doc(id).get(); if (s.exists) o = Object.assign({id}, s.data()); } catch (e) {}
   let recs = []; try { const s = await VT.db.collection('vta_org').doc(id).collection('recaudos').get(); recs = s.docs.map(x => Object.assign({id: x.id}, x.data())); } catch (e) {}
@@ -559,7 +659,7 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   if (d.vtv) { U.ir(d.vtv); return; }
   if (d.vtkan) { S.kan = d.vtkan === '1'; pintar(); return; }
-  if (d.vtexp) { S.tabE = 'resumen'; abrirExp(d.vtexp); return; }
+  if (d.vtexp) { S.tabE = S.modo === 'interno' && !d.vttask ? 'resumen' : S.modo === 'interno' ? 'resumen' : 'sol'; abrirExp(d.vtexp); return; }
   if (d.vttab) { S.tabE = d.vttab; pintar(); return; }
   if (d.vtnew !== undefined) { modal('Nueva venta', formNueva(), o => crearNueva(o), {ok: 'Crear expediente'}); return; }
   if (d.vtveh !== undefined) { verVeh(d.vtveh); return; }
@@ -578,6 +678,10 @@ document.addEventListener('click', async e => {
   if (d.vtdl) { const x = (S.c.docs[d.vtdl] || {}), cur = (x.versiones || []).slice(-1)[0]; if (!cur) return; try { await VT.descargar(c.id, d.vtdl, cur.archivos[+d.vti], cur.v); } catch (x2) { toast(x2.message); } return; }
   if (d.vtdlr) { const r = S.resp.find(x => x.id === d.vtdlr); if (!r) return; try { await VT.descargar(c.id, r.tipo, r.archivos[+d.vti], 'proveedor'); } catch (x2) { toast(x2.message); } return; }
   if (d.vtvers) { const x = c.docs[d.vtvers] || {}; modal('Versiones · ' + VT.DOC[d.vtvers].nombre, `<ol class="vthist">${(x.versiones || []).slice().reverse().map(v => `<li><time>${esc(fh(v.en))}</time><b>Versión ${v.v}</b><span>${v.archivos.map(a => esc(a.nombre)).join(', ')}</span><small>${esc(v.por)}</small></li>`).join('')}</ol>`, null); return; }
+  if (d.vtsol) { const id = d.vtsol, t = {basicos: 'Datos básicos', ingreso: 'Tipo de ingreso', rif: 'RIF y dirección', civil: 'Estado civil', dependientes: 'Dependientes', referencia: 'Referencia personal', fiador: 'Fiador', islr: 'Declaración de ISLR'}[id];
+    modal(t, formSol(c, id), async o => { await guardarSol(c, id, o); await trasAccion(c.id); }); return; }
+  if (d.vtacceso !== undefined) { b.disabled = true; b.textContent = 'Creando…'; try { await crearAcceso(c); await trasAccion(c.id); toast('Acceso del cliente listo.'); } catch (x) { toast(x.message); b.disabled = false; b.textContent = 'Crear acceso'; } return; }
+  if (d.vtcopiar !== undefined) { const t = textoAcceso(c); try { await navigator.clipboard.writeText(t); toast('Mensaje copiado. Pégalo en WhatsApp o en un correo.'); } catch (x) { modal('Mensaje para el cliente', `<p class="vtn">${esc(t)}</p>`, null); } return; }
   if (d.vtedit) { const k = d.vtedit;
     const F = {cli: ['Datos del comprador', () => formCliente(c), o => guardarCliente(c, o)], ini: ['Pago de la inicial', () => formInicial(c), o => guardarInicial(c, o)], veh: ['Vehículo', () => formVehiculo(c), o => vincularVeh(c, o)], ubi: ['Ubicación y firma', () => formUbic(c), o => guardarUbic(c, o)], vend: ['Vendedor', () => formVend(c), o => guardarVend(c, o)]}[k];
     modal(F[0], F[1](), async o => { await F[2](o); await trasAccion(c.id); }); return; }

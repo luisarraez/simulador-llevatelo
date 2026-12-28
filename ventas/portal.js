@@ -23,7 +23,7 @@ PT.MIN_FOTOS = 8; PT.MAX_FOTOS = 16;
 PT.EST = {BORRADOR: ['Borrador', 'neutral'], EN_REVISION: ['Por aprobar', 'amber'], APROBADO: ['Aprobado', 'green'], PUBLICADO: ['Publicado', 'green'], RESERVADO: ['Reservado', 'blue'], VENDIDO: ['Vendido', 'emerald'], OBSERVADO: ['Rechazado', 'red'], RETIRADO: ['Retirado', 'muted'], NO_DISPONIBLE: ['Retirado', 'muted']};
 PT.TABS = [['ALL', 'Todos'], ['EN_REVISION', 'Por aprobar'], ['PUBLICADO', 'Publicados'], ['RESERVADO', 'Reservados'], ['VENDIDO', 'Vendidos'], ['OBSERVADO', 'Rechazados'], ['RETIRADO', 'Retirados'], ['BORRADOR', 'Borradores']];
 const grupoEst = e => e === 'APROBADO' ? 'PUBLICADO' : e === 'NO_DISPONIBLE' ? 'RETIRADO' : (e || 'BORRADOR');
-PT.RECAUDOS = [['RIF', 'RIF de la empresa vigente'], ['ACTA', 'Documento constitutivo y última modificación'], ['CED_REP', 'Cédula del representante legal'], ['BANCO', 'Datos bancarios para liquidaciones']];
+PT.RECAUDOS = [['RIF', 'RIF de la empresa vigente'], ['ACTA', 'Documento constitutivo y última modificación'], ['CED_REP', 'Cédula del representante legal'], ['CONTRATO', 'Contrato de alianza con Llévatelo firmado'], ['BANCO', 'Datos bancarios para liquidaciones']];
 
 /* ---------- precio: comisión de Llévatelo ----------
    INCLUIDO: el precio ya incluye el %; el concesionario recibe precio - %.
@@ -43,7 +43,7 @@ const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
   org: '<path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6M9 10h.01M15 10h.01"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', team: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
   cam: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>', alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
   check: '<path d="M20 6 9 17l-5-5"/>', edit: '<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>', arch: '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>',
@@ -53,19 +53,25 @@ const I = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 
 /* ---------- montaje ---------- */
 PT.montar = o => {
-  if (S && S.uid === o.user.uid) { pintar(); return; }
+  /* o.org: id del concesionario (cuenta titular); o.user: quien entra (titular o asesor) */
+  const orgId = o.org || o.user.uid, yo = o.yo || o.user.uid;
+  if (S && S.uid === orgId && S.yo === yo) { pintar(); return; }
   PT.desmontar(); fb = o.firebase; db = fb.firestore(); try { st = fb.storage(); } catch (e) { st = null; }
-  S = {uid: o.user.uid, adm: o.admin || '', email: (o.admin || o.user.email || '').toLowerCase(), orgEmail: (o.user.email || '').toLowerCase(), salir: o.salir || null, dealer: o.dealer || {}, go: o.go, sec: secInicial(), org: {}, veh: [], exps: [], notif: [], tab: 'ALL', q: '', form: null, cargando: true};
-  VT.conectar(fb, {tipo: 'aliado', uid: S.uid, email: S.email, nombre: S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.orgEmail}});
+  S = {uid: orgId, yo, asesor: o.rol === 'asesor', miNombre: o.miNombre || '', adm: o.admin || '', email: (o.admin || o.user.email || '').toLowerCase(), orgEmail: (o.dealer && o.dealer.email || o.user.email || '').toLowerCase(), salir: o.salir || null, dealer: o.dealer || {}, go: o.go, sec: secInicial(), org: {}, veh: [], exps: [], notif: [], equipo: [], inv: [], tab: 'ALL', q: '', form: null, cargando: true};
+  if (S.asesor && !['panel', 'solicitudes', 'flota', 'calculadora', 'propuestas', 'perfil', 'notif'].includes(S.sec)) S.sec = 'panel';
+  VT.conectar(fb, {tipo: 'aliado', uid: S.uid, yo: S.yo, asesor: S.asesor, miNombre: S.miNombre, email: S.email, nombre: S.miNombre || S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.orgEmail}});
   document.body.classList.add('pt-on');
   let el = document.getElementById('pt'); if (!el) { el = document.createElement('div'); el.id = 'pt'; document.body.appendChild(el); }
   el.innerHTML = `<aside class="pt-side" id="ptside" aria-label="Menú"></aside><div class="pt-back" id="ptbk"></div><div class="pt-main">${S.adm ? `<div class="pt-imp">${I('lock')}<span>Estás viendo el portal como <b>${esc(S.dealer.nombre || '')}</b>. Lo que hagas queda registrado a nombre de este concesionario, hecho por ${esc(S.adm)}.</span><button class="pt-btn sm white" id="ptadm">Volver a administrador</button></div>` : ''}<header class="pt-top"><button class="pt-burger" id="ptburger" aria-label="Abrir menú">${I('menu')}</button><img class="pt-toplogo" src="/centro-gestion/logo.png" alt="Llévatelo"></header><main id="ptmain" tabindex="-1"></main></div>`;
   /* datos */
   const orgRef = db.collection('vta_org').doc(S.uid);
-  if (!S.adm) orgRef.set({nombre: S.dealer.nombre || '', razonSocial: S.dealer.razonSocial || '', email: S.orgEmail, contacto: S.dealer.contacto || '', actualizado: nowIso()}, {merge: true}).catch(() => {});
+  if (!S.adm && !S.asesor) orgRef.set({nombre: S.dealer.nombre || '', razonSocial: S.dealer.razonSocial || '', email: S.orgEmail, contacto: S.dealer.contacto || '', actualizado: nowIso()}, {merge: true}).catch(() => {});
   unsubs.push(orgRef.onSnapshot(s => { S.org = s.exists ? s.data() : {}; pintar(); }, () => {}));
   unsubs.push(db.collection('vta_veh').where('orgId', '==', S.uid).onSnapshot(s => { S.veh = s.docs.map(d => Object.assign({id: d.id}, d.data())); S.cargando = false; pintar(); }, e => { S.cargando = false; S.err = e.message; pintar(); }));
-  unsubs.push(db.collection('vta_exp').where('orgId', '==', S.uid).onSnapshot(s => { S.exps = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }, () => {}));
+  let qe = db.collection('vta_exp').where('orgId', '==', S.uid); if (S.asesor) qe = qe.where('asesorUid', '==', S.yo);
+  if (!S.asesor) { unsubs.push(db.collection('dealers').where('orgId', '==', S.uid).onSnapshot(s => { S.equipo = s.docs.map(d => Object.assign({id: d.id}, d.data())).filter(x => x.id !== S.uid); if (S.sec === 'equipo') pintar(); }, () => {}));
+    unsubs.push(db.collection('vta_inv').where('orgId', '==', S.uid).onSnapshot(s => { S.inv = s.docs.map(d => Object.assign({id: d.id}, d.data())); if (S.sec === 'equipo') pintar(); }, () => {})); }
+  unsubs.push(qe.onSnapshot(s => { S.exps = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }, () => {}));
   unsubs.push(db.collection('vta_notif').where('orgId', '==', S.uid).onSnapshot(s => { S.notif = s.docs.map(d => Object.assign({id: d.id}, d.data())).sort((a, b) => String(b.en).localeCompare(String(a.en))); pintarSide(); if (S.sec === 'notif') pintar(); }, () => {}));
   VT.cargarConfig();
   window.addEventListener('popstate', onPop);
@@ -73,10 +79,10 @@ PT.montar = o => {
 };
 PT.desmontar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = [];
   const home = document.querySelector('main.wrap'); ['v-sim', 'v-mis'].forEach(id => { const v = document.getElementById(id); if (v && home && !home.contains(v)) { v.hidden = true; home.appendChild(v); } }); if (window.VTUI) VTUI.desmontar(); S = null; document.body.classList.remove('pt-on', 'pt-menu'); const el = document.getElementById('pt'); if (el) el.remove(); window.removeEventListener('popstate', onPop); };
-const SECS = ['panel', 'solicitudes', 'flota', 'balance', 'calculadora', 'propuestas', 'perfil', 'notif'];
+const SECS = ['panel', 'solicitudes', 'flota', 'balance', 'calculadora', 'propuestas', 'perfil', 'equipo', 'notif'];
 function secInicial() { const h = location.hash.replace('#', ''); if (new URLSearchParams(location.search).get('exp')) return 'solicitudes'; return SECS.includes(h.split('/')[0]) ? h.split('/')[0] : 'panel'; }
 function onPop() { if (!S) return; S.sec = secInicial(); S.form = null; pintar(); }
-function ir(sec, push = true) { S.sec = sec; S.form = null; document.body.classList.remove('pt-menu'); if (push) history.pushState(null, '', '#' + sec); pintar(); const m = document.getElementById('ptmain'); m && m.focus({preventScroll: true}); window.scrollTo(0, 0); }
+function ir(sec, push = true) { if (S.asesor && (sec === 'balance' || sec === 'equipo')) sec = 'panel'; S.sec = sec; S.form = null; document.body.classList.remove('pt-menu'); if (push) history.pushState(null, '', '#' + sec); pintar(); const m = document.getElementById('ptmain'); m && m.focus({preventScroll: true}); window.scrollTo(0, 0); }
 PT.ir = ir;
 
 /* ---------- datos derivados ---------- */
@@ -92,11 +98,12 @@ const tareasAliado = () => S.exps.reduce((n, e) => n + Object.values((e.resumen 
 function pintarSide() {
   const side = document.getElementById('ptside'); if (!side || !S) return;
   const c = cuenta(), nn = S.notif.filter(n => !n.leida).length, tt = tareasAliado();
-  const it = [['panel', 'Panel', 'panel', 0], ['solicitudes', 'Solicitudes', 'sol', tt], ['flota', 'Mi flota', 'car', c.OBSERVADO || 0], ['balance', 'Balance y ventas', 'bal', 0], ['calculadora', 'Calculadora', 'calc', 0], ['propuestas', 'Mis propuestas', 'prop', 0], ['perfil', 'Mi concesionario', 'org', 0], ['notif', 'Notificaciones', 'bell', nn]];
+  let it = [['panel', 'Panel', 'panel', 0], ['solicitudes', 'Solicitudes', 'sol', tt], ['flota', 'Mi flota', 'car', c.OBSERVADO || 0], ['balance', 'Balance y ventas', 'bal', 0], ['calculadora', 'Calculadora', 'calc', 0], ['propuestas', 'Mis propuestas', 'prop', 0], ['perfil', 'Mi concesionario', 'org', 0], ['equipo', 'Mi equipo', 'team', S.equipo.length + S.inv.filter(x => x.estado === 'PENDIENTE').length], ['notif', 'Notificaciones', 'bell', nn]];
+  if (S.asesor) it = it.filter(x => x[0] !== 'balance' && x[0] !== 'equipo');
   const org = S.org || {};
   side.innerHTML = `<div class="pt-brand"><img class="pt-logo" src="/centro-gestion/logo.png" alt="Llévatelo"><span class="pt-tag">Concesionarios</span><button class="pt-close" id="ptclose" aria-label="Cerrar menú">${I('x')}</button></div>
     <nav class="pt-nav">${it.map(([k, t, ic, n]) => `<button class="pt-item${S.sec === k ? ' on' : ''}" data-ptsec="${k}" aria-current="${S.sec === k ? 'page' : 'false'}">${I(ic)}<span>${t}</span>${n ? `<b class="pt-badge${k === 'flota' ? ' red' : ''}">${n}</b>` : ''}</button>`).join('')}</nav>
-    <div class="pt-org"><div class="pt-av">${org.logoUrl ? `<img src="${esc(org.logoUrl)}" alt="">` : esc((S.dealer.nombre || '?').slice(0, 2).toUpperCase())}</div><div class="pt-orgt"><b>${esc(S.dealer.nombre || '')}</b><small>${esc(org.tipo === 'A' ? 'Aliado Tipo A · Nuevos y usados' : 'Aliado Tipo B · Usados multimarca')}</small></div><button class="pt-out" id="ptsalir" title="${S.adm ? 'Volver a administrador' : 'Cerrar sesión'}" aria-label="${S.adm ? 'Volver a administrador' : 'Cerrar sesión'}">${I('out')}</button></div>`;
+    <div class="pt-org"><div class="pt-av">${org.logoUrl ? `<img src="${esc(org.logoUrl)}" alt="">` : esc((S.dealer.nombre || '?').slice(0, 2).toUpperCase())}</div><div class="pt-orgt"><b>${esc(S.dealer.nombre || '')}</b><small>${S.asesor ? 'Asesor: ' + esc(S.miNombre || S.email) : esc(org.tipo === 'A' ? 'Aliado Tipo A · Nuevos y usados' : 'Aliado Tipo B · Usados multimarca')}</small></div><button class="pt-out" id="ptsalir" title="${S.adm ? 'Volver a administrador' : 'Cerrar sesión'}" aria-label="${S.adm ? 'Volver a administrador' : 'Cerrar sesión'}">${I('out')}</button></div>`;
 }
 function pintar() {
   if (!S) return; pintarSide();
@@ -110,11 +117,11 @@ function pintar() {
   }
   const home = document.querySelector('main.wrap'); [vs, vm].forEach(v => { if (v && m.contains(v) && home) home.appendChild(v); });
   if (S.sec === 'solicitudes') { if (!m.querySelector('#ptvt')) { m.innerHTML = head('Solicitudes de financiamiento', 'Registra a tus clientes, carga sus recaudos y sigue cada solicitud hasta la entrega. El equipo de Llévatelo las recibe al instante.') + '<div class="pt-card"><div id="ptvt"></div></div>';
-      VTUI.montar(document.getElementById('ptvt'), {modo: 'aliado', firebase: fb, vista: 'exps', vistas: ['tareas', 'exps'], actor: {tipo: 'aliado', uid: S.uid, email: S.email, nombre: S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.orgEmail}}}); }
+      VTUI.montar(document.getElementById('ptvt'), {modo: 'aliado', firebase: fb, vista: 'exps', vistas: ['tareas', 'exps'], actor: {tipo: 'aliado', uid: S.uid, yo: S.yo, asesor: S.asesor, miNombre: S.miNombre || S.dealer.contacto || '', email: S.email, nombre: S.miNombre || S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.orgEmail}}}); }
     return; }
   if (window.VTUI && m.querySelector('#ptvt')) VTUI.desmontar();
   const a = document.activeElement, aid = a && a.id, pos = a && a.selectionStart;
-  m.innerHTML = S.sec === 'flota' ? (S.form ? vFormVeh() : vFlota()) : S.sec === 'balance' ? vBalance() : S.sec === 'perfil' ? vPerfil() : S.sec === 'notif' ? vNotif() : vPanel();
+  m.innerHTML = S.sec === 'flota' ? (S.form ? vFormVeh() : vFlota()) : S.sec === 'balance' ? vBalance() : S.sec === 'perfil' ? vPerfil() : S.sec === 'equipo' ? vEquipo() : S.sec === 'notif' ? vNotif() : vPanel();
   if (aid) { const n = document.getElementById(aid); if (n && n.tagName === 'INPUT' && n.type !== 'file') { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }
   if (S.sec === 'flota' && !S.form) cargarMiniaturas();
   if (S.sec === 'flota' && S.form) pintarFotos();
@@ -301,6 +308,9 @@ async function descargarComp(id) { try { const s = await VT.expRef(id).collectio
 
 /* ---------- Mi concesionario ---------- */
 function vPerfil() { const o = S.org || {}, d = S.dealer || {};
+  if (S.asesor) return head('Mi concesionario', 'Eres asesor de este concesionario. Los datos, recaudos y condiciones los administra la cuenta titular.')
+    + `<div class="pt-cols"><section class="pt-card"><h2>${esc(d.nombre || '')}</h2><dl class="pt-dl"><div><dt>Razón social</dt><dd>${esc(d.razonSocial || '')}</dd></div><div><dt>RIF</dt><dd>${esc(o.rif || '—')}</dd></div><div><dt>Ciudad</dt><dd>${esc(o.ciudad || '—')}</dd></div><div><dt>Dirección</dt><dd>${esc(o.direccion || d.direccion || '—')}</dd></div><div><dt>Cuenta titular</dt><dd>${esc(d.email || '')}</dd></div></dl></section>
+      ${S.adm ? '' : `<form class="pt-card" id="ptpass" novalidate><h2>Mi cuenta</h2><dl class="pt-dl"><div><dt>Asesor</dt><dd>${esc(S.miNombre || '')}</dd></div><div><dt>Correo</dt><dd>${esc(S.email)}</dd></div></dl><div class="pt-g"><label class="pt-f"><span>Contraseña actual</span><input name="actual" type="password" autocomplete="current-password"></label><label class="pt-f"><span>Nueva contraseña</span><input name="nueva" type="password" autocomplete="new-password" minlength="8"></label><label class="pt-f"><span>Confirmar nueva</span><input name="nueva2" type="password" autocomplete="new-password"></label></div><div class="pt-formfoot"><button class="pt-btn sec" type="submit">Cambiar contraseña</button></div></form>`}</div>`;
   return head('Mi concesionario y recaudos', 'Datos de tu concesionario, identidad visual, recaudos corporativos y contraseña de acceso.')
     + `<div class="pt-cols"><div><form class="pt-card" id="ptorg" novalidate><h2>Información e identidad corporativa</h2>
       <div class="pt-g"><label class="pt-f"><span>Razón social</span><input value="${esc(d.razonSocial || '')}" disabled></label><label class="pt-f"><span>Nombre comercial</span><input value="${esc(d.nombre || '')}" disabled></label>
@@ -324,6 +334,28 @@ async function cargarRecaudos() { const box = document.getElementById('ptrec'); 
   if (!document.getElementById('ptrec')) return;
   box.innerHTML = PT.RECAUDOS.map(([k, t]) => { const x = docs[k], e = x ? EST[x.estado] || EST.CARGADO : null;
     return `<div class="pt-rec"><div><b>${esc(t)}</b>${x ? `<small>${esc(x.nombre || '')} · ${esc(fh(x.en))}</small>` : '<small>Pendiente</small>'}${x && x.estado === 'OBSERVADO' && x.obs ? `<small class="red">${esc(x.obs)}</small>` : ''}</div>${e ? `<span class="pt-st pt-${e[1]}"><i></i>${e[0]}</span>` : ''}<label class="pt-btn sm sec">${I('up')}${x ? 'Re-subir' : 'Subir'}<input type="file" hidden data-ptrec="${k}" accept="application/pdf,image/jpeg,image/png"></label></div>`; }).join(''); }
+
+/* ---------- Mi equipo: subcuentas de asesores ---------- */
+function vEquipo() { const act = S.equipo.filter(x => x.estado === 'aprobado'), otros = S.equipo.filter(x => x.estado !== 'aprobado'), pend = S.inv.filter(x => x.estado === 'PENDIENTE' && !S.equipo.some(m => (m.email || '').toLowerCase() === x.id));
+  const fila = (m, acc) => `<div class="pt-rec"><div><b>${esc(m.contacto || m.nombre || m.email)}</b><small>${esc(m.email || m.id)}${m.creado && m.creado.toDate ? ' · desde ' + esc(m.creado.toDate().toLocaleDateString('es-VE')) : ''}</small></div>${acc}</div>`;
+  return head('Mi equipo', 'Abre una subcuenta para cada asesor con su nombre y su correo. Cada asesor entra con su propia clave, registra sus solicitudes y ve la flota del concesionario; no ve el balance ni los datos de la empresa.', '<button class="pt-btn" data-ptaseadd>' + I('plus') + 'Agregar asesor</button>')
+    + `<div class="pt-cols"><div>${S.equipoForm ? `<form class="pt-card" id="ptase" novalidate><h2>Nuevo asesor</h2><div class="pt-g"><label class="pt-f"><span>Nombre y apellido</span><input name="nombre" required maxlength="100" autocomplete="off"></label><label class="pt-f"><span>Correo</span><input name="email" type="email" required maxlength="150" autocomplete="off"></label></div>
+        <p class="pt-mut">Le llegará un correo para crear su clave. Si ya tiene cuenta en la plataforma, al entrar verá la invitación para unirse a tu concesionario.</p><div class="pt-formfoot"><button class="pt-btn sec" type="button" data-ptasecancel>Cancelar</button><button class="pt-btn" type="submit">Crear subcuenta</button></div></form>` : ''}
+      <section class="pt-card"><h2>Asesores activos (${act.length})</h2><div class="pt-recs">${act.length ? act.map(m => fila(m, `<span class="pt-st pt-green"><i></i>Activo</span><button class="pt-btn sm sec" data-ptasereset="${esc(m.email)}">Reenviar acceso</button><button class="pt-btn sm sec" data-ptaseoff="${esc(m.id)}">Desactivar</button>`)).join('') : '<p class="pt-mut">Todavía no tienes asesores. Agrega a tu equipo para que registre solicitudes con su propia cuenta.</p>'}</div></section>
+      ${otros.length ? `<section class="pt-card"><h2>Desactivados</h2><div class="pt-recs">${otros.map(m => fila(m, `<span class="pt-st pt-muted"><i></i>Inactivo</span><button class="pt-btn sm sec" data-ptaseon="${esc(m.id)}">Reactivar</button>`)).join('')}</div></section>` : ''}
+      ${pend.length ? `<section class="pt-card"><h2>Invitaciones pendientes</h2><div class="pt-recs">${pend.map(x => fila({nombre: x.nombre, email: x.id}, `<span class="pt-st pt-amber"><i></i>Por aceptar</span><button class="pt-btn sm sec" data-ptinvdel="${esc(x.id)}">Anular</button>`)).join('')}</div></section>` : ''}</div>
+      <section class="pt-card"><h2>Cómo funciona</h2><p class="pt-mut">La cuenta titular es la del concesionario: carga el RIF, el contrato y los demás recaudos, define el equipo y ve todas las solicitudes y el balance. Cada asesor ve solo las solicitudes que registra él.</p></section></div>`; }
+async function crearAsesor(nombre, email) { email = email.trim().toLowerCase(); nombre = nombre.trim();
+  if (!nombre || /\d/.test(nombre)) throw new Error('Escribe el nombre del asesor.'); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Revisa el correo.');
+  if (email === (S.dealer.email || '').toLowerCase()) throw new Error('Ese es el correo de la cuenta titular.');
+  await db.collection('vta_inv').doc(email).set({orgId: S.uid, orgNombre: S.dealer.nombre || '', nombre, estado: 'PENDIENTE', por: S.email, en: nowIso()});
+  const clave = [...crypto.getRandomValues(new Uint8Array(18))].map(x => x.toString(36)).join('') + 'A1!';
+  const r = await VT.crearCuenta(email, clave);
+  if (r.existe) return 'Ese correo ya tiene cuenta: cuando entre a la plataforma verá la invitación para unirse a tu concesionario.';
+  await db.collection('dealers').doc(r.uid).set({rol: 'asesor', orgId: S.uid, estado: 'aprobado', nombre: S.dealer.nombre || '', razonSocial: S.dealer.razonSocial || '', contacto: nombre, email, telefono: '', creado: firebase.firestore.FieldValue.serverTimestamp(), agregadoPor: S.email});
+  await db.collection('vta_inv').doc(email).set({estado: 'ACEPTADA', uid: r.uid, aceptada: nowIso()}, {merge: true});
+  try { fb.auth().languageCode = 'es'; await fb.auth().sendPasswordResetEmail(email); } catch (e) {}
+  return 'Subcuenta creada. A ' + nombre + ' le llegó un correo para crear su clave.'; }
 
 /* ---------- Notificaciones ---------- */
 function vNotif() { const xs = S.notif;
@@ -355,6 +387,11 @@ document.addEventListener('click', async e => { if (!S) return;
   if (d.ptslotx !== undefined) { e.preventDefault(); e.stopPropagation(); const i = +d.ptslotx, F = S.form; if (F.nuevas[i]) { URL.revokeObjectURL(F.nuevas[i].url); delete F.nuevas[i]; } F.v.fotos[i] = ''; pintarFotos(); return; }
   if (d.ptslotadd !== undefined) { if (S.form.v.fotos.length < PT.MAX_FOTOS) S.form.v.fotos.push(''); pintarFotos(); return; }
   if (d.ptcomp) { descargarComp(d.ptcomp); return; }
+  if (d.ptaseadd !== undefined) { S.equipoForm = true; pintar(); const n = document.querySelector('#ptase [name=nombre]'); n && n.focus(); return; }
+  if (d.ptasecancel !== undefined) { S.equipoForm = false; pintar(); return; }
+  if (d.ptasereset) { try { fb.auth().languageCode = 'es'; await fb.auth().sendPasswordResetEmail(d.ptasereset); aviso('Le enviamos un correo para crear o cambiar su clave.'); } catch (x) { aviso('No se pudo enviar el correo.'); } return; }
+  if (d.ptaseoff || d.ptaseon) { const id = d.ptaseoff || d.ptaseon; try { await db.collection('dealers').doc(id).update({estado: d.ptaseoff ? 'suspendido' : 'aprobado', revisadoPor: fb.auth().currentUser.email, revisadoEn: firebase.firestore.FieldValue.serverTimestamp()}); aviso(d.ptaseoff ? 'Asesor desactivado: ya no puede entrar.' : 'Asesor reactivado.'); } catch (x) { aviso('No se pudo actualizar: ' + x.message); } return; }
+  if (d.ptinvdel) { try { await db.collection('vta_inv').doc(d.ptinvdel).delete(); aviso('Invitación anulada.'); } catch (x) { aviso(x.message); } return; }
   if (d.ptleer !== undefined) { for (const n of S.notif.filter(x => !x.leida)) await db.collection('vta_notif').doc(n.id).set({leida: true}, {merge: true}).catch(() => {}); return; }
   if (d.ptnotif) { const n = S.notif.find(x => x.id === d.ptnotif); if (!n) return; if (!n.leida) db.collection('vta_notif').doc(n.id).set({leida: true}, {merge: true}).catch(() => {});
     if (n.exp) { ir('solicitudes'); setTimeout(() => window.VTUI && VTUI.abrir(n.exp), 400); } else if (n.vehId) { S.tab = 'ALL'; ir('flota'); } return; }
@@ -379,6 +416,8 @@ document.addEventListener('dragover', e => { if (e.target.closest && e.target.cl
 document.addEventListener('drop', e => { const z = e.target.closest && e.target.closest('.pt-drop'); if (!z || !S || !S.form) return; e.preventDefault(); const inp = document.getElementById('ptmulti'); const dt = new DataTransfer(); [...e.dataTransfer.files].forEach(f => dt.items.add(f)); inp.files = dt.files; inp.dispatchEvent(new Event('change', {bubbles: true})); });
 document.addEventListener('submit', async e => { if (!S) return; const f = e.target;
   if (f.id === 'ptvf') { e.preventDefault(); guardarVeh(true); return; }
+  if (f.id === 'ptase') { e.preventDefault(); const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Creando…';
+    try { const m = await crearAsesor(f.nombre.value, f.email.value); S.equipoForm = false; pintar(); aviso(m); } catch (x) { btn.disabled = false; btn.textContent = 'Crear subcuenta'; aviso(x.code === 'permission-denied' ? 'No tienes permiso para crear subcuentas.' : x.message); } return; }
   if (f.id === 'ptorg') { e.preventDefault(); const fd = new FormData(f), o = {}; ['rif', 'telefono', 'ciudad', 'red', 'direccion', 'repNombre', 'repCedula', 'descripcion'].forEach(k => { if (fd.has(k)) o[k] = String(fd.get(k) || '').trim().slice(0, 800); });
     try { aviso('Guardando…', true);
       for (const k of ['logo', 'banner']) { const file = f.elements[k].files[0]; if (!file) continue; const max = k === 'logo' ? 5 : 10; if (file.size > max * 1048576) throw new Error('El ' + k + ' pesa más de ' + max + ' MB.');

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-DVwUcgJL4uGxMH8VHOLxhccfqBSTwePYZkw3DCS4/gw=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-0tgZWvsLYnu7fyisXKlA2kM3lDyEmNRs2YGpBliGJYo=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Simulador Llévatelo</title>
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icono-32.png"><link rel="icon" type="image/png" sizes="192x192" href="/icono-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#0047FF">
@@ -12,8 +12,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-<script src="ventas/vt-core.js?v=3" defer></script><script src="ventas/vt-ui.js?v=3" defer></script><script src="ventas/portal.js?v=2" defer></script>
-<link rel="stylesheet" href="ventas/vt.css?v=1"><link rel="stylesheet" href="ventas/portal.css?v=3">
+<script src="ventas/vt-core.js?v=4" defer></script><script src="ventas/vt-ui.js?v=4" defer></script><script src="ventas/portal.js?v=3" defer></script>
+<link rel="stylesheet" href="ventas/vt.css?v=2"><link rel="stylesheet" href="ventas/portal.css?v=3">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -1038,7 +1038,7 @@ $('companyForm').addEventListener('submit', async e => { e.preventDefault(); msg
 function stopAll(){ for (const f of U.unsub) try { f(); } catch(e) {} U.unsub = []; }
 async function onUser(user){
   stopAll(); if (window.PT) PT.desmontar(); if (window.VTUI) VTUI.desmontar(); ventasK = ''; if ($('vtroot')) $('vtroot').innerHTML = '';
-  Object.assign(U, {user, admin: false, dealer: null, dealers: {}, props: [], admins: [], view: null});
+  Object.assign(U, {user, admin: false, dealer: null, dealers: {}, props: [], admins: [], view: null, inv: null, invChk: false, orgId: null, orgDoc: undefined});
   $('userBox').hidden = !user; $('tabs').hidden = true;
   if (!user){ $('heroText').textContent = 'Ingresa o regístrate para usar el simulador de financiamiento de Llévatelo.'; document.querySelector('.authtabs button[data-a=login]').click(); $('liPass').value = ''; $('saveBtn').hidden = true; $('dealer').readOnly = false; $('dealer').value = ''; show('v-auth'); return; }
   $('userEmail').textContent = user.email; show('v-loading');
@@ -1073,9 +1073,31 @@ function ventasAliado(){
   db.collection('vta_org').doc(k).set({nombre: d.nombre || '', razonSocial: d.razonSocial || '', email: (U.user.email || '').toLowerCase(), contacto: d.contacto || '', telefono: d.telefono || '', direccion: d.direccion || '', actualizado: new Date().toISOString()}, {merge: true}).catch(() => {});
   VTUI.montar($('vtroot'), {modo: 'aliado', firebase, actor: {tipo: 'aliado', uid: k, email: (U.user.email || '').toLowerCase(), nombre: d.contacto || d.nombre || '', roles: ['ALIADO'], org}});
 }
+/* Subcuentas: el asesor trabaja dentro del concesionario (cuenta titular) que lo agregó */
+function orgDe(d){ return (d && d.orgId) || (U.user && U.user.uid); }
+function invitacion(){
+  if (U.invChk) return U.inv; U.invChk = true;
+  db.collection('vta_inv').doc((U.user.email || '').toLowerCase()).get().then(s => { U.inv = s.exists && s.data().estado === 'PENDIENTE' ? s.data() : null; dealerRoute(); }).catch(() => { U.inv = null; dealerRoute(); });
+  return undefined; }
+async function aceptarInv(){ const inv = U.inv, u = U.user; if (!inv) return;
+  if (!u.emailVerified){ try { await u.sendEmailVerification(); } catch(e) {} msg('wMsg', 'Primero verifica tu correo: te enviamos un enlace a ' + u.email + '. Ábrelo y vuelve a entrar.'); return; }
+  try { await db.collection('dealers').doc(u.uid).set({rol: 'asesor', orgId: inv.orgId, estado: 'aprobado', nombre: inv.orgNombre || '', razonSocial: '', contacto: inv.nombre || '', email: u.email.toLowerCase(), telefono: '', creado: TS(), agregadoPor: inv.por || ''});
+    await db.collection('vta_inv').doc(u.email.toLowerCase()).set({estado: 'ACEPTADA', uid: u.uid, aceptada: new Date().toISOString()}, {merge: true}); U.inv = null; }
+  catch(e){ msg('wMsg', errText(e)); } }
 function dealerRoute(){
   const d = U.dealer;
-  if (!d){ $('heroText').textContent = 'Último paso: cuéntanos de tu empresa.'; show('v-company'); return; }
+  if (!d){ const inv = invitacion(); if (inv === undefined){ show('v-loading'); return; }
+    if (inv){ $('heroText').textContent = 'Te invitaron a ' + inv.orgNombre;
+      waitBox('Te invitaron como asesor', '<b>' + esc(inv.orgNombre || 'Un concesionario') + '</b> te agregó a su equipo en Llévatelo. Al aceptar, entras a su portal con tu propia cuenta.');
+      $('waitBox').insertAdjacentHTML('beforeend', '<div class="actions"><button class="btn" type="button" id="wInvOk">Aceptar y entrar</button><button class="btn ghost" type="button" id="wInvNo">Registrar mi propio concesionario</button></div><p class="msg" id="wMsg"></p>');
+      $('wInvOk').onclick = aceptarInv; $('wInvNo').onclick = () => { U.inv = null; dealerRoute(); }; return; }
+    $('heroText').textContent = 'Último paso: cuéntanos de tu empresa.'; show('v-company'); return; }
+  const orgId = orgDe(d);
+  if (orgId !== U.user.uid){
+    if (U.orgId !== orgId){ U.orgId = orgId; U.orgDoc = undefined; U.unsub.push(db.collection('dealers').doc(orgId).onSnapshot(s => { U.orgDoc = s.exists ? s.data() : null; dealerRoute(); }, () => { U.orgDoc = null; dealerRoute(); })); }
+    if (U.orgDoc === undefined){ show('v-loading'); return; }
+    if (!U.orgDoc || U.orgDoc.estado !== 'aprobado' || d.estado !== 'aprobado'){ if (window.PT) PT.desmontar(); $('heroText').textContent = 'Asesor de ' + (d.nombre || 'concesionario');
+      waitBox(d.estado !== 'aprobado' ? 'Tu acceso está desactivado' : 'El concesionario no está activo', d.estado !== 'aprobado' ? 'La cuenta titular de tu concesionario desactivó tu acceso. Comunícate con ella.' : 'Comunícate con Llévatelo para más información.'); return; } }
   if (d.estado !== 'aprobado'){
     if (window.PT) PT.desmontar();
     if (propsUnsub){ propsUnsub(); propsUnsub = null; }
@@ -1084,24 +1106,24 @@ function dealerRoute(){
     $('heroText').textContent = 'Concesionario aliado: ' + d.nombre;
     waitBox(t[0], t[1] + (d.nota ? '<br><br><b>Nota de Llévatelo:</b> ' + esc(d.nota) : '')); return;
   }
-  $('heroText').textContent = d.nombre + ' · detalla el precio del vehículo, lo que tiene el cliente de inicial y el plazo a convenir.';
+  $('heroText').textContent = (d.rol === 'asesor' && U.orgDoc ? U.orgDoc.nombre : d.nombre) + ' · detalla el precio del vehículo, lo que tiene el cliente de inicial y el plazo a convenir.';
   if (!$('dealer').value) $('dealer').value = d.nombre; if (!$('asesor').value) $('asesor').value = d.contacto || '';
   if (!propsUnsub){ propsUnsub = db.collection('propuestas').where('uid', '==', U.user.uid).onSnapshot(s => { U.props = s.docs.map(x => Object.assign({id: x.id}, x.data())); if (U.view === 'v-mis') renderMis(); }, () => {}); U.unsub.push(() => { if (propsUnsub){ propsUnsub(); propsUnsub = null; } }); }
   if (!window.PT && !dealerRoute.esperado){ dealerRoute.esperado = true; return setTimeout(dealerRoute, 600); }
-  if (window.PT) { PT.montar({user: U.user, dealer: d, firebase, go}); $('saveBtn').hidden = false; return; }
+  if (window.PT) { const ext = orgId !== U.user.uid; PT.montar({user: U.user, dealer: ext ? U.orgDoc : d, org: orgId, rol: d.rol === 'asesor' ? 'asesor' : 'titular', yo: U.user.uid, miNombre: d.contacto || '', firebase, go}); $('saveBtn').hidden = false; return; }
   if (!U.view || !tabsFor().some(t => t[0] === U.view)) go(new URLSearchParams(location.search).get('exp') ? 'v-ventas' : 'v-sim'); else renderTabs();
   $('saveBtn').hidden = false;
 }
 /* Administradores: entrar como administrador o como un concesionario (el portal se abre a nombre del concesionario elegido) */
 function renderRol(){
   const sel = $('rolDealer'), prev = sel.value || (sessionStorage.getItem('llv-ver-como') || '');
-  const xs = Object.entries(U.dealers).filter(([id, d]) => d.estado === 'aprobado').sort((a, b) => String(a[1].nombre).localeCompare(String(b[1].nombre)));
+  const xs = Object.entries(U.dealers).filter(([id, d]) => d.estado === 'aprobado' && d.rol !== 'asesor').sort((a, b) => String(a[1].nombre).localeCompare(String(b[1].nombre)));
   sel.innerHTML = xs.length ? '<option value="">Elige un concesionario</option>' + xs.map(([id, d]) => `<option value="${esc(id)}"${id === prev ? ' selected' : ''}>${esc(d.nombre || d.email)}${d.razonSocial && d.razonSocial !== d.nombre ? ' · ' + esc(d.razonSocial) : ''}</option>`).join('') : '<option value="">No hay concesionarios aprobados</option>';
 }
 function entrarComo(id){
   const d = U.dealers[id]; if (!d || !window.PT) return msg('rolMsg', 'Elige un concesionario.');
   try { sessionStorage.setItem('llv-ver-como', id); } catch(e) {}
-  PT.montar({user: {uid: id, email: d.email || ''}, dealer: d, firebase, go, admin: U.user.email, salir: () => { PT.desmontar(); go('v-rol'); }});
+  PT.montar({user: {uid: id, email: d.email || ''}, dealer: d, org: id, rol: 'titular', yo: id, miNombre: d.contacto || '', firebase, go, admin: U.user.email, salir: () => { PT.desmontar(); go('v-rol'); }});
 }
 $('rolAdmin').addEventListener('click', () => go('v-bo-props'));
 $('rolDealerBtn').addEventListener('click', () => { msg('rolMsg'); entrarComo($('rolDealer').value); });
@@ -1176,7 +1198,8 @@ $('misList').addEventListener('click', async e => { const card = e.target.closes
 
 /* ---------- back office: concesionarios ---------- */
 function renderDealers(){
-  const ids = Object.keys(U.dealers).sort((a, b) => tsNum(U.dealers[b].creado) - tsNum(U.dealers[a].creado));
+  const ase = id => Object.keys(U.dealers).filter(x => U.dealers[x].rol === 'asesor' && U.dealers[x].orgId === id);
+  const ids = Object.keys(U.dealers).filter(id => U.dealers[id].rol !== 'asesor').sort((a, b) => tsNum(U.dealers[b].creado) - tsNum(U.dealers[a].creado));
   const by = s => ids.filter(id => U.dealers[id].estado === s);
   const pend = by('pendiente'), ok = by('aprobado'), no = ids.filter(id => ['rechazado', 'suspendido'].includes(U.dealers[id].estado));
   $('dKpi').innerHTML = [['Por aprobar', pend.length], ['Aprobados', ok.length], ['Rechazados o suspendidos', no.length], ['Propuestas', U.props.length]].map(k => `<div><span>${k[0]}</span><b>${k[1]}</b></div>`).join('');
@@ -1184,13 +1207,19 @@ function renderDealers(){
   const info = d => `<dl><div><dt>Razón social</dt><dd>${esc(d.razonSocial)}</dd></div><div><dt>Dirección</dt><dd>${esc(d.direccion)}</dd></div><div><dt>Red social o web</dt><dd>${esc(d.red)}</dd></div><div><dt>Contacto</dt><dd>${esc(d.contacto)}</dd></div><div><dt>Teléfono</dt><dd>${esc(d.telefono)}</dd></div><div><dt>Correo</dt><dd>${esc(d.email)}</dd></div><div><dt>Registrado</dt><dd>${esc(fechaHora(d.creado))}</dd></div></dl>`;
   const card = (id, acts) => { const d = U.dealers[id]; return `<div class="item" data-id="${esc(id)}"><div class="hd"><b>${esc(d.nombre)}</b><span class="chip ${esc(d.estado)}">${esc(DEST[d.estado] || d.estado)}</span></div>${info(d)}${d.nota ? '<div class="note" style="margin:0">Nota: ' + esc(d.nota) + '</div>' : ''}<div class="acts">${acts}<span class="status" data-st></span></div></div>`; };
   $('dPend').innerHTML = pend.length ? pend.map(id => card(id, '<button class="btn sm" type="button" data-act="aprobado">Aprobar</button><button class="btn danger sm" type="button" data-act="rechazado">Rechazar</button>')).join('') : '<div class="empty">No hay solicitudes por aprobar.</div>';
-  $('dOk').innerHTML = ok.length ? ok.map(id => card(id, `<span class="hint" style="margin:0 8px 0 0">${nProps(id)} propuestas</span><button class="btn danger sm" type="button" data-act="suspendido">Suspender</button>`)).join('') : '<div class="empty">Aún no hay concesionarios aprobados.</div>';
+  const equipo = id => { const xs = ase(id); return `<div class="note" style="margin:0"><b>Equipo:</b> ${xs.length ? xs.map(x => `${esc(U.dealers[x].contacto || U.dealers[x].email)} <span class="hint" style="display:inline">(${esc(U.dealers[x].email)}${U.dealers[x].estado !== 'aprobado' ? ', inactivo' : ''})</span> <button class="btn ghost sm" type="button" data-act="separar" data-ase="${esc(x)}">Separar</button>`).join(' · ') : 'sin asesores'}</div>`; };
+  const unir = id => ase(id).length ? '' : `<select data-unir style="max-width:220px"><option value="">Unir como asesor de…</option>${ok.filter(x => x !== id).map(x => `<option value="${esc(x)}">${esc(U.dealers[x].nombre)} · ${esc(U.dealers[x].email)}</option>`).join('')}</select><button class="btn ghost sm" type="button" data-act="unir">Unir</button>`;
+  $('dOk').innerHTML = ok.length ? ok.map(id => card(id, `<span class="hint" style="margin:0 8px 0 0">${nProps(id)} propuestas</span>${unir(id)}<button class="btn danger sm" type="button" data-act="suspendido">Suspender</button>`).replace('<div class="acts">', equipo(id) + '<div class="acts">')).join('') : '<div class="empty">Aún no hay concesionarios aprobados.</div>';
   $('dNo').innerHTML = no.length ? no.map(id => card(id, '<button class="btn ghost sm" type="button" data-act="aprobado">Aprobar</button>')).join('') : '<div class="empty">Ninguno.</div>';
 }
 $('v-bo-dealers').addEventListener('click', async e => { const b = e.target.closest('button[data-act]'); if (!b) return; const card = b.closest('[data-id]'); const stEl = card.querySelector('[data-st]');
+  if (b.dataset.act === 'unir' && !card.querySelector('[data-unir]').value){ stEl.textContent = 'Elige el concesionario titular.'; return; }
   if (b.dataset.act !== 'aprobado' && !b.dataset.ok){ b.dataset.ok = '1'; b.textContent = 'Pulsa otra vez para confirmar'; return; }
   b.disabled = true;
-  try { await db.collection('dealers').doc(card.dataset.id).update({estado: b.dataset.act, revisadoPor: U.user.email, revisadoEn: TS()}); }
+  try { if (b.dataset.act === 'unir'){ const t = card.querySelector('[data-unir]').value, T = U.dealers[t];
+      await db.collection('dealers').doc(card.dataset.id).update({rol: 'asesor', orgId: t, nombre: T.nombre, razonSocial: T.razonSocial || '', revisadoPor: U.user.email, revisadoEn: TS()}); return; }
+    if (b.dataset.act === 'separar'){ const x = b.dataset.ase; await db.collection('dealers').doc(x).update({rol: 'titular', orgId: x, revisadoPor: U.user.email, revisadoEn: TS()}); return; }
+    await db.collection('dealers').doc(card.dataset.id).update({estado: b.dataset.act, revisadoPor: U.user.email, revisadoEn: TS()}); }
   catch(err){ b.disabled = false; stEl.textContent = errText(err); } });
 
 /* ---------- back office: propuestas ---------- */
