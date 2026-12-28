@@ -62,7 +62,7 @@ service cloud.firestore {
         && request.resource.data.estado == 'pendiente' && request.resource.data.nota == '' && request.resource.data.creado == request.time;
       // Solo Llévatelo cambia el estado de un concesionario
       allow update: if ((isAdmin() || cycAlguno(['admin', 'comercial']))
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'revisadoPor', 'revisadoEn', 'nota', 'rol', 'orgId', 'nombre', 'razonSocial'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'revisadoPor', 'revisadoEn', 'nota', 'rol', 'orgId', 'nombre', 'razonSocial', 'contacto'])
         && request.resource.data.estado in ['pendiente', 'aprobado', 'rechazado', 'suspendido'] && request.resource.data.get('rol', 'titular') in ['titular', 'asesor']
         && request.resource.data.revisadoPor == request.auth.token.email && request.resource.data.revisadoEn == request.time)
         // La cuenta titular activa o desactiva a sus asesores
