@@ -234,7 +234,7 @@ function expHist() { if (!S.hist) { cargarHist(); return '<div class="vtload">Ca
   return `<ol class="vthist">${S.hist.map(h => `<li><time>${esc(fh(h.en))}</time><b>${esc(String(h.accion).replace(/_/g, ' ').toLowerCase().replace(/^./, x => x.toUpperCase()))}</b><span>${esc(h.detalle)}</span><small>${esc(h.por)}${h.rol ? ' · ' + esc(R[h.rol] || h.rol) : ''}</small></li>`).join('') || '<p class="vtmut">Sin eventos.</p>'}</ol>`; }
 async function cargarCom() { S.com = await VT.cargarCom(S.exp); pintar(); }
 function expCom() { if (!S.com) { cargarCom(); return '<div class="vtload">Cargando avisos…</div>'; }
-  const EST = {PENDIENTE: 'En cola', ENVIADO: 'Enviado', SANDBOX: 'Enviado en modo prueba', ERROR: 'Error', SIN_DESTINATARIO: 'Sin destinatario'};
+  const EST = {PENDIENTE: 'En cola', ENVIADO: 'Enviado', SANDBOX: 'Enviado en modo prueba', ERROR: 'Error', SIN_DESTINATARIO: 'Sin destinatario', NO_ENVIADO: 'No enviado: falta el correo'};
   return (VT.config.sandbox ? nota('Modo prueba activo: los correos solo llegan a ' + esc(VT.config.sandboxEmail) + '.', 'warn') : '') +
     `<ul class="vttl">${S.com.map(m => `<li><div class="vtrm"><b>${esc(m.asunto)}</b><small>Para: ${esc(R[m.rol] || m.rol)}${(m.para || []).length ? ' · ' + esc(m.para.join(', ')) : ''} · ${esc(fh(m.creado))}</small>${m.error ? `<small class="vtwhy">${esc(m.error)}</small>` : ''}</div>${chip(m.estado, EST[m.estado] || m.estado)}</li>`).join('') || '<p class="vtmut">Todavía no hay avisos.</p>'}</ul>`; }
 

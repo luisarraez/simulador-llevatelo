@@ -34,7 +34,7 @@
 .vtc{display:inline-flex;align-items:center;white-space:nowrap;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;background:var(--vs);color:var(--vn)}
 .vtc-completada,.vtc-validado,.vtc-entregada,.vtc-cerrada_traspaso_a_cobranza,.vtc-publicado,.vtc-aprobado,.vtc-enviado{background:var(--vob);color:var(--vo)}
 .vtc-pendiente,.vtc-cargado,.vtc-en_revision,.vtc-en_credito,.vtc-pendiente_aceptacion,.vtc-pendiente_inicial,.vtc-sandbox{background:#e8eeff;color:var(--vb)}
-.vtc-observada,.vtc-observado,.vtc-faltante,.vtc-error,.vtc-sin_destinatario{background:var(--vwb);color:var(--vw)}
+.vtc-observada,.vtc-observado,.vtc-faltante,.vtc-error,.vtc-sin_destinatario,.vtc-no_enviado{background:var(--vwb);color:var(--vw)}
 .vtc-rechazada,.vtc-cancelada,.vtc-vencido{background:var(--vrb);color:var(--vr)}
 .vtc-bloqueada,.vtc-no_aplica,.vtc-borrador,.vtc-borrador_registro{background:#f0f1f5;color:var(--vm)}
 /* listas y tarjetas */
