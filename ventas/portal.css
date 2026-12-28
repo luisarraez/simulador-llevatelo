@@ -3,9 +3,9 @@ body.pt-on{background:#F4F6FB}
 body.pt-on>header.hero,body.pt-on>main.wrap>.view:not(#v-sim):not(#v-mis),body.pt-on>footer{display:none!important}
 body.pt-on>main.wrap{display:none}
 #pt{--pb:#0047FF;--pbd:#0039cc;--pn:#19195B;--pm:#5b6178;--pl:#e4e7f0;--ps:#f5f7ff;--pr:#c8331f;--pa:#b26a00;--pg:#118a4a;display:flex;min-height:100vh;font-family:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--pn);font-size:15px;line-height:1.45}
-#pt *{box-sizing:border-box}#pt button{font:inherit;cursor:pointer;color:inherit}
+#pt *{box-sizing:border-box}:where(#pt) button{font:inherit;cursor:pointer;color:inherit}
 #pt :focus-visible{outline:3px solid var(--pb);outline-offset:2px}
-#pt svg{width:20px;height:20px;flex:none}
+:where(#pt) svg{width:20px;height:20px;flex:none}
 /* menú lateral */
 .pt-side{position:fixed;inset:0 auto 0 0;width:264px;background:#fff;border-right:1px solid var(--pl);display:flex;flex-direction:column;padding:18px 14px;z-index:60;transition:transform .25s ease}
 .pt-brand{display:flex;align-items:center;gap:10px;padding:4px 8px 18px}
