@@ -519,7 +519,7 @@ const destinatarios = (c, rol) => { const cf = config(c);
 VT.destinatarios = destinatarios;
 const urlPara = (c, rol, extra) => { const b = config(c).urlBase || location.origin;
   if (rol === 'ALIADO') return b + '/?exp=' + c.id; if (rol === 'CLIENTE') return b + '/cliente/?exp=' + c.id;
-  if (extra) return extra; return b + '/credito-cobranza/?exp=' + c.id; };
+  if (extra) return extra; return b + '/centro-gestion/?exp=' + c.id; };
 /* encola un aviso; idempotente por clave (expediente + evento + tarea + versión + destinatario) */
 VT.avisar = async (c, plantilla, rol, clave, extraUrl) => {
   const to = destinatarios(c, rol); const id = (c.id + '_' + clave + '_' + rol).replace(/[^\w.-]/g, '_').slice(0, 300);

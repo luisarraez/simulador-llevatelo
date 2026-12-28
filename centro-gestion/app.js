@@ -1815,7 +1815,7 @@ function ivLlenarListas(){const C=window.VE_CAT||{},e=$('c_estado')&&$('c_estado
   const vals=k=>S.cred.map(c=>c[k]).filter(Boolean);dl('dl_sec',vals('sector'));dl('dl_mar',vals('marca').concat(S.cred.map(ivMarca)).filter(x=>x!=='Sin dato'));dl('dl_mod',vals('modelo'))}
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261228a';
+const APP_V='20261228b';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
