@@ -591,6 +591,9 @@ VT.sincronizar = async id => {
     const cita = legal(c2).cita; if (cita && cita.fecha) for (const r of ['ALIADO', 'COMERCIAL', 'MERCADEO']) await VT.avisar(c2, 'FIRMA_AGENDADA', r, 'G06C_' + (cita.v || 1));
     if (cita && cita.fecha && legal(c2).apoderado && legal(c2).apoderado.email) { /* el apoderado recibe el aviso por su correo propio */ }
     if (dec(c2, 'entrega')) await VT.avisar(c2, 'TAREA', 'COMERCIAL', 'H03E_1');
+    /* con la inicial confirmada, Seguros recibe la orden de contratar por el mismo enlace seguro de la cotización */
+    const R2 = VT.evaluar(c2), ss = dec(c2, 'segsol');
+    if (R2.E01 && VT.ABIERTA(R2.E01.estado) && ss && ss.enlace) await VT.avisar(c2, 'SEGUROS_CONTRATAR', 'SEGUROS', 'E01_1', ss.enlace);
     if (!c2.parcial) await VT.expRef(id).set({resumen: Object.assign(res, {ciclos, credito: k.estado || ''}), actualizado: nowIso()}, {merge: true});
     return c2;
   })();
