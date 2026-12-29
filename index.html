@@ -136,9 +136,12 @@ details.sup ul{margin:6px 0 0;padding-left:18px}
 .paper .t tr:nth-child(even) td{background:#f5f8ff}
 .paper .t td:last-child,.paper .t th:last-child{text-align:right}
 .paper .t tfoot td{font-weight:800;background:#dfe8ff;border:0}
-.paper .am{font-size:12px;min-width:760px}
-.paper .am th{text-align:right;padding:6px;line-height:1.15}
-.paper .am td{text-align:right;padding:4px 6px;white-space:nowrap}
+.paper .scroll{overflow:visible;container-type:inline-size}
+.paper .am{font-size:clamp(5px,calc((100cqi - 40px) / 50),11.5px);width:100%;min-width:0}
+.paper .am th{font-size:1em}
+.paper .am th,.paper .am td{padding-left:clamp(1px,.45cqi,4px)!important;padding-right:clamp(1px,.45cqi,4px)!important}
+.paper .am th{text-align:right;padding:6px 4px;line-height:1.15}
+.paper .am td{text-align:right;padding:4px 4px;white-space:nowrap}
 .paper .am th:first-child,.paper .am td:first-child{text-align:center}
 .paper .note{font-size:12px;color:#5d6283;margin:8px 0 0}
 .paper .pf{margin-top:24px;border-top:1px solid #d5dbe8;padding-top:8px;font-size:12px;color:#6a7286}
