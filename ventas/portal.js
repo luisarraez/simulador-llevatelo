@@ -323,6 +323,7 @@ function vPerfil() { const o = S.org || {}, d = S.dealer || {};
         <label class="pt-f"><span>Ciudad principal</span><select name="ciudad"><option value="">Selecciona</option>${PT.CIUDADES.map(c => `<option${c === o.ciudad ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
         <label class="pt-f"><span>Red social o página web</span><input name="red" value="${esc(o.red || d.red || '')}"></label>
         <label class="pt-f w"><span>Dirección del local</span><input name="direccion" value="${esc(o.direccion || d.direccion || '')}"></label>
+        <label class="pt-f w"><span>Ubicación en Google Maps</span><input name="maps" value="${esc(o.maps || '')}" placeholder="https://maps.app.goo.gl/…"><small class="pt-mut">Es la ubicación que usan los instaladores del GPS en cada venta.</small></label>
         <label class="pt-f"><span>Representante legal</span><input name="repNombre" value="${esc(o.repNombre || '')}"></label><label class="pt-f"><span>Cédula del representante</span><input name="repCedula" value="${esc(o.repCedula || '')}"></label>
         <label class="pt-f w"><span>Descripción comercial</span><textarea name="descripcion" rows="3" maxlength="800">${esc(o.descripcion || '')}</textarea></label></div>
       <div class="pt-ids"><label class="pt-idbox"><span class="pt-logoprev">${o.logoUrl ? `<img src="${esc(o.logoUrl)}" alt="Logo">` : 'Sin logo'}</span><span><b>Logo</b><small>JPG, PNG o WEBP · máx. 5 MB</small></span><input type="file" name="logo" accept="image/jpeg,image/png,image/webp"></label>
@@ -437,7 +438,7 @@ document.addEventListener('submit', async e => { if (!S) return; const f = e.tar
   if (f.id === 'ptvf') { e.preventDefault(); guardarVeh(true); return; }
   if (f.id === 'ptase') { e.preventDefault(); const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Creando…';
     try { const m = await crearAsesor(f.nombre.value, f.email.value); S.equipoForm = false; pintar(); aviso(m); } catch (x) { btn.disabled = false; btn.textContent = 'Crear subcuenta'; aviso(x.code === 'permission-denied' ? 'No tienes permiso para crear subcuentas.' : x.message); } return; }
-  if (f.id === 'ptorg') { e.preventDefault(); const fd = new FormData(f), o = {}; ['rif', 'telefono', 'ciudad', 'red', 'direccion', 'repNombre', 'repCedula', 'descripcion'].forEach(k => { if (fd.has(k)) o[k] = String(fd.get(k) || '').trim().slice(0, 800); });
+  if (f.id === 'ptorg') { e.preventDefault(); const fd = new FormData(f), o = {}; ['rif', 'telefono', 'ciudad', 'red', 'direccion', 'maps', 'repNombre', 'repCedula', 'descripcion'].forEach(k => { if (fd.has(k)) o[k] = String(fd.get(k) || '').trim().slice(0, 800); });
     try { aviso('Guardando…', true);
       for (const k of ['logo', 'banner']) { const file = f.elements[k].files[0]; if (!file) continue; const max = k === 'logo' ? 5 : 10; if (file.size > max * 1048576) throw new Error('El ' + k + ' pesa más de ' + max + ' MB.');
         const path = 'pub/org-' + S.uid + '/' + k + '-' + Date.now() + '.' + (file.type.split('/')[1] || 'jpg'); await st.ref(path).put(file, {contentType: file.type}); o[k + 'Path'] = path; o[k + 'Url'] = VT.urlPublica(path); }

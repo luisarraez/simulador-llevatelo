@@ -188,7 +188,8 @@ const aprobado = c => VT.APROBADOS.includes(credito(c).estado);
 const conVeh = c => !!(c.exp.vehId && (c.exp.veh || {}).condicion);
 const inicialOk = c => (dec(c, 'inicial') || {}).estado === 'CONFIRMADA';
 const usado = c => cond(c) === 'USADO';
-const ubicOk = c => { const u = c.exp.ubicacion || {}; return !!(u.direccion && u.maps && u.contacto && u.telefono && c.exp.ciudadFirma); };
+/* la ubicación (dirección y Google Maps) es la del concesionario, registrada en su cuenta maestra; en la venta solo va quién recibe al instalador del GPS */
+const ubicOk = c => { const u = c.exp.ubicacion || {}; return !!(u.contacto && u.telefono && c.exp.ciudadFirma); };
 const receptor = c => c.exp.receptorInicial === 'LLEVATELO' ? 'LLEVATELO' : 'ALIADO';
 VT.receptor = receptor;
 /* ---------- solicitud de crédito: secciones (las mismas que completa el cliente en la plataforma de Llévatelo) ---------- */
@@ -228,7 +229,7 @@ VT.faltanVenta = c => { const f = [];
   if (!conVeh(c)) return [F('Vehículo vinculado', 'ALIADO')];
   VT.reqs(c, d => d.grupo === 'vehiculo' || d.grupo === 'vendedor').forEach(d => { if (!VT.docCargado(c, d.tipo)) f.push(F(d.nombre, 'ALIADO')); });
   const v = vend(c); if (!(v.nombre && v.email && v.telefono)) f.push(F('Correo y teléfono de quien sale en el título', 'ALIADO'));
-  const u = c.exp.ubicacion || {}; if (!u.maps) f.push(F('Ubicación del vehículo en Google Maps', 'ALIADO'));
+  const u = c.exp.ubicacion || {}; if (!(c.exp.orgUbic || {}).maps) f.push(F('Ubicación de Google Maps en «Mi concesionario» (cuenta maestra)', 'ALIADO'));
   if (!(u.contacto && u.telefono)) f.push(F('Persona que recibe al instalador del GPS', 'ALIADO'));
   if (!c.exp.ciudadFirma) f.push(F('Ciudad de firma', 'ALIADO'));
   if (!(c.exp.metodoPago && c.exp.metodoPago.cuenta)) f.push(F('Método de pago para recibir el pago del vehículo', 'ALIADO'));
@@ -259,7 +260,7 @@ def('B05V', {fase: 'B', rol: 'CREDITO', nombre: 'Validar al tercero pagador', ap
   est: c => { const t = dec(c, 'tercero') || {}; return t.estado === 'VALIDADO' ? 'COMPLETADA' : t.estado === 'RECHAZADO' ? 'OBSERVADA' : null; }});
 def('B06', {fase: 'B', rol: 'ALIADO', nombre: 'Vincular vehículo del inventario', opcional: true,
   est: c => conVeh(c) ? 'COMPLETADA' : null});
-def('B06U', {fase: 'D', rol: 'ALIADO', nombre: 'Ubicación del vehículo (Google Maps), contacto para el GPS y ciudad de firma', aplica: c => conVeh(c),
+def('B06U', {fase: 'D', rol: 'ALIADO', nombre: 'Persona que recibe al instalador del GPS y ciudad de firma', aplica: c => conVeh(c),
   est: c => ubicOk(c) ? 'COMPLETADA' : null});
 def('B06V', {fase: 'D', rol: 'ALIADO', nombre: 'Datos de quien sale en el título (correo y teléfono)', aplica: c => conVeh(c),
   est: c => { const v = vend(c); return v.tipo && v.nombre && v.email && v.telefono ? 'COMPLETADA' : null; }});
