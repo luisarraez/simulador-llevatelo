@@ -98,7 +98,7 @@ const tareasAliado = () => S.exps.reduce((n, e) => n + Object.values((e.resumen 
 function pintarSide() {
   const side = document.getElementById('ptside'); if (!side || !S) return;
   const c = cuenta(), nn = S.notif.filter(n => !n.leida).length, tt = tareasAliado();
-  let it = [['panel', 'Panel', 'panel', 0], ['solicitudes', 'Solicitudes', 'sol', tt], ['flota', 'Mi flota', 'car', c.OBSERVADO || 0], ['balance', 'Balance y ventas', 'bal', 0], ['calculadora', 'Calculadora', 'calc', 0], ['propuestas', 'Mis propuestas', 'prop', 0], ['perfil', 'Mi concesionario', 'org', 0], ['equipo', 'Mi equipo', 'team', S.equipo.length + S.inv.filter(x => x.estado === 'PENDIENTE').length], ['notif', 'Notificaciones', 'bell', nn]];
+  let it = [['panel', 'Panel', 'panel', 0], ['solicitudes', 'Solicitudes', 'sol', tt], ['flota', 'Mi flota', 'car', c.OBSERVADO || 0], ['balance', 'Balance y ventas', 'bal', 0], ['calculadora', 'Calculadora', 'calc', 0], ['propuestas', 'Mis propuestas', 'prop', 0], ['perfil', 'Mi concesionario', 'org', 0], ['equipo', 'Mi equipo', 'team', S.inv.filter(x => x.estado === 'PENDIENTE' && !S.equipo.some(m => (m.email || '').toLowerCase() === x.id)).length], ['notif', 'Notificaciones', 'bell', nn]];
   if (S.asesor) it = it.filter(x => x[0] !== 'balance' && x[0] !== 'equipo');
   const org = S.org || {};
   side.innerHTML = `<div class="pt-brand"><div class="pt-id"><img class="pt-logo" src="/centro-gestion/logo.png" alt="Llévatelo"><span class="pt-tag">Plataforma de Aliados</span></div><button class="pt-close" id="ptclose" aria-label="Cerrar menú">${I('x')}</button></div>
