@@ -14,7 +14,7 @@ const nombreVeh = e => { const v = e.veh || {}; return v.marca ? [v.marca, v.mod
 const misRoles = () => S.actor.roles || [];
 const esMio = rol => misRoles().includes(rol) || (S.actor.super && S.modo === 'interno' && rol !== 'ALIADO' && rol !== 'CLIENTE');
 const puedeConfig = () => S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN'));
-const puedeAliados = () => S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN') || misRoles().includes('COMERCIAL'));
+const puedeAliados = () => S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN') || misRoles().includes('COMERCIAL') || misRoles().includes('ALIADOS'));
 const ico = {x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg>',
   dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>',
@@ -81,7 +81,7 @@ U.montar = async (el, o) => {
     unsubs.push(qv.onSnapshot(s => { S.veh = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }, () => {}));
   }
   if (o.modo === 'interno') { db.collection('vta_org').get().then(s => { S.orgs = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => {});
-    if (S.actor.super || (S.actor.roles || []).some(r => r === 'ADMIN' || r === 'COMERCIAL')) unsubs.push(db.collection('dealers').onSnapshot(s => { S.dealers = s.docs.map(d => Object.assign({id: d.id}, d.data())); if (S.vista === 'ali' || S.vista === 'tareas') pintar(); }, () => { S.dealers = []; }));
+    if (S.actor.super || (S.actor.roles || []).some(r => r === 'ADMIN' || r === 'COMERCIAL' || r === 'ALIADOS')) unsubs.push(db.collection('dealers').onSnapshot(s => { S.dealers = s.docs.map(d => Object.assign({id: d.id}, d.data())); if (S.vista === 'ali' || S.vista === 'tareas') pintar(); }, () => { S.dealers = []; }));
     db.collection('vta_config').doc('pendientes').onSnapshot(s => { S.pend = s.exists ? s.data() : {}; if (S.vista === 'pend') pintar(); }, () => {}); }
   const p = new URLSearchParams(location.search).get('exp'); if (p) { S.exp = p; S.vista = 'exp'; }
   pintar();
@@ -122,7 +122,7 @@ function navegacion() {
   if (S.vistas) it = it.filter(x => S.vistas.includes(x[0]));
   const act = S.vista === 'exp' ? 'exps' : S.vista;
   return `<nav class="vtnav" aria-label="Ventas">${it.map(([k, t, n]) => `<button class="vtnb${act === k ? ' on' : ''}" data-vtv="${k}" aria-current="${act === k}">${t}${n ? `<b>${n}</b>` : ''}</button>`).join('')}
-    ${S.modo === 'aliado' || (S.modo === 'interno' && (S.actor.super || misRoles().includes('COMERCIAL'))) ? `<button class="vtb sm" data-vtnew>${S.modo === 'aliado' ? 'Nueva solicitud' : 'Nueva venta'}</button>` : ''}</nav>`;
+    ${(!S.vistas || S.vistas.includes('exps')) && (S.modo === 'aliado' || (S.modo === 'interno' && (S.actor.super || misRoles().includes('COMERCIAL')))) ? `<button class="vtb sm" data-vtnew>${S.modo === 'aliado' ? 'Nueva solicitud' : 'Nueva venta'}</button>` : ''}</nav>`;
 }
 const tareasAbiertas = e => Object.entries((e.resumen || {}).tareas || {}).filter(([k, t]) => VT.ABIERTA(t.e)).map(([k, t]) => Object.assign({code: k}, t));
 /* El asesor carga solicitudes y carros y sigue a sus clientes; lo administrativo (pagos, liquidación) lo ve la cuenta titular */

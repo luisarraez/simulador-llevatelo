@@ -7,7 +7,8 @@ service cloud.firestore {
     function email() { return request.auth.token.email.lower(); }
     function verified() { return request.auth.token.email_verified == true; }
     function isSuper() { return signedIn() && verified() && email() == 'luis@llevatelo.com.ve'; }
-    function isAdmin() { return isSuper() || (signedIn() && verified() && exists(/databases/$(database)/documents/admins/$(email()))); }
+    // Administración de aliados: solo desde el Centro de Gestión (módulo Aliados o superadministrador)
+    function isAdmin() { return isSuper() || cycAlguno(['aliados']); }
     function dealerDoc() { return get(/databases/$(database)/documents/dealers/$(request.auth.uid)); }
     // Concesionario = cuenta titular (su uid es el id del concesionario). Los asesores son subcuentas con orgId = titular.
     function myOrg() { return dealerDoc().data.get('orgId', request.auth.uid); }
@@ -61,7 +62,7 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.estado == 'pendiente' && request.resource.data.nota == '' && request.resource.data.creado == request.time;
       // Solo Llévatelo cambia el estado de un concesionario
-      allow update: if ((isAdmin() || cycAlguno(['admin', 'comercial']))
+      allow update: if ((isAdmin() || cycAlguno(['admin', 'comercial', 'aliados']))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'revisadoPor', 'revisadoEn', 'nota', 'rol', 'orgId', 'nombre', 'razonSocial', 'contacto'])
         && request.resource.data.estado in ['pendiente', 'aprobado', 'rechazado', 'suspendido'] && request.resource.data.get('rol', 'titular') in ['titular', 'asesor']
         && request.resource.data.revisadoPor == request.auth.token.email && request.resource.data.revisadoEn == request.time)
@@ -147,7 +148,7 @@ service cloud.firestore {
     function cycAlguno(l) { return cycSuper() || (cycHas() && cycP().activo == true && cycP().modulos is list && cycP().modulos.hasAny(l) && !cycExc()); }
     function cycOper() { return cycAlguno(['cobranza', 'credito', 'admin', 'finanzas']); }
     function cycCob() { return cycMod('cobranza') || cycMod('admin'); }
-    function cycModsOk(l) { return l is list && l.size() <= 9 && l.toSet().difference(['cobranza', 'credito', 'admin', 'finanzas', 'cumplimiento', 'comercial', 'legal', 'mercadeo', 'operaciones'].toSet()).size() == 0; }
+    function cycModsOk(l) { return l is list && l.size() <= 10 && l.toSet().difference(['cobranza', 'credito', 'admin', 'finanzas', 'cumplimiento', 'comercial', 'legal', 'mercadeo', 'operaciones', 'aliados'].toSet()).size() == 0; }
 
     match /cyc_perfiles/{e} {
       allow read: if cycActivo() || (cycCorp() && e == email());
@@ -277,7 +278,7 @@ service cloud.firestore {
 
     // ===================== VENTAS (vta_) =====================
     // Personal interno con acceso a Ventas: módulos operativos y las áreas de Ventas (no Cumplimiento solo)
-    function vtaInt() { return cycAlguno(['cobranza', 'credito', 'admin', 'finanzas', 'comercial', 'legal', 'mercadeo', 'operaciones']); }
+    function vtaInt() { return cycAlguno(['cobranza', 'credito', 'admin', 'finanzas', 'comercial', 'legal', 'mercadeo', 'operaciones', 'aliados']); }
     function vtaAdm() { return cycSuper() || cycMod('admin'); }
     function vtaExp(id) { return get(/databases/$(database)/documents/vta_exp/$(id)).data; }
     function vtaAli(e) { return isApproved() && e.orgId == myOrg() && (!esAsesor() || e.get('asesorUid', '') == request.auth.uid); }
@@ -367,7 +368,7 @@ service cloud.firestore {
       allow delete: if signedIn() && enOrg(resource.data.orgId);
     }
     // Perfil del concesionario: él edita sus datos; las condiciones (tipo, comisión, modalidad) solo las fija Llévatelo
-    function vtaGestAli() { return cycAlguno(['admin', 'comercial']); }
+    function vtaGestAli() { return cycAlguno(['admin', 'comercial', 'aliados']); }
     function vtaOrgCond() { return ['tipo', 'margenPct', 'modalidad', 'condPor', 'condEn', 'rifValidado']; }
     match /vta_org/{u} {
       allow read: if vtaInt() || (signedIn() && request.auth.uid == u) || enOrg(u);

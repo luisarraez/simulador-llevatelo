@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-nDaIjl/4GZ83FRE3y+Fg8nTDeOqglvHY4obaDUgsiME=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-nkVweeRUusONqwKqWCcMPAU0EYuFX9YI6ZmXM07W/18=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Plataforma de Aliados Llévatelo</title>
 <link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icono-32.png?v=2"><link rel="icon" type="image/png" sizes="192x192" href="/icono-192.png?v=2"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
@@ -13,7 +13,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-<script src="ventas/vt-core.js?v=4" defer></script><script src="ventas/vt-ui.js?v=6" defer></script><script src="ventas/portal.js?v=5" defer></script>
+<script src="ventas/vt-core.js?v=4" defer></script><script src="ventas/vt-ui.js?v=7" defer></script><script src="ventas/portal.js?v=5" defer></script>
 <link rel="stylesheet" href="ventas/vt.css?v=2"><link rel="stylesheet" href="ventas/portal.css?v=5">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -1048,23 +1048,14 @@ async function onUser(user){
   if (!user){ $('heroText').textContent = 'Ingresa o regístrate para usar el simulador de financiamiento de Llévatelo.'; document.querySelector('.authtabs button[data-a=login]').click(); $('liPass').value = ''; $('saveBtn').hidden = true; $('dealer').readOnly = false; $('dealer').value = ''; show('v-auth'); return; }
   $('userEmail').textContent = user.email; show('v-loading');
   const em = (user.email || '').toLowerCase();
-  let listed = em === SUPER;
-  if (!listed){ try { listed = (await db.collection('admins').doc(em).get()).exists; } catch(e) {} }
-  if (listed){
-    if (!user.emailVerified){ $('heroText').textContent = 'Verifica tu correo para entrar al back office.';
-      /* Le enviamos el enlace de verificación automáticamente (una vez por sesión), por si el del registro ya venció o no lo vio */
-      let sent = false; try { sent = !!sessionStorage.getItem('llv-ver-' + em); if (!sent) sessionStorage.setItem('llv-ver-' + em, '1'); } catch(e) {}
-      if (!sent) user.sendEmailVerification().catch(() => {});
-      waitBox('Verifica tu correo', 'Te enviamos un enlace a <b>' + esc(user.email) + '</b>. Ábrelo y luego pulsa “Ya lo verifiqué”. Si no lo ves, revisa la carpeta de spam.', true); return; }
-    U.admin = true; $('heroText').textContent = 'Back office Llévatelo: calculadora, propuestas, concesionarios y administradores.'; startAdmin();
-    /* Un administrador que además es la cuenta titular de un concesionario entra directo a su portal; el back office queda en su menú */
-    try { const s = await db.collection('dealers').doc(user.uid).get(); const o = s.exists ? s.data() : null; U.own = o && o.estado === 'aprobado' && o.rol !== 'asesor' ? o : null; } catch(e) {}
-    if (U.own){ entrarPropio(); return; }
-    go('v-rol'); return;
-  }
-  U.unsub.push(db.collection('dealers').doc(user.uid).onSnapshot(s => { U.dealer = s.exists ? s.data() : null; dealerRoute(); }, () => { waitBox('No se pudo cargar tu cuenta', 'Revisa tu conexión y recarga la página.'); }));
-  /* Si lo hacen administrador mientras tiene la sesión abierta, pasa al back office sin tener que salir y volver a entrar */
-  U.unsub.push(db.collection('admins').doc(em).onSnapshot(s => { if (s.exists && auth.currentUser && auth.currentUser.uid === user.uid) onUser(auth.currentUser); }, () => {}));
+  /* La administración de aliados (concesionarios, cuentas, asesores y propuestas) está en el Centro de Gestión, módulo Aliados.
+     Aquí cada quien entra solo con su cuenta de concesionario. */
+  let staff = em === SUPER || /@llevatelo\.com\.ve$/.test(em);
+  if (!staff){ try { staff = (await db.collection('admins').doc(em).get()).exists; } catch(e) {} }
+  U.unsub.push(db.collection('dealers').doc(user.uid).onSnapshot(s => { U.dealer = s.exists ? s.data() : null;
+    if (!U.dealer && staff){ $('heroText').textContent = 'La administración de aliados está en el Centro de Gestión.';
+      waitBox('Administración en el Centro de Gestión', 'La aprobación de concesionarios, las cuentas y asesores y las propuestas del simulador se gestionan en el <b>Centro de Gestión</b>, módulo <b>Aliados</b>.<br><br><a class="btn" href="/centro-gestion/">Ir al Centro de Gestión</a>'); return; }
+    dealerRoute(); }, () => { waitBox('No se pudo cargar tu cuenta', 'Revisa tu conexión y recarga la página.'); }));
 }
 function waitBox(title, html, verify){
   $('waitBox').innerHTML = `<h2>${title}</h2><p class="lead">${html}</p>` + (verify ? '<div class="actions"><button class="btn" type="button" id="wReload">Ya lo verifiqué</button><button class="btn ghost" type="button" id="wResend">Reenviar correo</button></div><p class="msg" id="wMsg"></p>' : '');
