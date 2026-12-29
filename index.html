@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-0tgZWvsLYnu7fyisXKlA2kM3lDyEmNRs2YGpBliGJYo=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-MdGDLBcu1NehC/RjFfcgSBiRTtfeMxpitMCn9LQO7Wo=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Plataforma de Aliados Llévatelo</title>
 <link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icono-32.png?v=2"><link rel="icon" type="image/png" sizes="192x192" href="/icono-192.png?v=2"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
@@ -244,8 +244,9 @@ button.rolcard{cursor:pointer}button.rolcard:hover{border-color:var(--blue)}
       <div class="authtabs" role="tablist"><button type="button" data-a="login" aria-selected="true">Iniciar sesión</button><button type="button" data-a="signup" aria-selected="false">Registrarse</button></div>
       <form id="loginForm" novalidate>
         <h2>Bienvenido</h2><p class="lead">Ingresa con el correo y la contraseña de tu concesionario.</p>
-        <label class="fld">Correo<input id="liEmail" type="email" autocomplete="email" required></label>
-        <label class="fld">Contraseña<input id="liPass" type="password" autocomplete="current-password" required></label>
+        <label class="fld">Correo<input id="liEmail" name="username" type="email" autocomplete="username" required></label>
+        <label class="fld">Contraseña<input id="liPass" name="password" type="password" autocomplete="current-password" required></label>
+        <label style="display:flex;align-items:center;gap:8px;margin:4px 0 10px;font-size:14px;cursor:pointer"><input id="liRec" type="checkbox" checked style="width:18px;height:18px;accent-color:#1F4BFF">Mantener mi sesión iniciada en este equipo</label>
         <p class="msg" id="liMsg" role="alert"></p>
         <button class="btn" type="submit" style="width:100%">Entrar</button>
         <p style="text-align:center;margin:14px 0 0"><button type="button" class="linkbtn" id="forgotBtn">¿Olvidaste tu contraseña?</button></p>
@@ -1276,7 +1277,10 @@ $('adList').addEventListener('click', async e => { const b = e.target.closest('[
 const RECAPTCHA_KEY = '6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
 const IDLE_MS = 2 * 60 * 60 * 1000; /* cierre de sesión tras 2 horas sin actividad */
 const touch = () => { try { localStorage.setItem('llv-act', String(Date.now())); } catch(e) {} };
-const idleTooLong = () => { try { const t = +localStorage.getItem('llv-act'); return t > 0 && Date.now() - t > IDLE_MS; } catch(e) { return false; } };
+/* «Mantener mi sesión iniciada»: en ese equipo no se cierra la sesión por inactividad */
+const recordar = () => { try { return localStorage.getItem('llv-recordar') !== '0'; } catch(e) { return true; } };
+try { const r = document.getElementById('liRec'); r.checked = recordar(); r.addEventListener('change', () => { try { localStorage.setItem('llv-recordar', r.checked ? '1' : '0'); } catch(e) {} }); } catch(e) {}
+const idleTooLong = () => { if (recordar()) return false; try { const t = +localStorage.getItem('llv-act'); return t > 0 && Date.now() - t > IDLE_MS; } catch(e) { return false; } };
 let lastTouch = 0;
 for (const ev of ['pointerdown', 'keydown', 'scroll', 'touchstart']) addEventListener(ev, () => { const n = Date.now(); if (n - lastTouch > 30000){ lastTouch = n; touch(); } }, {passive: true});
 setInterval(() => { if (auth && auth.currentUser && idleTooLong()){ auth.signOut().then(() => msg('liMsg', 'Por seguridad cerramos tu sesión tras 2 horas sin actividad.', true)); } }, 60000);
