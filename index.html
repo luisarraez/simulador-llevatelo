@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-CJfuoaqUD6Hg4KTUdGP5osZHISx/u3TtoYPR1XWT7dI=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-7D2TgEf0sLzrel1pkpqvgPhTKsOIDOoKpucLpXqeFqo=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="llv-ver" content="20261229b">
 <title>Plataforma de Aliados Llévatelo</title>
 <link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icono-32.png?v=2"><link rel="icon" type="image/png" sizes="192x192" href="/icono-192.png?v=2"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-title" content="Aliados Llévatelo"><meta name="theme-color" content="#0047FF">
@@ -975,6 +976,11 @@ if (window.claude && typeof window.claude.use === 'function') window.claude.use(
 /* ================= Acceso, back office y propuestas (Firebase) ================= */
 const FB = {"apiKey": "AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM", "authDomain": "llevatelo-aliados.firebaseapp.com", "projectId": "llevatelo-aliados", "storageBucket": "llevatelo-aliados.firebasestorage.app", "messagingSenderId": "923491901984", "appId": "1:923491901984:web:9c7fbfd99043f66961d245"};
 const SUPER = 'luis@llevatelo.com.ve';
+/* Si el navegador muestra una versión vieja de la página (caché), se recarga una vez con la nueva */
+async function chkVer(){ try { const mine = (document.querySelector('meta[name=llv-ver]') || {}).content || '';
+  const h = await (await fetch('/?_=' + Date.now(), {cache: 'no-store'})).text(); const v = (h.match(/<meta name="llv-ver" content="([^"]+)"/) || [])[1];
+  if (!v || v === mine) return; if (sessionStorage.getItem('llv-up') === v) return; sessionStorage.setItem('llv-up', v); location.replace('/?v=' + v); } catch(e) {} }
+chkVer(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') chkVer(); });
 const PEST = {enviada: 'Enviada', en_evaluacion: 'En evaluación', aprobada: 'Aprobada', rechazada: 'Rechazada', desistida: 'Desistida'};
 const DEST = {pendiente: 'Por aprobar', aprobado: 'Aprobado', rechazado: 'Rechazado', suspendido: 'Suspendido'};
 const U = {user: null, admin: false, dealer: null, view: null, dealers: {}, props: [], admins: [], unsub: []};
