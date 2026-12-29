@@ -61,6 +61,7 @@ function calc(c){
 }
 
 function kpis(){
+  if(S.role==='aliados'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Aliados · concesionarios, cuentas y propuestas del simulador';return}
   if(soloLim()){$('kpis').innerHTML='';$('npend').hidden=true;if(S.mods.includes('cumplimiento')){const n=anList().length;$('sub').textContent='Cumplimiento · '+n+' '+(n===1?'solicitud':'solicitudes')}else $('sub').textContent=S.role==='aliados'?'Aliados':'Ventas';return}
   let v=0,nv=0,m=0;S.cred.forEach(c=>{const k=calc(c);v+=k.venc;if(k.venc>0.005)nv++;m+=k.mes});
   const fm=today().slice(0,7),mn=MES[+fm.slice(5,7)-1];
@@ -1876,7 +1877,7 @@ function ivLlenarListas(){const C=window.VE_CAT||{},e=$('c_estado')&&$('c_estado
   const vals=k=>S.cred.map(c=>c[k]).filter(Boolean);dl('dl_sec',vals('sector'));dl('dl_mar',vals('marca').concat(S.cred.map(ivMarca)).filter(x=>x!=='Sin dato'));dl('dl_mod',vals('modelo'))}
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261229b';
+const APP_V='20261229c';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
