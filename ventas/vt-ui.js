@@ -122,7 +122,7 @@ function navegacion() {
   if (S.vistas) it = it.filter(x => S.vistas.includes(x[0]));
   const act = S.vista === 'exp' ? 'exps' : S.vista;
   return `<nav class="vtnav" aria-label="Ventas">${it.map(([k, t, n]) => `<button class="vtnb${act === k ? ' on' : ''}" data-vtv="${k}" aria-current="${act === k}">${t}${n ? `<b>${n}</b>` : ''}</button>`).join('')}
-    ${S.modo === 'aliado' || (S.modo === 'interno' && (S.actor.super || misRoles().includes('COMERCIAL'))) ? '<button class="vtb sm" data-vtnew>Nueva venta</button>' : ''}</nav>`;
+    ${S.modo === 'aliado' || (S.modo === 'interno' && (S.actor.super || misRoles().includes('COMERCIAL'))) ? `<button class="vtb sm" data-vtnew>${S.modo === 'aliado' ? 'Nueva solicitud' : 'Nueva venta'}</button>` : ''}</nav>`;
 }
 const tareasAbiertas = e => Object.entries((e.resumen || {}).tareas || {}).filter(([k, t]) => VT.ABIERTA(t.e)).map(([k, t]) => Object.assign({code: k}, t));
 /* El asesor carga solicitudes y carros y sigue a sus clientes; lo administrativo (pagos, liquidación) lo ve la cuenta titular */
@@ -152,7 +152,7 @@ function vistaExps() {
   const head = `<div class="vtbar"><label class="vtsearch"><span class="vh">Buscar</span><input id="vtq" type="search" placeholder="Buscar por expediente, cliente, cédula o vehículo" value="${esc(S.q)}" autocomplete="off"></label>
     ${S.modo === 'interno' && orgs.length > 1 ? `<select id="vtforg" aria-label="Concesionario"><option value="">Todos los concesionarios</option>${orgs.map(([k, n]) => `<option value="${esc(k)}"${S.fOrg === k ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
     ${S.modo !== 'cliente' ? `<div class="vtseg" role="radiogroup" aria-label="Vista"><button role="radio" aria-checked="${S.kan}" data-vtkan="1">Tablero</button><button role="radio" aria-checked="${!S.kan}" data-vtkan="0">Lista</button></div>` : ''}</div>`;
-  if (!S.lista.length) return head + `<div class="vtempty"><b>${S.modo === 'cliente' ? 'No tienes solicitudes registradas' : 'Todavía no hay ventas'}</b>${S.modo === 'aliado' ? 'Pulsa «Nueva venta» para registrar a tu primer cliente.' : S.modo === 'cliente' ? 'Si tu concesionario ya registró tu solicitud, revisa que entraste con el mismo correo que les diste.' : 'Los expedientes aparecerán cuando los concesionarios registren ventas.'}</div>`;
+  if (!S.lista.length) return head + `<div class="vtempty"><b>${S.modo === 'cliente' ? 'No tienes solicitudes registradas' : S.modo === 'aliado' ? 'Todavía no hay solicitudes' : 'Todavía no hay ventas'}</b>${S.modo === 'aliado' ? 'Pulsa «Nueva solicitud» para registrar a tu primer cliente.' : S.modo === 'cliente' ? 'Si tu concesionario ya registró tu solicitud, revisa que entraste con el mismo correo que les diste.' : 'Los expedientes aparecerán cuando los concesionarios registren ventas.'}</div>`;
   const card = e => { const r = e.resumen || {}, ab = tareasAbiertas(e), mine = ab.filter(t => S.modo === 'aliado' ? t.r === 'ALIADO' : S.modo === 'cliente' ? t.r === 'CLIENTE' : esMio(t.r));
     return `<button class="vtcard${mine.length ? ' mine' : ''}" data-vtexp="${esc(e.id)}"><span class="vtcid">${esc(e.id)}</span><b>${esc(nombreCli(e))}</b><span>${esc(nombreVeh(e))}</span>${S.modo === 'interno' ? `<span class="vtmut">${esc((e.org || {}).nombre || '')}</span>` : ''}
       <span class="vtcf">${chip(r.estado || 'BORRADOR_REGISTRO', VT.ESTADOS[r.estado] || 'Borrador')}${mine.length ? `<span class="vtmine">${mine.length} ${mine.length === 1 ? 'tarea tuya' : 'tareas tuyas'}</span>` : ab.length ? `<span class="vtmut">${ab.length} abiertas</span>` : ''}</span></button>`; };
@@ -683,7 +683,7 @@ document.addEventListener('click', async e => {
   if (d.vtkan) { S.kan = d.vtkan === '1'; pintar(); return; }
   if (d.vtexp) { S.tabE = S.modo === 'interno' && !d.vttask ? 'resumen' : S.modo === 'interno' ? 'resumen' : 'sol'; abrirExp(d.vtexp); return; }
   if (d.vttab) { S.tabE = d.vttab; pintar(); return; }
-  if (d.vtnew !== undefined) { modal('Nueva venta', formNueva(), o => crearNueva(o), {ok: 'Crear expediente'}); return; }
+  if (d.vtnew !== undefined) { modal(S.modo === 'aliado' ? 'Nueva solicitud' : 'Nueva venta', formNueva(), o => crearNueva(o), {ok: S.modo === 'aliado' ? 'Crear solicitud' : 'Crear expediente'}); return; }
   if (d.vtveh !== undefined) { verVeh(d.vtveh); return; }
   if (d.vtinv) { S.tabInv = d.vtinv; pintar(); return; }
   if (d.vtali) { verAli(d.vtali); return; }

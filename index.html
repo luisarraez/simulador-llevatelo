@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VqNrzskZ9XEIlfTGl0zYyb7W7vxy5GAymXQfyCRmrLY=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-nDaIjl/4GZ83FRE3y+Fg8nTDeOqglvHY4obaDUgsiME=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Plataforma de Aliados Llévatelo</title>
 <link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icono-32.png?v=2"><link rel="icon" type="image/png" sizes="192x192" href="/icono-192.png?v=2"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
@@ -13,8 +13,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-<script src="ventas/vt-core.js?v=4" defer></script><script src="ventas/vt-ui.js?v=5" defer></script><script src="ventas/portal.js?v=5" defer></script>
-<link rel="stylesheet" href="ventas/vt.css?v=2"><link rel="stylesheet" href="ventas/portal.css?v=4">
+<script src="ventas/vt-core.js?v=4" defer></script><script src="ventas/vt-ui.js?v=6" defer></script><script src="ventas/portal.js?v=5" defer></script>
+<link rel="stylesheet" href="ventas/vt.css?v=2"><link rel="stylesheet" href="ventas/portal.css?v=5">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -1040,7 +1040,7 @@ $('companyForm').addEventListener('submit', async e => { e.preventDefault(); msg
 function stopAll(){ for (const f of U.unsub) try { f(); } catch(e) {} U.unsub = []; }
 async function onUser(user){
   stopAll(); if (window.PT) PT.desmontar(); if (window.VTUI) VTUI.desmontar(); ventasK = ''; if ($('vtroot')) $('vtroot').innerHTML = '';
-  Object.assign(U, {user, admin: false, dealer: null, dealers: {}, props: [], admins: [], view: null, inv: null, invChk: false, orgId: null, orgDoc: undefined});
+  Object.assign(U, {user, admin: false, own: null, dealer: null, dealers: {}, props: [], admins: [], view: null, inv: null, invChk: false, orgId: null, orgDoc: undefined});
   $('userBox').hidden = !user; $('tabs').hidden = true;
   if (!user){ $('heroText').textContent = 'Ingresa o regístrate para usar el simulador de financiamiento de Llévatelo.'; document.querySelector('.authtabs button[data-a=login]').click(); $('liPass').value = ''; $('saveBtn').hidden = true; $('dealer').readOnly = false; $('dealer').value = ''; show('v-auth'); return; }
   $('userEmail').textContent = user.email; show('v-loading');
@@ -1053,7 +1053,11 @@ async function onUser(user){
       let sent = false; try { sent = !!sessionStorage.getItem('llv-ver-' + em); if (!sent) sessionStorage.setItem('llv-ver-' + em, '1'); } catch(e) {}
       if (!sent) user.sendEmailVerification().catch(() => {});
       waitBox('Verifica tu correo', 'Te enviamos un enlace a <b>' + esc(user.email) + '</b>. Ábrelo y luego pulsa “Ya lo verifiqué”. Si no lo ves, revisa la carpeta de spam.', true); return; }
-    U.admin = true; $('heroText').textContent = 'Back office Llévatelo: calculadora, propuestas, concesionarios y administradores.'; startAdmin(); go('v-rol'); return;
+    U.admin = true; $('heroText').textContent = 'Back office Llévatelo: calculadora, propuestas, concesionarios y administradores.'; startAdmin();
+    /* Un administrador que además es la cuenta titular de un concesionario entra directo a su portal; el back office queda en su menú */
+    try { const s = await db.collection('dealers').doc(user.uid).get(); const o = s.exists ? s.data() : null; U.own = o && o.estado === 'aprobado' && o.rol !== 'asesor' ? o : null; } catch(e) {}
+    if (U.own){ entrarPropio(); return; }
+    go('v-rol'); return;
   }
   U.unsub.push(db.collection('dealers').doc(user.uid).onSnapshot(s => { U.dealer = s.exists ? s.data() : null; dealerRoute(); }, () => { waitBox('No se pudo cargar tu cuenta', 'Revisa tu conexión y recarga la página.'); }));
   /* Si lo hacen administrador mientras tiene la sesión abierta, pasa al back office sin tener que salir y volver a entrar */
@@ -1098,7 +1102,7 @@ function dealerRoute(){
   if (orgId !== U.user.uid){
     if (U.orgId !== orgId){ U.orgId = orgId; U.orgDoc = undefined; U.unsub.push(db.collection('dealers').doc(orgId).onSnapshot(s => { U.orgDoc = s.exists ? s.data() : null; dealerRoute(); }, () => { U.orgDoc = null; dealerRoute(); })); }
     if (U.orgDoc === undefined){ show('v-loading'); return; }
-    if (!U.orgDoc || U.orgDoc.estado !== 'aprobado' || d.estado !== 'aprobado'){ if (window.PT) PT.desmontar(); $('heroText').textContent = 'Asesor de ' + (d.nombre || 'concesionario');
+    if ((U.orgDoc && U.orgDoc.estado !== 'aprobado') || d.estado !== 'aprobado'){ if (window.PT) PT.desmontar(); $('heroText').textContent = 'Asesor de ' + (d.nombre || 'concesionario');
       waitBox(d.estado !== 'aprobado' ? 'Tu acceso está desactivado' : 'El concesionario no está activo', d.estado !== 'aprobado' ? 'La cuenta titular de tu concesionario desactivó tu acceso. Comunícate con ella.' : 'Comunícate con Llévatelo para más información.'); return; } }
   if (d.estado !== 'aprobado'){
     if (window.PT) PT.desmontar();
@@ -1112,7 +1116,7 @@ function dealerRoute(){
   if (!$('dealer').value) $('dealer').value = d.nombre; if (!$('asesor').value) $('asesor').value = d.contacto || '';
   if (!propsUnsub){ propsUnsub = db.collection('propuestas').where('uid', '==', U.user.uid).onSnapshot(s => { U.props = s.docs.map(x => Object.assign({id: x.id}, x.data())); if (U.view === 'v-mis') renderMis(); }, () => {}); U.unsub.push(() => { if (propsUnsub){ propsUnsub(); propsUnsub = null; } }); }
   if (!window.PT && !dealerRoute.esperado){ dealerRoute.esperado = true; return setTimeout(dealerRoute, 600); }
-  if (window.PT) { const ext = orgId !== U.user.uid; PT.montar({user: U.user, dealer: ext ? U.orgDoc : d, org: orgId, rol: d.rol === 'asesor' ? 'asesor' : 'titular', yo: U.user.uid, miNombre: d.contacto || '', firebase, go}); $('saveBtn').hidden = false; return; }
+  if (window.PT) { const ext = orgId !== U.user.uid; PT.montar({user: U.user, dealer: ext ? (U.orgDoc || d) : d, org: orgId, rol: d.rol === 'asesor' ? 'asesor' : 'titular', yo: U.user.uid, miNombre: d.contacto || '', firebase, go}); $('saveBtn').hidden = false; return; }
   if (!U.view || !tabsFor().some(t => t[0] === U.view)) go(new URLSearchParams(location.search).get('exp') ? 'v-ventas' : 'v-sim'); else renderTabs();
   $('saveBtn').hidden = false;
 }
@@ -1120,7 +1124,7 @@ function dealerRoute(){
 function renderRol(){
   const sel = $('rolDealer'), prev = sel.value || (sessionStorage.getItem('llv-ver-como') || '');
   const xs = Object.entries(U.dealers).filter(([id, d]) => d.estado === 'aprobado' && d.rol !== 'asesor').sort((a, b) => String(a[1].nombre).localeCompare(String(b[1].nombre)));
-  sel.innerHTML = xs.length ? '<option value="">Elige un concesionario</option>' + xs.map(([id, d]) => `<option value="${esc(id)}"${id === prev ? ' selected' : ''}>${esc(d.nombre || d.email)}${d.razonSocial && d.razonSocial !== d.nombre ? ' · ' + esc(d.razonSocial) : ''}</option>`).join('') : '<option value="">No hay concesionarios aprobados</option>';
+  sel.innerHTML = xs.length ? '<option value="">Elige un concesionario</option>' + xs.map(([id, d]) => `<option value="${esc(id)}"${id === (prev || (U.own ? U.user.uid : '')) ? ' selected' : ''}>${esc(d.nombre || d.email)}${d.razonSocial && d.razonSocial !== d.nombre ? ' · ' + esc(d.razonSocial) : ''}${id === U.user.uid ? ' (mi concesionario)' : ''}</option>`).join('') : '<option value="">No hay concesionarios aprobados</option>';
   renderRolUser();
 }
 /* «Entrar como»: la cuenta titular o uno de sus asesores (el asesor ve solo sus solicitudes y no ve balance ni equipo) */
@@ -1130,9 +1134,12 @@ function renderRolUser(){
   sel.innerHTML = '<option value="">Cuenta titular del concesionario</option>' + xs.map(([x, d]) => `<option value="${esc(x)}"${x === prev ? ' selected' : ''}>Asesor: ${esc(d.contacto || d.email)}${d.estado !== 'aprobado' ? ' (inactivo)' : ''}</option>`).join('');
   sel.disabled = !xs.length;
 }
+function entrarPropio(){ if (!U.own) return; if (!window.PT){ setTimeout(entrarPropio, 400); return; }
+  PT.montar({user: U.user, dealer: U.own, org: U.user.uid, rol: 'titular', yo: U.user.uid, miNombre: U.own.contacto || '', firebase, go, backoffice: () => { PT.desmontar(); go('v-rol'); }}); }
 function entrarComo(id, ase){
   const d = U.dealers[id]; if (!d || !window.PT) return msg('rolMsg', 'Elige un concesionario.');
   const a = ase && U.dealers[ase] && U.dealers[ase].orgId === id ? U.dealers[ase] : null;
+  if (id === U.user.uid && !a && U.own){ entrarPropio(); return; }
   try { sessionStorage.setItem('llv-ver-como', id); sessionStorage.setItem('llv-ver-como-u', a ? ase : ''); } catch(e) {}
   PT.montar({user: {uid: a ? ase : id, email: (a ? a.email : d.email) || ''}, dealer: d, org: id, rol: a ? 'asesor' : 'titular', yo: a ? ase : id, miNombre: (a ? a.contacto : d.contacto) || '', firebase, go, admin: U.user.email, salir: () => { PT.desmontar(); go('v-rol'); }});
 }

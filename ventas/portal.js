@@ -57,7 +57,7 @@ PT.montar = o => {
   const orgId = o.org || o.user.uid, yo = o.yo || o.user.uid;
   if (S && S.uid === orgId && S.yo === yo) { pintar(); return; }
   PT.desmontar(); fb = o.firebase; db = fb.firestore(); try { st = fb.storage(); } catch (e) { st = null; }
-  S = {uid: orgId, yo, asesor: o.rol === 'asesor', miNombre: o.miNombre || '', adm: o.admin || '', email: (o.admin || o.user.email || '').toLowerCase(), orgEmail: (o.dealer && o.dealer.email || o.user.email || '').toLowerCase(), salir: o.salir || null, dealer: o.dealer || {}, go: o.go, sec: secInicial(), org: {}, veh: [], exps: [], notif: [], equipo: [], inv: [], tab: 'ALL', q: '', form: null, cargando: true};
+  S = {uid: orgId, yo, asesor: o.rol === 'asesor', miNombre: o.miNombre || '', adm: o.admin || '', email: (o.admin || o.user.email || '').toLowerCase(), orgEmail: (o.dealer && o.dealer.email || o.user.email || '').toLowerCase(), salir: o.salir || null, bo: o.backoffice || null, dealer: o.dealer || {}, go: o.go, sec: secInicial(), org: {}, veh: [], exps: [], notif: [], equipo: [], inv: [], tab: 'ALL', q: '', form: null, cargando: true};
   if (S.asesor && !['panel', 'solicitudes', 'flota', 'calculadora', 'propuestas', 'perfil', 'notif'].includes(S.sec)) S.sec = 'panel';
   VT.conectar(fb, {tipo: 'aliado', uid: S.uid, yo: S.yo, asesor: S.asesor, miNombre: S.miNombre, email: S.email, nombre: S.miNombre || S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.orgEmail}});
   document.body.classList.add('pt-on');
@@ -82,6 +82,10 @@ PT.desmontar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsub
 const SECS = ['panel', 'solicitudes', 'flota', 'balance', 'calculadora', 'propuestas', 'perfil', 'equipo', 'notif'];
 function secInicial() { const h = location.hash.replace('#', ''); if (new URLSearchParams(location.search).get('exp')) return 'solicitudes'; return SECS.includes(h.split('/')[0]) ? h.split('/')[0] : 'panel'; }
 function onPop() { if (!S) return; S.sec = secInicial(); S.form = null; pintar(); }
+/* Nueva solicitud: abre el formulario del módulo de ventas (el mismo que «Nueva solicitud» dentro de Solicitudes) */
+function nuevaSolicitud(intento = 0) { if (S.sec !== 'solicitudes') ir('solicitudes');
+  const b = document.querySelector('#ptvt [data-vtnew]'); if (b) { b.click(); return; }
+  if (intento < 20) setTimeout(() => nuevaSolicitud(intento + 1), 250); }
 function ir(sec, push = true) { if (S.asesor && (sec === 'balance' || sec === 'equipo')) sec = 'panel'; S.sec = sec; S.form = null; document.body.classList.remove('pt-menu'); if (push) history.pushState(null, '', '#' + sec); pintar(); const m = document.getElementById('ptmain'); m && m.focus({preventScroll: true}); window.scrollTo(0, 0); }
 PT.ir = ir;
 
@@ -100,6 +104,7 @@ function pintarSide() {
   const c = cuenta(), nn = S.notif.filter(n => !n.leida).length, tt = tareasAliado();
   let it = [['panel', 'Panel', 'panel', 0], ['solicitudes', 'Solicitudes', 'sol', tt], ['flota', 'Mi flota', 'car', c.OBSERVADO || 0], ['balance', 'Balance y ventas', 'bal', 0], ['calculadora', 'Calculadora', 'calc', 0], ['propuestas', 'Mis propuestas', 'prop', 0], ['perfil', 'Mi concesionario', 'org', 0], ['equipo', 'Mi equipo', 'team', S.inv.filter(x => x.estado === 'PENDIENTE' && !S.equipo.some(m => (m.email || '').toLowerCase() === x.id)).length], ['notif', 'Notificaciones', 'bell', nn]];
   if (S.asesor) it = it.filter(x => x[0] !== 'balance' && x[0] !== 'equipo');
+  if (S.bo && !S.adm) it.push(['backoffice', 'Back office Llévatelo', 'lock', 0]);
   const org = S.org || {};
   side.innerHTML = `<div class="pt-brand"><div class="pt-id"><img class="pt-logo" src="/centro-gestion/logo.png" alt="Llévatelo"><span class="pt-tag">Plataforma de Aliados</span></div><button class="pt-close" id="ptclose" aria-label="Cerrar menú">${I('x')}</button></div>
     <nav class="pt-nav">${it.map(([k, t, ic, n]) => `<button class="pt-item${S.sec === k ? ' on' : ''}" data-ptsec="${k}" aria-current="${S.sec === k ? 'page' : 'false'}">${I(ic)}<span>${t}</span>${n ? `<b class="pt-badge${k === 'flota' ? ' red' : ''}">${n}</b>` : ''}</button>`).join('')}</nav>
@@ -116,7 +121,7 @@ function pintar() {
     S.go && S.go(S.sec === 'calculadora' ? 'v-sim' : 'v-mis'); return;
   }
   const home = document.querySelector('main.wrap'); [vs, vm].forEach(v => { if (v && m.contains(v) && home) home.appendChild(v); });
-  if (S.sec === 'solicitudes') { if (!m.querySelector('#ptvt')) { m.innerHTML = head('Solicitudes de financiamiento', 'Registra a tus clientes, carga sus recaudos y sigue cada solicitud hasta la entrega. El equipo de Llévatelo las recibe al instante.') + '<div class="pt-card"><div id="ptvt"></div></div>';
+  if (S.sec === 'solicitudes') { if (!m.querySelector('#ptvt')) { m.innerHTML = head('Solicitudes de financiamiento', 'Registra a tus clientes, carga sus recaudos y sigue cada solicitud hasta la entrega. El equipo de Llévatelo las recibe al instante.', `<button class="pt-btn" data-ptnuevasol>${I('plus')}Nueva solicitud</button>`) + '<div class="pt-card"><div id="ptvt"></div></div>';
       VTUI.montar(document.getElementById('ptvt'), {modo: 'aliado', firebase: fb, vista: 'exps', vistas: ['tareas', 'exps'], actor: {tipo: 'aliado', uid: S.uid, yo: S.yo, asesor: S.asesor, miNombre: S.miNombre || S.dealer.contacto || '', email: S.email, nombre: S.miNombre || S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.orgEmail}}}); }
     return; }
   if (window.VTUI && m.querySelector('#ptvt')) VTUI.desmontar();
@@ -138,7 +143,7 @@ function vPanel() {
   const enCurso = S.exps.filter(e => !['CANCELADA', 'RECHAZADA', 'CERRADA_TRASPASO_A_COBRANZA', 'ENTREGADA'].includes((e.resumen || {}).estado)).length;
   return `<section class="pt-hero"><svg class="pt-rib" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M620 340C680 220 820 250 870 170S840 40 920 10s200 40 280 0" fill="none" stroke="#0645CE" stroke-width="54" stroke-linecap="round"/><path d="M830 360c70-90 200-60 250-140s-40-120 30-170" fill="none" stroke="#91D6FA" stroke-opacity=".35" stroke-width="30" stroke-linecap="round"/><path d="M980 380c60-80 170-50 210-120" fill="none" stroke="#5BC77C" stroke-opacity=".6" stroke-width="26" stroke-linecap="round"/></svg>
     <div class="pt-herot"><span class="pt-eyebrow">Panel del concesionario · ${esc(org.tipo === 'A' ? 'Aliado Tipo A · Nuevos y usados' : 'Aliado Tipo B · Usados multimarca')}</span><h1>Hola, ${esc(S.dealer.nombre || '')}</h1><p>Monitorea tu flota, tus solicitudes de financiamiento y tu balance desde un solo lugar.</p>
-    <div class="pt-heroa"><button class="pt-btn white" data-ptnew>${I('plus')}Cargar vehículo</button><button class="pt-btn glass" data-ptsec="solicitudes">${I('sol')}Nueva solicitud</button><button class="pt-btn glass" data-ptsec="calculadora">${I('calc')}Calculadora</button></div></div></section>
+    <div class="pt-heroa"><button class="pt-btn white" data-ptnew>${I('plus')}Cargar vehículo</button><button class="pt-btn glass" data-ptnuevasol>${I('sol')}Nueva solicitud</button><button class="pt-btn glass" data-ptsec="calculadora">${I('calc')}Calculadora</button></div></div></section>
     <section class="pt-metrics">
       <div class="pt-metric"><span class="pt-mi amber">${I('clock')}</span><small>Por pagar por Llévatelo</small><b>${money(b.totPorPagar)}</b><span>${b.porPagar.length} vehículo(s) vendidos pendientes de pago</span></div>
       <div class="pt-metric"><span class="pt-mi green">${I('check')}</span><small>Total pagado por Llévatelo</small><b>${money(b.totPagado)}</b><span>${b.pagado.length} vehículo(s) liquidados y pagados</span></div>
@@ -376,7 +381,9 @@ document.addEventListener('click', async e => { if (!S) return;
   if (b.id === 'ptclose') { document.body.classList.remove('pt-menu'); return; }
   if (b.id === 'ptsalir') { if (S.adm && S.salir) { S.salir(); return; } fb.auth().signOut(); return; }
   if (b.id === 'ptadm') { S.salir && S.salir(); return; }
+  if (d.ptsec === 'backoffice') { e.preventDefault(); if (S.bo) S.bo(); return; }
   if (d.ptsec) { e.preventDefault(); ir(d.ptsec); return; }
+  if (d.ptnuevasol !== undefined) { e.preventDefault(); nuevaSolicitud(); return; }
   if (d.pttab) { S.tab = d.pttab === 'APROBADO' ? 'PUBLICADO' : d.pttab; if (S.sec !== 'flota') ir('flota'); else pintar(); return; }
   if (d.ptnew !== undefined) { S.sec = 'flota'; S.form = nuevoForm(); history.pushState(null, '', '#flota/nuevo'); pintar(); window.scrollTo(0, 0); return; }
   if (d.ptedit) { const v = S.veh.find(x => x.id === d.ptedit); if (!v) return; S.form = nuevoForm(v); history.pushState(null, '', '#flota/' + v.id); pintar(); window.scrollTo(0, 0); return; }
