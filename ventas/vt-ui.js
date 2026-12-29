@@ -120,6 +120,8 @@ function navegacion() {
   if (S.modo === 'interno' && puedeAliados()) it.push(['ali', 'Concesionarios', (S.dealers || []).filter(d => d.estado === 'pendiente').length]);
   if (S.modo === 'interno') it.push(['pend', 'Por definir', null]); if (puedeConfig()) it.push(['cfg', 'Configuración', null]);
   if (S.vistas) it = it.filter(x => S.vistas.includes(x[0]));
+  /* Una sola vista y sin botón de crear (p. ej. Aliados en el Centro): no hace falta barra */
+  if (S.vistas && it.length <= 1 && !S.vistas.includes('exps')) return '';
   const act = S.vista === 'exp' ? 'exps' : S.vista;
   return `<nav class="vtnav" aria-label="Ventas">${it.map(([k, t, n]) => `<button class="vtnb${act === k ? ' on' : ''}" data-vtv="${k}" aria-current="${act === k}">${t}${n ? `<b>${n}</b>` : ''}</button>`).join('')}
     ${(!S.vistas || S.vistas.includes('exps')) && (S.modo === 'aliado' || (S.modo === 'interno' && (S.actor.super || misRoles().includes('COMERCIAL')))) ? `<button class="vtb sm" data-vtnew>${S.modo === 'aliado' ? 'Nueva solicitud' : 'Nueva venta'}</button>` : ''}</nav>`;
@@ -458,7 +460,7 @@ async function guardarCliente(c, o) { const tipo = o.tipo || 'natural';
   await VT.actualizarExp(c.id, datos, 'Datos del comprador'); }
 function formInicial(c) { const e = c ? c.exp : {}, i = e.inicial || {}, t = e.tercero || {};
   return grid(fld('origen', '¿Desde qué cuenta se pagará la inicial?', {t: 'sel', v: i.origen || '', op: [['', 'Elegir…'], ['titular', 'Cuenta del titular'], ['tercero', 'Cuenta de un tercero'], ['por_definir', 'Por definir']]}), fld('receptor', '¿Quién recibe la inicial?', {t: 'sel', v: e.receptorInicial || 'ALIADO', op: [['ALIADO', 'El concesionario'], ['LLEVATELO', 'Llévatelo']], h: 'Por defecto la recibe el concesionario'}))
-    + `<div class="vtsub">${grid(fld('tnombre', 'Nombre del tercero', {v: t.nombre}), fld('tcedula', 'Cédula o RIF del tercero', {v: t.cedula}), fld('trelacion', 'Relación con el comprador', {v: t.relacion}))}<small class="vtmut">Solo si paga un tercero.</small></div>`; }
+    + `<div class="vtsub" data-vtter${i.origen === 'tercero' ? '' : ' hidden'}>${grid(fld('tnombre', 'Nombre del tercero', {v: t.nombre}), fld('tcedula', 'Cédula o RIF del tercero', {v: t.cedula}), fld('trelacion', 'Relación con el comprador', {v: t.relacion}))}<small class="vtmut">Solo si paga un tercero.</small></div>`; }
 async function guardarInicial(c, o) { if (o.origen === 'tercero' && !(o.tnombre && o.tcedula)) throw new Error('Indica nombre y cédula o RIF del tercero.');
   const datos = {inicial: {origen: o.origen || 'por_definir'}, receptorInicial: o.receptor || 'ALIADO', tercero: o.origen === 'tercero' ? {nombre: o.tnombre, cedula: o.tcedula, relacion: o.trelacion} : {}};
   if (!c) return datos; await VT.actualizarExp(c.id, datos, 'Origen de la inicial'); }
@@ -712,6 +714,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', e => { const t = e.target; if (!S) return;
   if (t.name === 'tipo' && t.closest('.vtm')) { const f = t.closest('form'); f.querySelectorAll('[data-tipo]').forEach(x => x.hidden = x.dataset.tipo !== t.value); }
+  if (t.name === 'origen' && t.closest('form')) { const x = t.closest('form').querySelector('[data-vtter]'); if (x) x.hidden = t.value !== 'tercero'; }
   if (t.id === 'vtforg') { S.fOrg = t.value; pintar(); } });
 document.addEventListener('input', e => { if (e.target.id === 'vtq' && S) { S.q = e.target.value; pintar(); } });
 document.addEventListener('submit', async e => { if (e.target.id !== 'vtcfg') return; e.preventDefault(); try { await guardarCfg(e.target); } catch (x) { toast(x.message); } });

@@ -84,6 +84,7 @@ function who(){
   w.innerHTML=seg+`<button class="usr" id="salir" title="${esc(S.uid||'')}"><span class="uav" aria-hidden="true">${esc(initials(me.nombre||S.uid||'?'))}</span><span class="un">${esc((me.nombre||'').split(' ')[0]||'Salir')}</span><span class="vh">· cerrar sesión</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 17l5-5-5-5M20 12H9M12 4H5v16h7"/></svg></button>`;
   const vis=(VIS[S.role]||VIS.cobranza).concat(S.super?['equipo']:[]);document.querySelectorAll('.tab').forEach(b=>b.hidden=!vis.includes(b.dataset.t));if(!vis.includes(S.tab))S.tab=vis[0];
   $('fab').hidden=!(isCob()&&S.loaded&&(S.tab==='cartera'||S.tab==='pagos'));
+  {const sg=w.querySelector('.seg'),on=sg&&sg.querySelector('[aria-checked=true]');if(on&&sg.scrollWidth>sg.clientWidth)sg.scrollLeft=Math.max(0,on.offsetLeft-sg.offsetLeft-(sg.clientWidth-on.offsetWidth)/2)}
 }
 
 const VIS={cobranza:['dash','intel','cartera','pagos','ventas','reporte'],credito:['credito','ventas','intel','cartera'],admin:['dash','intel','cartera','pagos','credito','ventas','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','ventas','reporte'],cumplimiento:['cumplimiento'],comercial:['ventas'],legal:['ventas'],mercadeo:['ventas'],operaciones:['ventas'],aliados:['aliados']};
@@ -1877,7 +1878,7 @@ function ivLlenarListas(){const C=window.VE_CAT||{},e=$('c_estado')&&$('c_estado
   const vals=k=>S.cred.map(c=>c[k]).filter(Boolean);dl('dl_sec',vals('sector'));dl('dl_mar',vals('marca').concat(S.cred.map(ivMarca)).filter(x=>x!=='Sin dato'));dl('dl_mod',vals('modelo'))}
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261229c';
+const APP_V='20261229d';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}

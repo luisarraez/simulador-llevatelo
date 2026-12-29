@@ -674,6 +674,16 @@ b.red{color:var(--red)}
 .ivt .lnk{border:0;background:none;padding:0;color:var(--blue-d);font:inherit;font-weight:600;cursor:pointer;text-align:left}
 @media(max-width:900px){.ivk2s{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.ivtog{cursor:pointer;min-height:40px;border:1px solid var(--line);border-radius:99px;padding:0 14px}.ivflt:not(.open) .ivgrid{display:none}.ivgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.ivhint{display:none}.ivk2s{grid-template-columns:repeat(2,minmax(0,1fr))}.ivhead h2{font-size:24px}.ivcov li{grid-template-columns:minmax(0,8em) minmax(0,1fr) auto}}
+/* Sin indicadores (módulos de ventas/aliados): el contenido no se mete debajo del encabezado azul */
+.kpis:empty{display:none}
+body:has(#kpis:empty) .hero{padding-bottom:24px}
+body:has(#kpis:empty) .tabs{margin-top:14px}
+/* Selector de módulos: se desplaza de lado en vez de encimar los nombres */
+.role{min-width:0;max-width:100%}
+.seg{min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:none;white-space:nowrap}
+@media(max-width:820px){.toprow .role{flex:1 1 100%}.toprow .role .seg{flex:1 1 0}.toprow .role .usr{flex:none}}
 </style>
 <link rel="stylesheet" href="../ventas/vt.css?v=2">
 </head>
@@ -736,7 +746,7 @@ b.red{color:var(--red)}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
-<script src="../ventas/vt-core.js?v=4"></script><script src="../ventas/vt-ui.js?v=7"></script><script src="geo-ve.js?v=1"></script><script src="ve-cat.js?v=1"></script>
-<script src="app.js?v=20261229c"></script>
+<script src="../ventas/vt-core.js?v=4"></script><script src="../ventas/vt-ui.js?v=8"></script><script src="geo-ve.js?v=1"></script><script src="ve-cat.js?v=1"></script>
+<script src="app.js?v=20261229d"></script>
 </body>
 </html>
