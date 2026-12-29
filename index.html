@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-MdGDLBcu1NehC/RjFfcgSBiRTtfeMxpitMCn9LQO7Wo=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VqNrzskZ9XEIlfTGl0zYyb7W7vxy5GAymXQfyCRmrLY=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Plataforma de Aliados Llévatelo</title>
 <link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icono-32.png?v=2"><link rel="icon" type="image/png" sizes="192x192" href="/icono-192.png?v=2"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
@@ -284,7 +284,7 @@ button.rolcard{cursor:pointer}button.rolcard:hover{border-color:var(--blue)}
       <div class="rolgrid">
         <button type="button" class="rolcard" id="rolAdmin"><span class="rolic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg></span><b>Administrador</b><small>Back office: propuestas, concesionarios y administradores.</small><span class="rolgo">Entrar como administrador</span></button>
         <div class="rolcard"><span class="rolic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h-1a1 1 0 0 1-1-1v-4l2-5h11l3 5h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/></svg></span><b>Concesionario</b><small>Portal del aliado: panel, solicitudes, flota, balance y perfil. Lo que hagas queda a nombre del concesionario que elijas.</small>
-          <label class="fld" style="margin:12px 0 10px">Concesionario<select id="rolDealer"><option value="">Cargando concesionarios…</option></select></label><button type="button" class="btn" id="rolDealerBtn" style="width:100%">Entrar como concesionario</button><p class="msg" id="rolMsg" role="alert"></p></div>
+          <label class="fld" style="margin:12px 0 10px">Concesionario<select id="rolDealer"><option value="">Cargando concesionarios…</option></select></label><label class="fld" style="margin:0 0 10px">Entrar como<select id="rolUser"><option value="">Cuenta titular del concesionario</option></select></label><button type="button" class="btn" id="rolDealerBtn" style="width:100%">Entrar como concesionario</button><p class="msg" id="rolMsg" role="alert"></p></div>
       </div></div>
   </div>
   <div class="view" id="v-ventas" hidden><div class="panel"><div id="vtroot"></div></div></div>
@@ -1121,14 +1121,24 @@ function renderRol(){
   const sel = $('rolDealer'), prev = sel.value || (sessionStorage.getItem('llv-ver-como') || '');
   const xs = Object.entries(U.dealers).filter(([id, d]) => d.estado === 'aprobado' && d.rol !== 'asesor').sort((a, b) => String(a[1].nombre).localeCompare(String(b[1].nombre)));
   sel.innerHTML = xs.length ? '<option value="">Elige un concesionario</option>' + xs.map(([id, d]) => `<option value="${esc(id)}"${id === prev ? ' selected' : ''}>${esc(d.nombre || d.email)}${d.razonSocial && d.razonSocial !== d.nombre ? ' · ' + esc(d.razonSocial) : ''}</option>`).join('') : '<option value="">No hay concesionarios aprobados</option>';
+  renderRolUser();
 }
-function entrarComo(id){
+/* «Entrar como»: la cuenta titular o uno de sus asesores (el asesor ve solo sus solicitudes y no ve balance ni equipo) */
+function renderRolUser(){
+  const id = $('rolDealer').value, sel = $('rolUser'), prev = sessionStorage.getItem('llv-ver-como-u') || '';
+  const xs = Object.entries(U.dealers).filter(([x, d]) => d.rol === 'asesor' && d.orgId === id).sort((a, b) => String(a[1].contacto).localeCompare(String(b[1].contacto)));
+  sel.innerHTML = '<option value="">Cuenta titular del concesionario</option>' + xs.map(([x, d]) => `<option value="${esc(x)}"${x === prev ? ' selected' : ''}>Asesor: ${esc(d.contacto || d.email)}${d.estado !== 'aprobado' ? ' (inactivo)' : ''}</option>`).join('');
+  sel.disabled = !xs.length;
+}
+function entrarComo(id, ase){
   const d = U.dealers[id]; if (!d || !window.PT) return msg('rolMsg', 'Elige un concesionario.');
-  try { sessionStorage.setItem('llv-ver-como', id); } catch(e) {}
-  PT.montar({user: {uid: id, email: d.email || ''}, dealer: d, org: id, rol: 'titular', yo: id, miNombre: d.contacto || '', firebase, go, admin: U.user.email, salir: () => { PT.desmontar(); go('v-rol'); }});
+  const a = ase && U.dealers[ase] && U.dealers[ase].orgId === id ? U.dealers[ase] : null;
+  try { sessionStorage.setItem('llv-ver-como', id); sessionStorage.setItem('llv-ver-como-u', a ? ase : ''); } catch(e) {}
+  PT.montar({user: {uid: a ? ase : id, email: (a ? a.email : d.email) || ''}, dealer: d, org: id, rol: a ? 'asesor' : 'titular', yo: a ? ase : id, miNombre: (a ? a.contacto : d.contacto) || '', firebase, go, admin: U.user.email, salir: () => { PT.desmontar(); go('v-rol'); }});
 }
+$('rolDealer').addEventListener('change', renderRolUser);
 $('rolAdmin').addEventListener('click', () => go('v-bo-props'));
-$('rolDealerBtn').addEventListener('click', () => { msg('rolMsg'); entrarComo($('rolDealer').value); });
+$('rolDealerBtn').addEventListener('click', () => { msg('rolMsg'); entrarComo($('rolDealer').value, $('rolUser').value); });
 function startAdmin(){
   $('saveBtn').hidden = false; $('dealer').readOnly = false;
   U.unsub.push(db.collection('dealers').onSnapshot(s => { const m = {}; for (const x of s.docs) m[x.id] = x.data(); U.dealers = m; renderTabs(); if (U.view === 'v-rol') renderRol(); if (U.view === 'v-bo-dealers') renderDealers(); if (U.view === 'v-bo-props') renderProps(); }));
