@@ -125,8 +125,12 @@ function navegacion() {
     ${S.modo === 'aliado' || (S.modo === 'interno' && (S.actor.super || misRoles().includes('COMERCIAL'))) ? '<button class="vtb sm" data-vtnew>Nueva venta</button>' : ''}</nav>`;
 }
 const tareasAbiertas = e => Object.entries((e.resumen || {}).tareas || {}).filter(([k, t]) => VT.ABIERTA(t.e)).map(([k, t]) => Object.assign({code: k}, t));
+/* El asesor carga solicitudes y carros y sigue a sus clientes; lo administrativo (pagos, liquidación) lo ve la cuenta titular */
+const esAse = () => S.modo === 'aliado' && !!(S.actor && S.actor.asesor);
+const ADMIN_ALI = ['B05', 'D01', 'F04'], DOCS_ADMIN = ['COMP_INICIAL', 'COMP_LIQ'];
+const tareaAdmin = code => ADMIN_ALI.includes(code) || DOCS_ADMIN.some(d => code === 'B03.' + d);
 const mias = () => { const out = [];
-  S.lista.forEach(e => { if ((e.resumen || {}).estado === 'CANCELADA') return; tareasAbiertas(e).forEach(t => { if (S.modo === 'aliado' ? t.r === 'ALIADO' : S.modo === 'cliente' ? t.r === 'CLIENTE' : esMio(t.r) && t.r !== 'ALIADO' && t.r !== 'CLIENTE') out.push({e, t}); }); });
+  S.lista.forEach(e => { if ((e.resumen || {}).estado === 'CANCELADA') return; tareasAbiertas(e).forEach(t => { if (esAse() && tareaAdmin(t.code)) return; if (S.modo === 'aliado' ? t.r === 'ALIADO' : S.modo === 'cliente' ? t.r === 'CLIENTE' : esMio(t.r) && t.r !== 'ALIADO' && t.r !== 'CLIENTE') out.push({e, t}); }); });
   if (S.modo === 'interno' && (esMio('MERCADEO'))) S.veh.filter(v => v.estado === 'EN_REVISION').forEach(v => out.push({v, t: {code: 'A02', r: 'MERCADEO', n: 'Revisar publicación del vehículo', e: 'EN_REVISION'}}));
   return out; };
 const contarMias = () => mias().length;
@@ -162,9 +166,11 @@ function vistaExp() {
   if (S.errExp) return `<div class="vtempty"><b>No se pudo abrir el expediente</b>${esc(S.errExp)}</div>`;
   const c = S.c; if (!c) return '<div class="vtload">Abriendo expediente…</div>';
   const e = c.exp, Rr = S.R = VT.evaluar(c), est = VT.estadoGeneral(c, Rr);
-  const tabs = [['sol', 'Solicitud de crédito'], ['resumen', 'Qué falta'], ['tareas', 'Tareas'], ['docs', 'Documentos'], ['datos', 'Datos']];
+  const tabs = esAse() ? [['sol', 'Solicitud de crédito'], ['proc', 'Proceso del cliente'], ['docs', 'Documentos'], ['datos', 'Datos']]
+    : [['sol', 'Solicitud de crédito'], ['resumen', 'Qué falta'], ['tareas', 'Tareas'], ['docs', 'Documentos'], ['datos', 'Datos']];
+  if (esAse() && !tabs.some(x => x[0] === S.tabE)) S.tabE = 'proc';
   if (S.modo === 'interno') tabs.push(['hist', 'Historial'], ['com', 'Avisos']);
-  const fases = FASES_ORDEN.map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.')); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f, n: ts.length, ok}; });
+  const fases = FASES_ORDEN.filter(f => !(esAse() && f === 'F')).map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.')); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f, n: ts.length, ok}; });
   const head = `<div class="vthead"><button class="vtback" data-vtv="${S.modo === 'cliente' ? 'exps' : 'exps'}">${ico.back}<span>${S.modo === 'aliado' ? 'Mis ventas' : 'Expedientes'}</span></button>
     <div class="vtht"><span class="vtcid">${esc(c.id)}</span><h2>${esc(nombreCli(e))}</h2><p>${esc(nombreVeh(e))}${S.modo !== 'aliado' ? ' · ' + esc((e.org || {}).nombre || '') : ''}</p></div>
     <div class="vthe">${chip(est, VT.ESTADOS[est])}${S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN')) && est !== 'CANCELADA' && !VT.dec(c, 'entrega') ? '<button class="vtb o sm" data-vtcancel>Cancelar venta</button>' : ''}</div></div>
@@ -173,6 +179,7 @@ function vistaExp() {
     <div class="vttabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${S.tabE === k}" data-vttab="${k}">${t}</button>`).join('')}</div>`;
   let b = '';
   if (S.tabE === 'sol') b = expSolicitud(c, Rr);
+  else if (S.tabE === 'proc') b = expProceso(c, Rr);
   else if (S.tabE === 'tareas') b = expTareas(c, Rr);
   else if (S.tabE === 'docs') b = expDocs(c);
   else if (S.tabE === 'datos') b = expDatos(c);
@@ -184,13 +191,13 @@ function vistaExp() {
 const accionable = t => VT.ABIERTA(t.estado) && ACC[accKey(t.code)] && puedeAccion(t);
 const accKey = code => code.startsWith('B03.') ? 'B03' : code.startsWith('R.') ? 'R' : code;
 function puedeAccion(t) { const a = ACC[accKey(t.code)]; if (!a) return false;
-  if (S.modo === 'aliado') return t.rol === 'ALIADO'; if (S.modo === 'cliente') return t.rol === 'CLIENTE';
+  if (S.modo === 'aliado') return t.rol === 'ALIADO' && !(esAse() && tareaAdmin(t.code)); if (S.modo === 'cliente') return t.rol === 'CLIENTE';
   if (t.rol === 'ALIADO' || t.rol === 'CLIENTE') return false;
   const roles = a.roles ? a.roles(t) : [t.rol]; return S.actor.super || roles.some(r => misRoles().includes(r)); }
 function filaTarea(t) {
   const btn = accionable(t) ? `<button class="vtb sm" data-vtacc="${esc(t.code)}">${esc((ACC[accKey(t.code)] || {}).btn || 'Atender')}</button>` : '';
   const why = t.estado === 'BLOQUEADA' && t.faltan.length ? `<small class="vtwhy">${ico.lock} Falta: ${t.faltan.map(f => `${esc(f.t)} <em>(${esc(R[f.r] || f.r)})</em>`).join(' · ')}</small>` : t.motivo ? `<small class="vtwhy">${esc(t.motivo)}</small>` : '';
-  return `<li class="vtt-${t.estado.toLowerCase()}"><div class="vtrm"><b>${esc(t.nombre)}</b><small>${esc(R[t.rol] || t.rol)}${t.auto ? ' · automática' : ''}${t.externo ? ' · proveedor externo' : ''}${t.opcional ? ' · opcional' : ''}</small>${why}${t.pendiente ? `<small class="vtpend">Por definir: ${esc(t.pendiente)}</small>` : ''}${t.integracion ? `<small class="vtpend">${esc(t.integracion)}</small>` : ''}</div>${chip(t.estado)}${btn}</li>`;
+  return `<li class="vtt-${t.estado.toLowerCase()}"><div class="vtrm"><b>${esc(t.nombre)}</b><small>${S.modo === 'aliado' && t.rol === 'ALIADO' ? 'Tú' : esc(R[t.rol] || t.rol)}${t.auto ? ' · automática' : ''}${t.externo ? ' · proveedor externo' : ''}${t.opcional ? ' · opcional' : ''}</small>${why}${t.pendiente ? `<small class="vtpend">Por definir: ${esc(t.pendiente)}</small>` : ''}${t.integracion ? `<small class="vtpend">${esc(t.integracion)}</small>` : ''}</div>${chip(t.estado)}${btn}</li>`;
 }
 function expResumen(c, Rr) {
   const ab = Object.values(Rr).filter(t => VT.ABIERTA(t.estado)), bl = Object.values(Rr).filter(t => t.estado === 'BLOQUEADA');
@@ -206,6 +213,21 @@ function expResumen(c, Rr) {
   const t = VT.tablaVigente(c); if (t) h += `<section class="vtsec"><h3>Tabla definitiva vigente · versión ${t.version}</h3>${tablaHtml(t)}</section>`;
   return h;
 }
+/* proceso del cliente, visto por el asesor: en qué va, qué le toca a él y qué sigue */
+const FASE_TXT = {B: 'Registro de la solicitud, documentos y evaluación de crédito', C: 'Cotización de seguros y tabla de pagos definitiva', D: 'Pago de la inicial del cliente', E: 'Seguros, instalación del GPS y servicios', G: 'Contrato, firma y documentos legales', H: 'Entrega del vehículo al cliente'};
+function expProceso(c, Rr) { const est = VT.estadoGeneral(c, Rr), quien = r => r === 'ALIADO' ? 'Tú' : r === 'CLIENTE' ? 'El cliente' : 'Equipo de Llévatelo';
+  const ab = Object.values(Rr).filter(t => VT.ABIERTA(t.estado) && !tareaAdmin(t.code) && !t.code.startsWith('R.') && t.fase !== 'F');
+  const mine = ab.filter(t => accionable(t)), otros = ab.filter(t => !mine.includes(t));
+  let h = '';
+  if (VT.dec(c, 'cancel')) h += nota('Venta cancelada: ' + esc(VT.dec(c, 'cancel').motivo || ''), 'bad');
+  h += `<section class="vtsec"><h3>Estado actual</h3><p>${chip(est, VT.ESTADOS[est])}</p></section>`;
+  if (mine.length) h += `<section class="vtsec"><h3>Te toca a ti <span>${mine.length}</span></h3><ul class="vttl">${mine.map(filaTarea).join('')}</ul></section>`;
+  if (otros.length) h += `<section class="vtsec"><h3>En este momento</h3><ul class="vttl">${otros.map(t => `<li><div class="vtrm"><b>${esc(t.nombre)}</b><small>${esc(quien(t.rol))}</small></div>${chip(t.estado)}</li>`).join('')}</ul></section>`;
+  const fs = FASES_ORDEN.filter(f => f !== 'F').map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.')); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f, ok, n: ts.length, abierta: ts.some(t => VT.ABIERTA(t.estado))}; });
+  h += `<section class="vtsec"><h3>Etapas</h3><ul class="vttl">${fs.map(x => { const e = x.n && x.ok === x.n ? 'COMPLETADA' : x.abierta || x.ok ? 'EN_CURSO' : 'PENDIENTE';
+    return `<li><div class="vtrm"><b>${esc(VT.FASES[x.f])}</b><small>${esc(FASE_TXT[x.f] || '')}</small></div>${chip(e === 'EN_CURSO' ? 'PENDIENTE' : e, {COMPLETADA: 'Completada', EN_CURSO: 'En curso', PENDIENTE: 'Por venir'}[e])}</li>`; }).join('')}</ul></section>`;
+  const t = VT.tablaVigente(c); if (t) h += `<section class="vtsec"><h3>Condiciones del crédito</h3>${tablaHtml(t)}</section>`;
+  return h; }
 function expTareas(c, Rr) { return FASES_ORDEN.map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA'); if (!ts.length) return ''; return `<section class="vtsec"><h3>${esc(VT.FASES[f])}</h3><ul class="vttl">${ts.map(filaTarea).join('')}</ul></section>`; }).join(''); }
 const tablaHtml = t => `<dl class="vtdl"><div><dt>Monto financiado</dt><dd>${money(t.monto)}</dd></div><div><dt>Inicial</dt><dd>${money(t.inicial)}</dd></div><div><dt>Plazo</dt><dd>${esc(t.plazo)} meses</dd></div><div><dt>Tasa anual</dt><dd>${esc(t.tasa)} %</dd></div><div><dt>Cuota</dt><dd>${money(t.cuota)}</dd></div><div><dt>Primera cuota</dt><dd>${esc(dmy(t.primera))}</dd></div><div><dt>Seguros (año)</dt><dd>${money(t.seguro)}</dd></div><div><dt>GPS</dt><dd>${t.gpsAnos ? esc(t.gpsAnos) + ' años' : '—'}</dd></div></dl>${t.nota ? nota(esc(t.nota)) : ''}`;
 
@@ -214,7 +236,7 @@ function puedeSubir(d) { if (S.modo === 'cliente') return (d.vis || []).includes
   if (S.modo === 'aliado') return (d.vis || []).includes('ALIADO') && ['comprador', 'fiador', 'tercero', 'vehiculo', 'vendedor'].includes(d.grupo);
   return true; }
 function expDocs(c) {
-  const reqs = VT.reqs(c, d => d.grupo !== 'proceso'), proc = VT.DOCS.filter(d => d.grupo === 'proceso' && c.docs[d.tipo] && (S.modo === 'interno' || (d.vis || []).includes(S.modo === 'aliado' ? 'ALIADO' : 'CLIENTE')));
+  const reqs = VT.reqs(c, d => d.grupo !== 'proceso'), proc = VT.DOCS.filter(d => d.grupo === 'proceso' && c.docs[d.tipo] && !(esAse() && DOCS_ADMIN.includes(d.tipo)) && (S.modo === 'interno' || (d.vis || []).includes(S.modo === 'aliado' ? 'ALIADO' : 'CLIENTE')));
   const porParte = {}; reqs.forEach(d => (porParte[d.parte] = porParte[d.parte] || []).push(d));
   const fila = d => { const e = VT.docEstado(c, d.tipo), x = c.docs[d.tipo] || {}, vs = x.versiones || [], cur = vs[vs.length - 1];
     const ver = S.modo === 'interno' || (d.vis || []).includes(S.modo === 'aliado' ? 'ALIADO' : 'CLIENTE');
@@ -321,7 +343,7 @@ function expDatos(c) {
   const ECIV = {soltero: 'Soltero(a)', casado: 'Casado(a)', divorciado: 'Divorciado(a)', viudo: 'Viudo(a)'};
   return `${S.modo !== 'cliente' && e.asesor ? `<section class="vtsec"><h3>Asesor</h3>${dl([['Asesor', e.asesor.nombre], ['Correo', e.asesor.email]])}</section>` : ''}<section class="vtsec"><h3>Comprador ${edit ? '<button class="vtlink" data-vtedit="cli">Editar</button>' : ''}</h3>${dl(e.tipo === 'juridica' ? [['Razón social', p.razonSocial], ['RIF', p.rif], ['Correo', p.email], ['Teléfono', p.telefono], ['Representante', (p.rep || {}).nombre], ['Cédula del representante', (p.rep || {}).cedula], ['Firma con poder', p.conPoder ? 'Sí' : 'No']]
       : [['Nombres', p.nombres], ['Apellidos', p.apellidos], ['Cédula', p.cedula ? (p.tipoDoc || 'V') + '-' + String(p.cedula).replace(/^[VEP]-?/i, '') : ''], ['RIF', p.rif], ['Fecha de nacimiento', dmy(p.nacimiento)], ['Correo', p.email], ['Teléfono', p.telefono], ['Ciudad', p.ciudad], ['Empresa', p.empresa], ['Ingreso mensual', p.ingreso ? money(p.ingreso) : ''], ['Egresos mensuales', p.egreso ? money(p.egreso) : ''], ['Estado civil', ECIV[p.estadoCivil] || p.estadoCivil], ['Tipo de ingreso', lab(VT.TIPOS_INGRESO, p.tipoIngreso)], ['Declara ISLR', p.declaraIslr === false ? 'No' : p.declaraIslr ? 'Sí' : ''], ['Monto solicitado', e.montoSolicitado ? money(e.montoSolicitado) : '']])}</section>
-    <section class="vtsec"><h3>Pago de la inicial ${edit ? '<button class="vtlink" data-vtedit="ini">Editar</button>' : ''}</h3>${dl([['Paga desde', {titular: 'Cuenta del titular', tercero: 'Cuenta de un tercero', por_definir: 'Por definir'}[i.origen] || 'Por definir'], ['Tercero', t.nombre], ['Cédula o RIF del tercero', t.cedula], ['Relación con el comprador', t.relacion], ['Recibe la inicial', {ALIADO: 'El concesionario', LLEVATELO: 'Llévatelo'}[e.receptorInicial || 'ALIADO']]])}</section>
+    ${esAse() ? '' : `<section class="vtsec"><h3>Pago de la inicial ${edit ? '<button class="vtlink" data-vtedit="ini">Editar</button>' : ''}</h3>${dl([['Paga desde', {titular: 'Cuenta del titular', tercero: 'Cuenta de un tercero', por_definir: 'Por definir'}[i.origen] || 'Por definir'], ['Tercero', t.nombre], ['Cédula o RIF del tercero', t.cedula], ['Relación con el comprador', t.relacion], ['Recibe la inicial', {ALIADO: 'El concesionario', LLEVATELO: 'Llévatelo'}[e.receptorInicial || 'ALIADO']]])}</section>`}
     <section class="vtsec"><h3>Vehículo ${edit ? `<button class="vtlink" data-vtedit="veh">${e.vehId ? 'Cambiar' : 'Vincular del inventario'}</button>` : ''}</h3>${e.vehId ? dl([['Marca', v.marca], ['Modelo', v.modelo], ['Versión', v.version], ['Año', v.anio], ['Condición', v.condicion === 'NUEVO' ? '0 km' : 'Usado'], ['Color', v.color], ['Serial (VIN)', v.vin], ['Placa', v.placa], ['Precio', money(v.precio, v.moneda)]]) : '<p class="vtmut">Aprobada sin vehículo todavía. El crédito puede evaluarse; seguros y tabla esperan el vehículo.</p>'}</section>
     ${e.vehId ? `<section class="vtsec"><h3>Ubicación del vehículo y firma ${edit ? '<button class="vtlink" data-vtedit="ubi">Editar</button>' : ''}</h3>${dl([['Dirección', u.direccion], ['Google Maps', u.maps], ['Contacto', u.contacto], ['Teléfono de contacto', u.telefono], ['Notas', u.notas], ['Ciudad de firma', e.ciudadFirma]])}</section>
     <section class="vtsec"><h3>Vendedor (propietario real) ${edit ? '<button class="vtlink" data-vtedit="vend">Editar</button>' : ''}</h3>${dl([['Tipo', vd.tipo === 'juridica' ? 'Persona jurídica' : vd.tipo === 'natural' ? 'Persona natural' : ''], ['Nombre o razón social', vd.nombre], ['Cédula o RIF', vd.doc], ['Correo', vd.email], ['Teléfono', vd.telefono], ['Estado civil', ECIV[vd.estadoCivil]], ['Firma con poder', vd.conPoder ? 'Sí' : '']])}</section>` : ''}
@@ -537,7 +559,7 @@ async function guardarFinval(c, o) { const t = VT.tablaVigente(c) || {};
 
 /* nueva venta */
 function formNueva() { const orgSel = S.modo === 'interno' ? fld('org', 'Concesionario', {t: 'sel', req: true, op: [['', 'Elegir…']].concat(S.orgs.map(o => [o.id, o.nombre || o.email]))}) : '';
-  return (S.modo === 'interno' && !S.orgs.length ? nota('Todavía no hay concesionarios con perfil de ventas. Cada concesionario completa su perfil desde su portal.', 'warn') : '') + orgSel + sec('Cliente', formCliente(null)) + nota('Con el correo y la cédula se crea la cuenta del cliente: entrará a Llévatelo con su correo y su cédula como clave, y en su primer ingreso la cambia. Después completas la solicitud por secciones, igual que en la plataforma de Llévatelo.') + sec('Pago de la inicial', formInicial(null)) + (S.veh.length ? sec('Vehículo (opcional)', fld('veh', 'Vehículo del inventario', {t: 'sel', op: [['', 'Todavía no']].concat(S.veh.filter(v => !v.expId && ['PUBLICADO', 'APROBADO', 'EN_REVISION'].includes(v.estado)).map(v => [v.id, [v.marca, v.modelo, v.anio, v.placa || ''].filter(Boolean).join(' · ')]))})) : ''); }
+  return (S.modo === 'interno' && !S.orgs.length ? nota('Todavía no hay concesionarios con perfil de ventas. Cada concesionario completa su perfil desde su portal.', 'warn') : '') + orgSel + sec('Cliente', formCliente(null)) + nota('Con el correo y la cédula se crea la cuenta del cliente: entrará a Llévatelo con su correo y su cédula como clave, y en su primer ingreso la cambia. Después completas la solicitud por secciones, igual que en la plataforma de Llévatelo.') + (esAse() ? '' : sec('Pago de la inicial', formInicial(null))) + (S.veh.length ? sec('Vehículo (opcional)', fld('veh', 'Vehículo del inventario', {t: 'sel', op: [['', 'Todavía no']].concat(S.veh.filter(v => !v.expId && ['PUBLICADO', 'APROBADO', 'EN_REVISION'].includes(v.estado)).map(v => [v.id, [v.marca, v.modelo, v.anio, v.placa || ''].filter(Boolean).join(' · ')]))})) : ''); }
 async function crearNueva(o) { const datos = Object.assign({}, await guardarCliente(null, o), await guardarInicial(null, o));
   let org; if (S.modo === 'aliado') org = {id: S.actor.uid, nombre: (S.actor.org || {}).nombre || S.actor.nombre || '', email: (S.actor.org || {}).email || S.actor.email};
   else { const x = S.orgs.find(z => z.id === o.org); if (!x) throw new Error('Elige el concesionario.'); org = {id: x.id, nombre: x.nombre || '', email: x.email || ''}; }
