@@ -67,6 +67,8 @@ PT.montar = o => {
   const orgRef = db.collection('vta_org').doc(S.uid);
   if (!S.adm && !S.asesor) orgRef.set({nombre: S.dealer.nombre || '', razonSocial: S.dealer.razonSocial || '', email: S.orgEmail, contacto: S.dealer.contacto || '', actualizado: nowIso()}, {merge: true}).catch(() => {});
   unsubs.push(orgRef.onSnapshot(s => { S.org = s.exists ? s.data() : {}; pintar(); }, () => {}));
+  /* cuentas del concesionario para recibir pagos: las carga la cuenta maestra y las aprueba Cumplimiento */
+  S.cuentas = []; unsubs.push(db.collection('vta_cuentas').where('orgId', '==', S.uid).onSnapshot(s => { S.cuentas = s.docs.map(d => Object.assign({id: d.id}, d.data())); if (S.sec === 'perfil') pintar(); }, () => {}));
   unsubs.push(db.collection('vta_veh').where('orgId', '==', S.uid).onSnapshot(s => { S.veh = s.docs.map(d => Object.assign({id: d.id}, d.data())); S.cargando = false; pintar(); }, e => { S.cargando = false; S.err = e.message; pintar(); }));
   let qe = db.collection('vta_exp').where('orgId', '==', S.uid); if (S.asesor) qe = qe.where('asesorUid', '==', S.yo);
   if (!S.asesor) { unsubs.push(db.collection('dealers').where('orgId', '==', S.uid).onSnapshot(s => { S.equipo = s.docs.map(d => Object.assign({id: d.id}, d.data())).filter(x => x.id !== S.uid); if (S.sec === 'equipo') pintar(); }, () => {}));
@@ -335,17 +337,29 @@ function vPerfil() { const o = S.org || {}, d = S.dealer || {};
       <section class="pt-card"><h2>Condiciones con Llévatelo</h2><dl class="pt-dl"><div><dt>Tipo de aliado</dt><dd>${o.tipo === 'A' ? 'Tipo A · Nuevos y usados' : 'Tipo B · Usados multimarca'}</dd></div><div><dt>Comisión de Llévatelo</dt><dd>3% (igual para todos los aliados)</dd></div><div><dt>Correo de acceso</dt><dd>${esc(S.orgEmail)}</dd></div></dl><p class="pt-mut">Estas condiciones las define Llévatelo. Si necesitas cambiarlas, escríbele a tu contacto comercial.</p></section>
       ${vMetodos()}</div></div>`;
 }
-/* métodos de pago de la cuenta maestra: en cada venta solo se elige uno de estos (no se cambian por venta) */
-const MP_TIPOS = ['Transferencia en bolívares', 'Transferencia en dólares', 'Zelle', 'USDT', 'Efectivo', 'Otro'];
-function vMetodos() { const ms = ((S.org || {}).metodosPago || []).concat([{}]);
-  return `<form class="pt-card" id="ptpagos" novalidate><h2>Métodos de pago para recibir de Llévatelo</h2><p class="pt-mut">Aquí registras dónde te paga Llévatelo los vehículos vendidos. En cada venta tú o tus asesores solo eligen uno de estos métodos; si necesitas otro, regístralo aquí.</p>
-    ${ms.map((m, i) => `<div class="pt-g" style="border-top:1px solid var(--pl);padding-top:12px;margin-top:12px"><input type="hidden" name="id_${i}" value="${esc(m.id || '')}">
-      <label class="pt-f"><span>Tipo</span><select name="tipo_${i}"><option value="">${m.id ? 'Quitar este método' : 'Agregar un método…'}</option>${MP_TIPOS.map(t => `<option${t === m.tipo ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
-      <label class="pt-f"><span>Banco o red</span><input name="banco_${i}" value="${esc(m.banco || '')}" maxlength="80" placeholder="Banesco, Zelle, Tron (TRC20)…"></label>
-      <label class="pt-f"><span>Titular</span><input name="titular_${i}" value="${esc(m.titular || '')}" maxlength="120"></label>
-      <label class="pt-f"><span>Cédula o RIF del titular</span><input name="doc_${i}" value="${esc(m.doc || '')}" maxlength="30"></label>
-      <label class="pt-f w"><span>Número de cuenta, correo, teléfono o wallet</span><input name="cuenta_${i}" value="${esc(m.cuenta || '')}" maxlength="160"></label></div>`).join('')}
-    <div class="pt-formfoot"><button class="pt-btn" type="submit">Guardar métodos de pago</button></div></form>`; }
+/* cuentas con las que trabaja el concesionario (Venezuela, EE. UU., Panamá, Zelle, USDT…). Cada cuenta nueva la aprueba Cumplimiento */
+/* doble toque para quitar (sin ventanas de confirmación del navegador) */
+function confirmarQuitar(b) { if (b.dataset.seguro) return true; b.dataset.seguro = '1'; b.textContent = '¿Seguro?'; setTimeout(() => { if (document.contains(b)) { delete b.dataset.seguro; b.textContent = 'Quitar'; } }, 4000); return false; }
+const CTA_TIPOS = ['Cuenta en bolívares (Venezuela)', 'Cuenta en dólares (Venezuela)', 'Cuenta en EE. UU.', 'Cuenta en Panamá', 'Zelle', 'USDT', 'Otra'];
+const CTA_EST = {PENDIENTE: ['Por aprobar por Cumplimiento', 'amber'], APROBADA: ['Aprobada', 'green'], RECHAZADA: ['Rechazada', 'red']};
+function vMetodos() { const cs = (S.cuentas || []).slice().sort((a, b) => String(a.creado).localeCompare(String(b.creado))), tit = !S.asesor && !S.adm;
+  return `<section class="pt-card"><h2>Cuentas para recibir pagos</h2><p class="pt-mut">Las cuentas con las que trabaja tu concesionario: en bolívares o dólares en Venezuela, en EE. UU. o Panamá, Zelle o USDT. Cada cuenta nueva la revisa y aprueba Cumplimiento; cuando está aprobada se puede usar en las ventas.</p>
+    <div class="pt-recs">${cs.length ? cs.map(x => { const e = CTA_EST[x.estado] || CTA_EST.PENDIENTE; return `<div class="pt-rec"><div><b>${esc(x.tipo)}${x.banco ? ' · ' + esc(x.banco) : ''}</b><small>${esc([x.titular, x.doc, x.cuenta].filter(Boolean).join(' · '))}</small>${x.estado === 'RECHAZADA' && x.obs ? `<small class="red">${esc(x.obs)}</small>` : ''}</div><span class="pt-st pt-${e[1]}"><i></i>${e[0]}</span>${tit ? `<button class="pt-btn sm sec" type="button" data-ptctadel="${esc(x.id)}">Quitar</button>` : ''}</div>`; }).join('') : '<p class="pt-mut">Todavía no hay cuentas registradas.</p>'}</div>
+    ${tit ? `<form id="ptcta" novalidate style="margin-top:14px"><div class="pt-g">
+      <label class="pt-f"><span>Tipo de cuenta</span><select name="tipo" required><option value="">Elegir…</option>${CTA_TIPOS.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
+      <label class="pt-f"><span>Banco o red</span><input name="banco" maxlength="80" placeholder="Banesco, Bank of America, Banistmo, TRC20…"></label>
+      <label class="pt-f"><span>Titular</span><input name="titular" maxlength="120" required></label>
+      <label class="pt-f"><span>Cédula, RIF o ID del titular</span><input name="doc" maxlength="40"></label>
+      <label class="pt-f w"><span>Número de cuenta, ABA/SWIFT, correo, teléfono o wallet</span><input name="cuenta" maxlength="200" required></label></div>
+      <div class="pt-formfoot"><button class="pt-btn" type="submit">Agregar cuenta</button></div></form>` : '<p class="pt-mut">Las cuentas las registra la cuenta titular del concesionario.</p>'}</section>`; }
+async function agregarCuenta(f) { const fd = new FormData(f), g = k => String(fd.get(k) || '').trim();
+  if (!g('tipo') || !g('titular') || !g('cuenta')) return aviso('Completa el tipo, el titular y la cuenta.');
+  const x = {orgId: S.uid, org: {nombre: (S.dealer || {}).nombre || '', email: S.orgEmail}, tipo: g('tipo'), banco: g('banco'), titular: g('titular'), doc: g('doc'), cuenta: g('cuenta'), estado: 'PENDIENTE', creado: nowIso(), creadoPor: S.email};
+  try { await db.collection('vta_cuentas').add(x); f.reset(); aviso('Cuenta registrada. Cumplimiento la revisará y te avisaremos cuando esté aprobada.');
+    /* aviso a Cumplimiento */
+    try { const cf = VT.config || await VT.cargarConfig(); const para = ((cf.deptEmails || {}).CUMPLIMIENTO || []).filter(Boolean);
+      await db.collection('vta_outbox').add({exp: '', orgId: S.uid, plantilla: 'CUENTA_NUEVA', rol: 'CUMPLIMIENTO', clave: 'CTA_' + Date.now(), para, asunto: '[Llévatelo] Cuenta nueva por aprobar - ' + x.org.nombre, cuerpo: x.org.nombre + ' registró una cuenta nueva para recibir pagos: ' + [x.tipo, x.banco, x.titular, x.cuenta].filter(Boolean).join(' · ') + '.\n\nApruébala o recházala en el Centro de Gestión, módulo Cumplimiento:\nhttps://aliadosllevatelo.com/centro-gestion/', estado: para.length ? 'PENDIENTE' : 'SIN_DESTINATARIO', intentos: 0, error: para.length ? '' : 'No hay correo configurado para Cumplimiento', creado: nowIso(), creadoPor: S.email}); } catch (e) {} }
+  catch (e) { aviso(e.code === 'permission-denied' ? 'Solo la cuenta titular puede registrar cuentas.' : e.message); } }
 async function cargarRecaudos() { const box = document.getElementById('ptrec'); if (!box) return; let docs = {};
   try { const s = await db.collection('vta_org').doc(S.uid).collection('recaudos').get(); s.forEach(d => { docs[d.id] = d.data(); }); } catch (e) {}
   const EST = {CARGADO: ['En revisión', 'amber'], VALIDADO: ['Validado', 'green'], OBSERVADO: ['Observado', 'red']};
@@ -391,6 +405,7 @@ document.addEventListener('click', async e => { if (!S) return;
   const b = e.target.closest('button, [data-ptslot]'); if (!b || !document.getElementById('pt') || !document.getElementById('pt').contains(b)) return;
   const d = b.dataset;
   if (b.id === 'ptburger') { document.body.classList.add('pt-menu'); return; }
+  if (d.ptctadel) { if (!confirmarQuitar(b)) return; try { await db.collection('vta_cuentas').doc(d.ptctadel).delete(); aviso('Cuenta quitada.'); } catch (x) { aviso('No se pudo quitar la cuenta.'); } return; }
   if (b.id === 'ptclose') { document.body.classList.remove('pt-menu'); return; }
   if (b.id === 'ptsalir') { if (S.adm && S.salir) { S.salir(); return; } fb.auth().signOut(); return; }
   if (b.id === 'ptadm') { S.salir && S.salir(); return; }
@@ -443,10 +458,7 @@ document.addEventListener('submit', async e => { if (!S) return; const f = e.tar
       for (const k of ['logo', 'banner']) { const file = f.elements[k].files[0]; if (!file) continue; const max = k === 'logo' ? 5 : 10; if (file.size > max * 1048576) throw new Error('El ' + k + ' pesa más de ' + max + ' MB.');
         const path = 'pub/org-' + S.uid + '/' + k + '-' + Date.now() + '.' + (file.type.split('/')[1] || 'jpg'); await st.ref(path).put(file, {contentType: file.type}); o[k + 'Path'] = path; o[k + 'Url'] = VT.urlPublica(path); }
       o.actualizado = nowIso(); await db.collection('vta_org').doc(S.uid).set(o, {merge: true}); aviso('Perfil del concesionario actualizado.'); } catch (x) { aviso(x.message); } return; }
-  if (f.id === 'ptpagos') { e.preventDefault(); const fd = new FormData(f), out = [];
-    for (let i = 0; fd.has('tipo_' + i); i++) { const g = k => String(fd.get(k + '_' + i) || '').trim(); if (!g('tipo')) continue; if (!g('cuenta')) return aviso('Indica la cuenta, correo o wallet del método ' + g('tipo') + '.');
-      out.push({id: g('id') || ('mp' + Date.now().toString(36) + i), tipo: g('tipo'), banco: g('banco'), titular: g('titular'), doc: g('doc'), cuenta: g('cuenta')}); }
-    try { await db.collection('vta_org').doc(S.uid).set({metodosPago: out, actualizado: nowIso()}, {merge: true}); S.org = Object.assign({}, S.org || {}, {metodosPago: out}); pintar(); aviso('Métodos de pago guardados.'); } catch (x) { aviso(x.code === 'permission-denied' ? 'Solo la cuenta titular puede cambiar los métodos de pago.' : x.message); } return; }
+  if (f.id === 'ptcta') { e.preventDefault(); agregarCuenta(f); return; }
   if (f.id === 'ptpass') { e.preventDefault(); const a = f.actual.value, n1 = f.nueva.value, n2 = f.nueva2.value;
     if (n1.length < 8) return aviso('La nueva contraseña debe tener al menos 8 caracteres.'); if (n1 !== n2) return aviso('Las nuevas contraseñas no coinciden.');
     try { const u = fb.auth().currentUser; await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, a)); await u.updatePassword(n1); f.reset(); aviso('Contraseña actualizada.'); }

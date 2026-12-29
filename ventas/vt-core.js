@@ -25,7 +25,7 @@ Object.assign(VT, {esc, pad, hoyVE, nowIso, dmy, fh, money, r2, num, norm, plazo
 /* ---------- roles ---------- */
 VT.ROLES = {
   ALIADO: 'Concesionario', CLIENTE: 'Cliente', CREDITO: 'Crédito y Cobranza', COMERCIAL: 'Comercial', FINANZAS: 'Finanzas',
-  ADMIN: 'Administración', SEGUROS: 'Seguros', TRACKER: 'Tracker GPS', LEGAL: 'Legal', MERCADEO: 'Mercadeo',
+  ADMIN: 'Administración', CUMPLIMIENTO: 'Cumplimiento', SEGUROS: 'Seguros', TRACKER: 'Tracker GPS', LEGAL: 'Legal', MERCADEO: 'Mercadeo',
   OPERACIONES: 'Operaciones', COBRANZA: 'Cobranza', SISTEMA: 'Sistema'
 };
 /* módulo del Centro de Gestión → roles de Ventas que atiende */
@@ -123,7 +123,7 @@ VT.DECL = [
 /* ---------- configuración por defecto (se guarda en vta_config/general y la ajustan los responsables) ---------- */
 VT.CONFIG_DEF = {
   sandbox: true, sandboxEmail: 'luis@llevatelo.com.ve',
-  deptEmails: {CREDITO: [], COMERCIAL: [], FINANZAS: [], ADMIN: [], LEGAL: [], MERCADEO: [], OPERACIONES: [], COBRANZA: []},
+  deptEmails: {CREDITO: [], COMERCIAL: [], FINANZAS: [], ADMIN: [], LEGAL: [], MERCADEO: [], OPERACIONES: [], COBRANZA: [], CUMPLIMIENTO: []},
   proveedores: {SEGUROS: {nombre: '', contacto: '', email: ''}, TRACKER: {nombre: '', contacto: '', email: ''}},
   apoderados: [],
   envioCredito: {requiereKyc: true, requiereDeclaraciones: false},
@@ -133,7 +133,6 @@ VT.CONFIG_DEF = {
   liquidacionTrasFirma: true,     /* PENDIENTE de definición: momento del desembolso */
   entrega: {inicial: true, gps: true, seguro: true, firma: true, liquidacion: false, material: true, usados: true},
   segurosBase: {vida: 60, vehiculo: 500}, /* montos base estándar (promedio de lo pagado): los cotiza Administración */
-  cuentasLlevatelo: '',              /* cuentas de Llévatelo donde se puede pagar la inicial */
   urlBase: 'https://aliadosllevatelo.com'
 };
 VT.PENDIENTES_DEF = [
@@ -190,7 +189,8 @@ const inicialOk = c => (dec(c, 'inicial') || {}).estado === 'CONFIRMADA';
 const usado = c => cond(c) === 'USADO';
 /* la ubicación (dirección y Google Maps) es la del concesionario, registrada en su cuenta maestra; en la venta solo va quién recibe al instalador del GPS */
 const ubicOk = c => { const u = c.exp.ubicacion || {}; return !!(u.contacto && u.telefono && c.exp.ciudadFirma); };
-const receptor = c => c.exp.receptorInicial === 'LLEVATELO' ? 'LLEVATELO' : 'ALIADO';
+/* la inicial la recibe el concesionario en sus cuentas (Llévatelo no recibe dinero en este proceso) */
+const receptor = c => 'ALIADO';
 VT.receptor = receptor;
 /* ---------- solicitud de crédito: secciones (las mismas que completa el cliente en la plataforma de Llévatelo) ---------- */
 const ld = (c, t) => VT.docCargado(c, t);
@@ -232,7 +232,7 @@ VT.faltanVenta = c => { const f = [];
   const u = c.exp.ubicacion || {}; if (!(c.exp.orgUbic || {}).maps) f.push(F('Ubicación de Google Maps en «Mi concesionario» (cuenta maestra)', 'ALIADO'));
   if (!(u.contacto && u.telefono)) f.push(F('Persona que recibe al instalador del GPS', 'ALIADO'));
   if (!c.exp.ciudadFirma) f.push(F('Ciudad de firma', 'ALIADO'));
-  if (!(c.exp.metodoPago && c.exp.metodoPago.cuenta)) f.push(F('Método de pago para recibir el pago del vehículo', 'ALIADO'));
+  if (!(c.exp.metodoPago && c.exp.metodoPago.cuenta)) f.push(F('Cuenta aprobada para recibir el pago del vehículo', 'ALIADO'));
   return f; };
 const ventaLista = c => inicialOk(c) && !VT.faltanVenta(c).length;
 Object.assign(VT, {aprobado, conVeh, inicialOk, ubicOk, compMin, aceptada, segListo, gpsOk, firmaOk, liqReg, kitOk, ventaLista, entregaOk});
@@ -294,7 +294,7 @@ def('D01', {fase: 'D', rol: 'ALIADO', nombre: c => receptor(c) === 'LLEVATELO' ?
 def('D01V', {fase: 'D', rol: 'ADMIN', nombre: 'Confirmar la inicial recibida en la cuenta de Llévatelo', aplica: c => receptor(c) === 'LLEVATELO',
   deps: c => pagosDe(c, 'INICIAL').some(p => p.estado === 'REPORTADO' || p.estado === 'VALIDADO') ? [] : [F('Pago de la inicial reportado', 'ALIADO')],
   est: c => inicialOk(c) ? 'COMPLETADA' : null});
-def('D02', {fase: 'D', rol: 'ALIADO', nombre: 'Cargar la documentación de la venta y elegir cómo recibir el pago',
+def('D02', {fase: 'D', rol: 'ALIADO', nombre: 'Cargar la documentación de la venta y elegir la cuenta para recibir el pago',
   deps: c => inicialOk(c) ? [] : [F('Inicial confirmada', receptor(c) === 'LLEVATELO' ? 'ADMIN' : 'ALIADO')],
   est: c => ventaLista(c) ? 'COMPLETADA' : null});
 

@@ -385,7 +385,7 @@ service cloud.firestore {
     match /vta_notif/{n} {
       allow get: if resource == null || vtaInt() || enOrg(resource.data.orgId);
       allow list: if vtaInt() || enOrg(resource.data.orgId);
-      allow create: if (vtaInt() || enOrg(request.resource.data.orgId)
+      allow create: if (vtaInt() || cycMod('cumplimiento') || enOrg(request.resource.data.orgId)
           || (request.resource.data.exp is string && request.resource.data.exp != '' && vtaParte(request.resource.data.exp) && vtaExp(request.resource.data.exp).orgId == request.resource.data.orgId))
         && str(request.resource.data.titulo, 300) && str(request.resource.data.cuerpo, 600);
       allow update: if (vtaInt() || enOrg(resource.data.orgId)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leida']);
@@ -393,14 +393,24 @@ service cloud.firestore {
     }
     match /vta_config/{k} {
       allow read: if vtaInt() || (k == 'general' && vtaNoAnon()) || (k == 'contador' && isApproved());
-      allow write: if (k == 'general' && vtaAdm()) || (k == 'pendientes' && vtaInt()) || (k == 'firmantes' && (vtaAdm() || cycAlguno(['legal'])))
+      allow write: if (k == 'general' && vtaAdm()) || (k == 'pendientes' && vtaInt()) || (k == 'firmantes' && (cycSuper() || cycAlguno(['legal'])))
         || (k == 'contador' && (vtaInt() || isApproved()) && request.resource.data.keys().hasOnly(['n'])
             && request.resource.data.n == (resource == null ? 1 : resource.data.n + 1));
+    }
+    // Cuentas del concesionario para recibir pagos: las registra la cuenta titular y las aprueba Cumplimiento
+    match /vta_cuentas/{k} {
+      allow read: if vtaInt() || cycMod('cumplimiento') || enOrg(resource.data.orgId);
+      allow create: if titularDe(request.resource.data.orgId) && request.resource.data.estado == 'PENDIENTE'
+        && request.resource.data.keys().hasOnly(['orgId', 'org', 'tipo', 'banco', 'titular', 'doc', 'cuenta', 'estado', 'creado', 'creadoPor'])
+        && req(request.resource.data.tipo, 60) && req(request.resource.data.cuenta, 200) && str(request.resource.data.titular, 120);
+      allow update: if cycMod('cumplimiento') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'obs', 'revisadoPor', 'revisadoEn'])
+        && request.resource.data.estado in ['APROBADA', 'RECHAZADA', 'PENDIENTE'];
+      allow delete: if titularDe(resource.data.orgId) || cycMod('cumplimiento');
     }
     match /vta_outbox/{m} {
       allow get: if resource == null || vtaInt();
       allow list: if vtaInt();
-      allow create: if (vtaInt() || (request.resource.data.exp == '' && request.resource.data.rol == 'MERCADEO' && enOrg(request.resource.data.orgId))
+      allow create: if (vtaInt() || (request.resource.data.exp == '' && request.resource.data.rol in ['MERCADEO', 'CUMPLIMIENTO'] && enOrg(request.resource.data.orgId))
           || (request.resource.data.exp != '' && (vtaParte(request.resource.data.exp) || vtaGrantDe(request.resource.data.exp))))
         && request.resource.data.estado in ['PENDIENTE', 'SIN_DESTINATARIO'] && str(request.resource.data.asunto, 300) && str(request.resource.data.cuerpo, 4000)
         && request.resource.data.rol is string && request.resource.data.rol.size() < 20;

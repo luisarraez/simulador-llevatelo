@@ -686,7 +686,25 @@ function credito(){
   const seg=`<div class="chips" role="group" aria-label="Secciones de Crédito" style="margin-bottom:14px;flex-wrap:wrap"><button class="chip" data-ct="sol" aria-pressed="${S.ct!=='score'}">Análisis de solicitudes <span class="c">${n}</span></button><button class="chip" data-ct="score" aria-pressed="${S.ct==='score'}">Score de cartera</button></div>`;
   return seg+(S.ct==='score'?creditoScore():analisis(false));
 }
-function cumplimiento(){return analisis(true)}
+function cumplimiento(){return cuentasCump()+analisis(true)}
+/* Cuentas de concesionarios: las registra la cuenta maestra en el portal de aliados y Cumplimiento las aprueba antes de usarlas en una venta */
+const CC={lista:null,ver:false,un:null};
+function cuentasDatos(){if(CC.un)return;CC.un=fs.collection('vta_cuentas').onSnapshot(s=>{CC.lista=s.docs.map(d=>({id:d.id,...d.data()}));if(S.tab==='cumplimiento')render()},e=>{CC.lista=[];console.warn('vta_cuentas',e)})}
+function cuentasCump(){cuentasDatos();if(!CC.lista)return '';
+  const pend=CC.lista.filter(x=>x.estado==='PENDIENTE').sort((a,b)=>String(a.creado).localeCompare(String(b.creado))),otras=CC.lista.filter(x=>x.estado!=='PENDIENTE').sort((a,b)=>String(b.revisadoEn||'').localeCompare(String(a.revisadoEn||'')));
+  const fila=x=>`<tr><td><b>${esc((x.org||{}).nombre||'')}</b><br><span class="meta">${esc(x.creadoPor||'')} · ${esc(alFecha(x.creado))}</span></td><td>${esc(x.tipo||'')}${x.banco?' · '+esc(x.banco):''}<br><span class="meta">${esc([x.titular,x.doc].filter(Boolean).join(' · '))}</span></td><td>${esc(x.cuenta||'')}</td><td>${x.estado==='PENDIENTE'?`<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-ccok="${esc(x.id)}">Aprobar</button><button class="btn o sm" data-ccno="${esc(x.id)}">Rechazar</button></div>`:`<span class="tag ${x.estado==='APROBADA'?'t-ok':'t-v'}">${x.estado==='APROBADA'?'Aprobada':'Rechazada'}</span>${x.obs?'<br><span class="meta">'+esc(x.obs)+'</span>':''}`}</td></tr>`;
+  const tabla=xs=>`<div class="tbl ccmob"><table><thead><tr><th scope="col">Concesionario</th><th scope="col">Cuenta</th><th scope="col">Número, correo o wallet</th><th scope="col">Decisión</th></tr></thead><tbody>${xs.map(fila).join('')}</tbody></table></div>`;
+  return `<section class="card" style="margin-bottom:16px"><h3 style="margin:0 0 6px">Cuentas de concesionarios por aprobar ${pend.length?`<span class="tag t-p">${pend.length}</span>`:''}</h3><p class="meta" style="margin:0 0 10px">Cada cuenta nueva que registra un concesionario para recibir pagos (Venezuela, EE. UU., Panamá, Zelle o USDT) queda en espera hasta que Cumplimiento la aprueba. Aprobada, ya se puede usar en las ventas.</p>
+    ${pend.length?tabla(pend):'<p class="meta" style="margin:0">No hay cuentas por aprobar.</p>'}
+    ${otras.length?`<p style="margin:10px 0 0"><button class="btn o sm" data-ccver>${CC.ver?'Ocultar':'Ver'} las revisadas (${otras.length})</button></p>${CC.ver?tabla(otras):''}`:''}</section>`}
+async function ccDecidir(id,ok,obs){try{await fs.collection('vta_cuentas').doc(id).update({estado:ok?'APROBADA':'RECHAZADA',obs:obs||'',revisadoPor:S.uid,revisadoEn:new Date().toISOString()});toast(ok?'Cuenta aprobada.':'Cuenta rechazada.');
+  const x=(CC.lista||[]).find(c=>c.id===id);if(x)try{await fs.collection('vta_notif').add({orgId:x.orgId,titulo:ok?'Cuenta aprobada: '+x.tipo:'Cuenta rechazada: '+x.tipo,cuerpo:ok?'Cumplimiento aprobó tu cuenta '+[x.banco,x.cuenta].filter(Boolean).join(' · ')+'. Ya puedes usarla en tus ventas.':'Cumplimiento no aprobó tu cuenta '+[x.banco,x.cuenta].filter(Boolean).join(' · ')+'. Motivo: '+(obs||''),icono:'bal',tono:ok?'green':'red',en:new Date().toISOString(),leida:false})}catch(e){}}
+  catch(e){toast(e.code==='permission-denied'?'Tu perfil no tiene permiso para aprobar cuentas.':'No se pudo guardar.')}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ccok],[data-ccno],[data-ccver]');if(!b||S.tab!=='cumplimiento')return;
+  if(b.hasAttribute('data-ccver')){CC.ver=!CC.ver;render();return}
+  if(b.dataset.ccok){ccDecidir(b.dataset.ccok,true);return}
+  const id=b.dataset.ccno;open('Rechazar la cuenta','<form class="form" novalidate><label class="f"><span>Motivo (lo ve el concesionario)</span><textarea id="ccobs" rows="3" maxlength="400"></textarea></label><p class="meta" id="ccm" role="alert"></p></form>','<button class="btn" id="ccgo">Rechazar</button>');
+  $('ccgo').onclick=async()=>{const o=$('ccobs').value.trim();if(!o){$('ccm').textContent='Escribe el motivo.';return}await ccDecidir(id,false,o);close()}});
 function anCard(a,cu){
   const e=est(a),id=esc(a.id),c=a.cumplimiento,l=a.linkEnviado,r=a.resultado,nc=noCal(a);
   const cap=r&&r.capacidad!=null?+r.capacidad:capOf(a);
@@ -1878,7 +1896,7 @@ function ivLlenarListas(){const C=window.VE_CAT||{},e=$('c_estado')&&$('c_estado
   const vals=k=>S.cred.map(c=>c[k]).filter(Boolean);dl('dl_sec',vals('sector'));dl('dl_mar',vals('marca').concat(S.cred.map(ivMarca)).filter(x=>x!=='Sin dato'));dl('dl_mod',vals('modelo'))}
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261229e';
+const APP_V='20261229f';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
