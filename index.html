@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-nkVweeRUusONqwKqWCcMPAU0EYuFX9YI6ZmXM07W/18=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-CJfuoaqUD6Hg4KTUdGP5osZHISx/u3TtoYPR1XWT7dI=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Plataforma de Aliados Llévatelo</title>
 <link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icono-32.png?v=2"><link rel="icon" type="image/png" sizes="192x192" href="/icono-192.png?v=2"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
@@ -13,7 +13,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-<script src="ventas/vt-core.js?v=4" defer></script><script src="ventas/vt-ui.js?v=7" defer></script><script src="ventas/portal.js?v=5" defer></script>
+<script src="ventas/vt-core.js?v=4" defer></script><script src="ventas/vt-ui.js?v=7" defer></script><script src="ventas/portal.js?v=6" defer></script>
 <link rel="stylesheet" href="ventas/vt.css?v=2"><link rel="stylesheet" href="ventas/portal.css?v=5">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -283,11 +283,11 @@ button.rolcard{cursor:pointer}button.rolcard:hover{border-color:var(--blue)}
   <div class="view" id="v-wait" hidden><div class="panel narrow" id="waitBox"></div></div>
 
   <div class="view" id="v-rol" hidden>
-    <div class="panel"><h2>¿Cómo quieres entrar?</h2><p class="lead">Tu cuenta es de administrador. Puedes usar el back office o entrar al portal tal como lo ve un concesionario.</p>
+    <div class="panel"><h2>¿Cómo quieres entrar?</h2><p class="lead">Ve al Centro de Gestión para administrar los aliados, o entra al portal tal como lo ve un concesionario o uno de sus asesores.</p>
       <div class="rolgrid">
-        <button type="button" class="rolcard" id="rolAdmin"><span class="rolic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg></span><b>Administrador</b><small>Back office: propuestas, concesionarios y administradores.</small><span class="rolgo">Entrar como administrador</span></button>
-        <div class="rolcard"><span class="rolic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h-1a1 1 0 0 1-1-1v-4l2-5h11l3 5h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/></svg></span><b>Concesionario</b><small>Portal del aliado: panel, solicitudes, flota, balance y perfil. Lo que hagas queda a nombre del concesionario que elijas.</small>
-          <label class="fld" style="margin:12px 0 10px">Concesionario<select id="rolDealer"><option value="">Cargando concesionarios…</option></select></label><label class="fld" style="margin:0 0 10px">Entrar como<select id="rolUser"><option value="">Cuenta titular del concesionario</option></select></label><button type="button" class="btn" id="rolDealerBtn" style="width:100%">Entrar como concesionario</button><p class="msg" id="rolMsg" role="alert"></p></div>
+        <a class="rolcard" id="rolCentro" href="/centro-gestion/" style="text-decoration:none;color:inherit"><span class="rolic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg></span><b>Centro de Gestión</b><small>Módulo Aliados: aprobación de concesionarios, cuentas y asesores, y propuestas del simulador.</small><span class="rolgo">Ir al Centro de Gestión</span></a>
+        <div class="rolcard"><span class="rolic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h-1a1 1 0 0 1-1-1v-4l2-5h11l3 5h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/></svg></span><b>Concesionario o asesor</b><small>Portal del aliado: panel, solicitudes, flota, balance y perfil. Lo que hagas queda a nombre de la cuenta que elijas.</small>
+          <label class="fld" style="margin:12px 0 10px">Concesionario<select id="rolDealer"><option value="">Cargando concesionarios…</option></select></label><label class="fld" style="margin:0 0 10px">Entrar como<select id="rolUser"><option value="">Cuenta titular del concesionario</option></select></label><button type="button" class="btn" id="rolDealerBtn" style="width:100%">Entrar al portal</button><p class="msg" id="rolMsg" role="alert"></p></div>
       </div></div>
   </div>
   <div class="view" id="v-ventas" hidden><div class="panel"><div id="vtroot"></div></div></div>
@@ -990,7 +990,7 @@ const errText = e => { const c = (e && e.code) || '';
 
 /* ---------- pestañas ---------- */
 function tabsFor(){
-  if (U.admin) return [['v-sim', 'Calculadora'], ['v-bo-props', 'Propuestas'], ['v-bo-dealers', 'Concesionarios'], ['v-bo-admins', 'Administradores'], ['v-rol', 'Entrar como concesionario']];
+  if (U.admin) return [];
   if (U.dealer && U.dealer.estado === 'aprobado') return [['v-ventas', 'Ventas'], ['v-sim', 'Calculadora'], ['v-mis', 'Mis propuestas']];
   return [];
 }
@@ -1048,13 +1048,21 @@ async function onUser(user){
   if (!user){ $('heroText').textContent = 'Ingresa o regístrate para usar el simulador de financiamiento de Llévatelo.'; document.querySelector('.authtabs button[data-a=login]').click(); $('liPass').value = ''; $('saveBtn').hidden = true; $('dealer').readOnly = false; $('dealer').value = ''; show('v-auth'); return; }
   $('userEmail').textContent = user.email; show('v-loading');
   const em = (user.email || '').toLowerCase();
-  /* La administración de aliados (concesionarios, cuentas, asesores y propuestas) está en el Centro de Gestión, módulo Aliados.
-     Aquí cada quien entra solo con su cuenta de concesionario. */
-  let staff = em === SUPER || /@llevatelo\.com\.ve$/.test(em);
-  if (!staff){ try { staff = (await db.collection('admins').doc(em).get()).exists; } catch(e) {} }
+  /* Personal con acceso al módulo Aliados del Centro de Gestión (o superadministrador): elige entre ir al Centro o entrar como un concesionario o asesor.
+     La administración de aliados ya no se hace aquí. */
+  let staff = em === SUPER && user.emailVerified;
+  if (!staff && user.emailVerified && /@llevatelo\.com\.ve$/.test(em)){ try { const p = await db.collection('cyc_perfiles').doc(em).get(); const x = p.exists ? p.data() : null;
+    staff = !!(x && x.activo === true && (x.superadmin === true || (Array.isArray(x.modulos) && x.modulos.includes('aliados')))); } catch(e) {} }
+  if (staff){
+    U.admin = true; $('heroText').textContent = 'Entra al Centro de Gestión o al portal como un concesionario o asesor.'; startAdmin();
+    /* Si además es la cuenta titular de un concesionario, entra directo a su portal; «Cambiar de cuenta» queda en su menú */
+    try { const s = await db.collection('dealers').doc(user.uid).get(); const o = s.exists ? s.data() : null; U.own = o && o.estado === 'aprobado' && o.rol !== 'asesor' ? o : null; } catch(e) {}
+    if (U.own){ entrarPropio(); return; }
+    go('v-rol'); return;
+  }
   U.unsub.push(db.collection('dealers').doc(user.uid).onSnapshot(s => { U.dealer = s.exists ? s.data() : null;
-    if (!U.dealer && staff){ $('heroText').textContent = 'La administración de aliados está en el Centro de Gestión.';
-      waitBox('Administración en el Centro de Gestión', 'La aprobación de concesionarios, las cuentas y asesores y las propuestas del simulador se gestionan en el <b>Centro de Gestión</b>, módulo <b>Aliados</b>.<br><br><a class="btn" href="/centro-gestion/">Ir al Centro de Gestión</a>'); return; }
+    if (!U.dealer && (em === SUPER || /@llevatelo\.com\.ve$/.test(em))){ $('heroText').textContent = 'La administración de aliados está en el Centro de Gestión.';
+      waitBox('Administración en el Centro de Gestión', 'La aprobación de concesionarios, las cuentas y asesores y las propuestas del simulador se gestionan en el <b>Centro de Gestión</b>, módulo <b>Aliados</b>.' + (em === SUPER ? ' Verifica tu correo para poder entrar como un concesionario.' : '') + '<br><br><a class="btn" href="/centro-gestion/">Ir al Centro de Gestión</a>'); return; }
     dealerRoute(); }, () => { waitBox('No se pudo cargar tu cuenta', 'Revisa tu conexión y recarga la página.'); }));
 }
 function waitBox(title, html, verify){
@@ -1138,13 +1146,10 @@ function entrarComo(id, ase){
   PT.montar({user: {uid: a ? ase : id, email: (a ? a.email : d.email) || ''}, dealer: d, org: id, rol: a ? 'asesor' : 'titular', yo: a ? ase : id, miNombre: (a ? a.contacto : d.contacto) || '', firebase, go, admin: U.user.email, salir: () => { PT.desmontar(); go('v-rol'); }});
 }
 $('rolDealer').addEventListener('change', renderRolUser);
-$('rolAdmin').addEventListener('click', () => go('v-bo-props'));
 $('rolDealerBtn').addEventListener('click', () => { msg('rolMsg'); entrarComo($('rolDealer').value, $('rolUser').value); });
 function startAdmin(){
-  $('saveBtn').hidden = false; $('dealer').readOnly = false;
-  U.unsub.push(db.collection('dealers').onSnapshot(s => { const m = {}; for (const x of s.docs) m[x.id] = x.data(); U.dealers = m; renderTabs(); if (U.view === 'v-rol') renderRol(); if (U.view === 'v-bo-dealers') renderDealers(); if (U.view === 'v-bo-props') renderProps(); }));
-  U.unsub.push(db.collection('propuestas').orderBy('creado', 'desc').limit(1000).onSnapshot(s => { U.props = s.docs.map(x => Object.assign({id: x.id}, x.data())); if (U.view === 'v-bo-props') renderProps(); if (U.view === 'v-bo-dealers') renderDealers(); }));
-  U.unsub.push(db.collection('admins').onSnapshot(s => { U.admins = s.docs.map(x => Object.assign({id: x.id}, x.data())); if (U.view === 'v-bo-admins') renderAdmins(); }));
+  /* Personal de Llévatelo: solo necesita la lista de concesionarios para «Entrar como». La administración está en el Centro de Gestión. */
+  U.unsub.push(db.collection('dealers').onSnapshot(s => { const m = {}; for (const x of s.docs) m[x.id] = x.data(); U.dealers = m; if (U.view === 'v-rol') renderRol(); }, () => {}));
 }
 
 /* ---------- guardar propuesta ---------- */

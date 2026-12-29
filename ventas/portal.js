@@ -104,7 +104,7 @@ function pintarSide() {
   const c = cuenta(), nn = S.notif.filter(n => !n.leida).length, tt = tareasAliado();
   let it = [['panel', 'Panel', 'panel', 0], ['solicitudes', 'Solicitudes', 'sol', tt], ['flota', 'Mi flota', 'car', c.OBSERVADO || 0], ['balance', 'Balance y ventas', 'bal', 0], ['calculadora', 'Calculadora', 'calc', 0], ['propuestas', 'Mis propuestas', 'prop', 0], ['perfil', 'Mi concesionario', 'org', 0], ['equipo', 'Mi equipo', 'team', S.inv.filter(x => x.estado === 'PENDIENTE' && !S.equipo.some(m => (m.email || '').toLowerCase() === x.id)).length], ['notif', 'Notificaciones', 'bell', nn]];
   if (S.asesor) it = it.filter(x => x[0] !== 'balance' && x[0] !== 'equipo');
-  if (S.bo && !S.adm) it.push(['backoffice', 'Back office Llévatelo', 'lock', 0]);
+  if (S.bo && !S.adm) it.push(['backoffice', 'Cambiar de cuenta', 'lock', 0]);
   const org = S.org || {};
   side.innerHTML = `<div class="pt-brand"><div class="pt-id"><img class="pt-logo" src="/centro-gestion/logo.png" alt="Llévatelo"><span class="pt-tag">Plataforma de Aliados</span></div><button class="pt-close" id="ptclose" aria-label="Cerrar menú">${I('x')}</button></div>
     <nav class="pt-nav">${it.map(([k, t, ic, n]) => `<button class="pt-item${S.sec === k ? ' on' : ''}" data-ptsec="${k}" aria-current="${S.sec === k ? 'page' : 'false'}">${I(ic)}<span>${t}</span>${n ? `<b class="pt-badge${k === 'flota' ? ' red' : ''}">${n}</b>` : ''}</button>`).join('')}</nav>
