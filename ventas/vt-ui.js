@@ -14,6 +14,7 @@ const nombreVeh = e => { const v = e.veh || {}; return v.marca ? [v.marca, v.mod
 const misRoles = () => S.actor.roles || [];
 const esMio = rol => misRoles().includes(rol) || (S.actor.super && S.modo === 'interno' && rol !== 'ALIADO' && rol !== 'CLIENTE');
 const puedeConfig = () => S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN'));
+const puedeFirm = () => S.modo === 'interno' && (S.actor.super || misRoles().includes('LEGAL') || misRoles().includes('ADMIN'));
 const puedeAliados = () => S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN') || misRoles().includes('COMERCIAL') || misRoles().includes('ALIADOS'));
 const ico = {x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg>',
@@ -25,7 +26,7 @@ const fld = (n, l, o = {}) => { const v = o.v == null ? '' : o.v, id = 'vf_' + n
   if (o.t === 'sel') return `<label class="vtf${o.w ? ' w' : ''}" for="${id}"><span>${esc(l)}${o.req ? ' <i>*</i>' : ''}</span><select id="${id}" name="${n}"${o.req ? ' required' : ''}>${o.op.map(x => { const [k, t] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(k)}"${String(k) === String(v) ? ' selected' : ''}>${esc(t)}</option>`; }).join('')}</select>${o.h ? `<small>${esc(o.h)}</small>` : ''}</label>`;
   if (o.t === 'area') return `<label class="vtf w" for="${id}"><span>${esc(l)}${o.req ? ' <i>*</i>' : ''}</span><textarea id="${id}" name="${n}" rows="${o.rows || 3}"${o.req ? ' required' : ''} maxlength="${o.max || 1500}">${esc(v)}</textarea>${o.h ? `<small>${esc(o.h)}</small>` : ''}</label>`;
   if (o.t === 'chk') return `<label class="vtk${o.w === false ? '' : ' w'}"><input type="checkbox" name="${n}"${v ? ' checked' : ''}${o.req ? ' required' : ''}><span>${esc(l)}</span></label>`;
-  if (o.t === 'file') return `<label class="vtf w vtfile" for="${id}"><span>${esc(l)}${o.req ? ' <i>*</i>' : ''}</span><input type="file" id="${id}" name="${n}" accept="application/pdf,image/*"${o.multi ? ' multiple' : ''}${o.req ? ' required' : ''}><small>${esc(o.h || 'PDF o imagen, máximo ' + VT.MAX_MB + ' MB')}</small></label>`;
+  if (o.t === 'file') return `<label class="vtf w vtfile" for="${id}"><span>${esc(l)}${o.req ? ' <i>*</i>' : ''}</span><input type="file" id="${id}" name="${n}" accept="${o.video ? 'image/*,video/*' : 'application/pdf,image/*'}"${o.multi ? ' multiple' : ''}${o.req ? ' required' : ''}><small>${esc(o.h || 'PDF o imagen, máximo ' + VT.MAX_MB + ' MB')}</small></label>`;
   return `<label class="vtf${o.w ? ' w' : ''}" for="${id}"><span>${esc(l)}${o.req ? ' <i>*</i>' : ''}</span><input id="${id}" name="${n}" type="${o.t || 'text'}" value="${esc(v)}"${o.req ? ' required' : ''}${o.step ? ` step="${o.step}"` : ''}${o.min != null ? ` min="${o.min}"` : ''}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''} maxlength="${o.max || 200}" autocomplete="off">${o.h ? `<small>${esc(o.h)}</small>` : ''}</label>`; };
 const grid = (...x) => `<div class="vtg">${x.join('')}</div>`;
 const sec = (t, ...x) => `<fieldset class="vts"><legend>${esc(t)}</legend>${x.join('')}</fieldset>`;
@@ -109,6 +110,7 @@ function pintar() {
   else if (S.vista === 'inv') body = vistaInv();
   else if (S.vista === 'cfg') body = vistaCfg();
   else if (S.vista === 'pend') body = vistaPend();
+  else if (S.vista === 'firm') body = vistaFirm();
   else if (S.vista === 'ali') body = vistaAli();
   else body = vistaTareas();
   root.innerHTML = nav + body;
@@ -118,7 +120,7 @@ function navegacion() {
   if (S.modo === 'cliente') return '';
   let it = [['tareas', 'Mis tareas', contarMias()], ['exps', S.modo === 'aliado' ? 'Mis solicitudes' : 'Expedientes', null], ['inv', S.modo === 'interno' ? 'Vehículos' : 'Inventario', S.modo === 'interno' ? S.veh.filter(v => v.estado === 'EN_REVISION').length : null]];
   if (S.modo === 'interno' && puedeAliados()) it.push(['ali', 'Concesionarios', (S.dealers || []).filter(d => d.estado === 'pendiente').length]);
-  if (S.modo === 'interno') it.push(['pend', 'Por definir', null]); if (puedeConfig()) it.push(['cfg', 'Configuración', null]);
+  if (S.modo === 'interno') it.push(['pend', 'Por definir', null]); if (puedeFirm()) it.push(['firm', 'Firmantes', null]); if (puedeConfig()) it.push(['cfg', 'Configuración', null]);
   if (S.vistas) it = it.filter(x => S.vistas.includes(x[0]));
   /* Una sola vista y sin botón de crear (p. ej. Aliados en el Centro): no hace falta barra */
   if (S.vistas && it.length <= 1 && !S.vistas.includes('exps')) return '';
@@ -129,7 +131,7 @@ function navegacion() {
 const tareasAbiertas = e => Object.entries((e.resumen || {}).tareas || {}).filter(([k, t]) => VT.ABIERTA(t.e)).map(([k, t]) => Object.assign({code: k}, t));
 /* El asesor carga solicitudes y carros y sigue a sus clientes; lo administrativo (pagos, liquidación) lo ve la cuenta titular */
 const esAse = () => S.modo === 'aliado' && !!(S.actor && S.actor.asesor);
-const ADMIN_ALI = ['B05', 'D01', 'F04'], DOCS_ADMIN = ['COMP_INICIAL', 'COMP_LIQ'];
+const ADMIN_ALI = ['B05', 'D01', 'D02', 'F04'], DOCS_ADMIN = ['COMP_INICIAL', 'COMP_LIQ'];
 const tareaAdmin = code => ADMIN_ALI.includes(code) || DOCS_ADMIN.some(d => code === 'B03.' + d);
 const mias = () => { const out = [];
   S.lista.forEach(e => { if ((e.resumen || {}).estado === 'CANCELADA') return; tareasAbiertas(e).forEach(t => { if (esAse() && tareaAdmin(t.code)) return; if (S.modo === 'aliado' ? t.r === 'ALIADO' : S.modo === 'cliente' ? t.r === 'CLIENTE' : esMio(t.r) && t.r !== 'ALIADO' && t.r !== 'CLIENTE') out.push({e, t}); }); });
@@ -163,7 +165,7 @@ function vistaExps() {
 }
 
 /* ---------- expediente ---------- */
-const FASES_ORDEN = ['B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const FASES_ORDEN = ['B', 'C', 'D', 'E', 'H'];
 function vistaExp() {
   if (S.errExp) return `<div class="vtempty"><b>No se pudo abrir el expediente</b>${esc(S.errExp)}</div>`;
   const c = S.c; if (!c) return '<div class="vtload">Abriendo expediente…</div>';
@@ -172,7 +174,7 @@ function vistaExp() {
     : [['sol', 'Solicitud de crédito'], ['resumen', 'Qué falta'], ['tareas', 'Tareas'], ['docs', 'Documentos'], ['datos', 'Datos']];
   if (esAse() && !tabs.some(x => x[0] === S.tabE)) S.tabE = 'proc';
   if (S.modo === 'interno') tabs.push(['hist', 'Historial'], ['com', 'Avisos']);
-  const fases = FASES_ORDEN.filter(f => !(esAse() && f === 'F')).map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.')); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f, n: ts.length, ok}; });
+  const fases = FASES_ORDEN.map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.')); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f, n: ts.length, ok}; });
   const head = `<div class="vthead"><button class="vtback" data-vtv="${S.modo === 'cliente' ? 'exps' : 'exps'}">${ico.back}<span>${S.modo === 'aliado' ? 'Mis ventas' : 'Expedientes'}</span></button>
     <div class="vtht"><span class="vtcid">${esc(c.id)}</span><h2>${esc(nombreCli(e))}</h2><p>${esc(nombreVeh(e))}${S.modo !== 'aliado' ? ' · ' + esc((e.org || {}).nombre || '') : ''}</p></div>
     <div class="vthe">${chip(est, VT.ESTADOS[est])}${S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN')) && est !== 'CANCELADA' && !VT.dec(c, 'entrega') ? '<button class="vtb o sm" data-vtcancel>Cancelar venta</button>' : ''}</div></div>
@@ -210,32 +212,43 @@ function expResumen(c, Rr) {
   if (VT.dec(c, 'cancel')) h += nota('Venta cancelada: ' + esc(VT.dec(c, 'cancel').motivo || ''), 'bad');
   if (mine.length) h += `<section class="vtsec"><h3>Te toca a ti <span>${mine.length}</span></h3><ul class="vttl">${mine.map(filaTarea).join('')}</ul></section>`;
   h += `<section class="vtsec"><h3>En manos de otros <span>${otros.length}</span></h3>${otros.length ? `<p class="vtmut">${Object.entries(quien).filter(([r]) => otros.some(t => t.rol === r)).map(([r, n]) => `${esc(R[r] || r)}: ${n}`).join(' · ')}</p><ul class="vttl">${otros.map(filaTarea).join('')}</ul>` : '<p class="vtmut">Nadie más tiene tareas abiertas.</p>'}</section>`;
-  if (Rr.H02 && Rr.H02.estado !== 'COMPLETADA' && (VT.inicialOk(c))) h += `<section class="vtsec"><h3>Liberación de entrega</h3><ul class="vtchk">${VT.checkEntrega(c).map(x => `<li class="${x.ok ? 'ok' : ''}">${x.ok ? ico.ok : '<i></i>'}<span>${esc(x.t)}</span><small>${esc(R[x.r] || x.r)}</small></li>`).join('')}</ul></section>`;
+  h = creditoBox(c) + cuentasBox(c) + h;
+  if (VT.ventaLista(c) && !VT.firmaOk(c)) h += `<section class="vtsec"><h3>Para la firma y entrega</h3><ul class="vtchk">${VT.checkCierre(c).map(x => `<li class="${x.ok ? 'ok' : ''}">${x.ok ? ico.ok : '<i></i>'}<span>${esc(x.t)}</span><small>${esc(R[x.r] || x.r)}</small></li>`).join('')}</ul></section>`;
+  const cb = VT.dec(c, 'cobranza'); if (cb) h = nota('En la cartera activa de Cobranza · entrega ' + esc(dmy(cb.fechaEntrega)) + ' · primer cobro ' + esc(dmy(cb.primerCobro)) + '.', 'ok') + h;
   if (bl.length && S.modo === 'interno') h += `<details class="vtsec vtdet"><summary>Bloqueadas por pasos anteriores (${bl.length})</summary><ul class="vttl">${bl.map(filaTarea).join('')}</ul></details>`;
   const t = VT.tablaVigente(c); if (t) h += `<section class="vtsec"><h3>Tabla definitiva vigente · versión ${t.version}</h3>${tablaHtml(t)}</section>`;
   return h;
 }
 /* proceso del cliente, visto por el asesor: en qué va, qué le toca a él y qué sigue */
-const FASE_TXT = {B: 'Registro de la solicitud, documentos y evaluación de crédito', C: 'Cotización de seguros y tabla de pagos definitiva', D: 'Pago de la inicial del cliente', E: 'Seguros, instalación del GPS y servicios', G: 'Contrato, firma y documentos legales', H: 'Entrega del vehículo al cliente'};
+const FASE_TXT = {B: 'Registro de la solicitud, requisitos y análisis de crédito', C: 'Administración cotiza los seguros y emite la tabla oficial; tú la confirmas con el cliente', D: 'Recibes la inicial, cargas la documentación de la venta y eliges cómo recibir el pago', E: 'Seguros y pólizas, Tu Gruero, contrato, notaría, GPS y kit de entrega', H: 'Firma en notaría, entrega del vehículo y paso a la cartera activa'};
 function expProceso(c, Rr) { const est = VT.estadoGeneral(c, Rr), quien = r => r === 'ALIADO' ? 'Tú' : r === 'CLIENTE' ? 'El cliente' : 'Equipo de Llévatelo';
-  const ab = Object.values(Rr).filter(t => VT.ABIERTA(t.estado) && !tareaAdmin(t.code) && !t.code.startsWith('R.') && t.fase !== 'F');
+  const ab = Object.values(Rr).filter(t => VT.ABIERTA(t.estado) && !tareaAdmin(t.code) && !t.code.startsWith('R.'));
   const mine = ab.filter(t => accionable(t)), otros = ab.filter(t => !mine.includes(t));
   let h = '';
   if (VT.dec(c, 'cancel')) h += nota('Venta cancelada: ' + esc(VT.dec(c, 'cancel').motivo || ''), 'bad');
-  h += `<section class="vtsec"><h3>Estado actual</h3><p>${chip(est, VT.ESTADOS[est])}</p></section>`;
+  h += `<section class="vtsec"><h3>Estado actual</h3><p>${chip(est, VT.ESTADOS[est])}</p></section>` + creditoBox(c) + cuentasBox(c);
   if (mine.length) h += `<section class="vtsec"><h3>Te toca a ti <span>${mine.length}</span></h3><ul class="vttl">${mine.map(filaTarea).join('')}</ul></section>`;
   if (otros.length) h += `<section class="vtsec"><h3>En este momento</h3><ul class="vttl">${otros.map(t => `<li><div class="vtrm"><b>${esc(t.nombre)}</b><small>${esc(quien(t.rol))}</small></div>${chip(t.estado)}</li>`).join('')}</ul></section>`;
-  const fs = FASES_ORDEN.filter(f => f !== 'F').map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.')); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f, ok, n: ts.length, abierta: ts.some(t => VT.ABIERTA(t.estado))}; });
+  const fs = FASES_ORDEN.map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.')); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f, ok, n: ts.length, abierta: ts.some(t => VT.ABIERTA(t.estado))}; });
   h += `<section class="vtsec"><h3>Etapas</h3><ul class="vttl">${fs.map(x => { const e = x.n && x.ok === x.n ? 'COMPLETADA' : x.abierta || x.ok ? 'EN_CURSO' : 'PENDIENTE';
     return `<li><div class="vtrm"><b>${esc(VT.FASES[x.f])}</b><small>${esc(FASE_TXT[x.f] || '')}</small></div>${chip(e === 'EN_CURSO' ? 'PENDIENTE' : e, {COMPLETADA: 'Completada', EN_CURSO: 'En curso', PENDIENTE: 'Por venir'}[e])}</li>`; }).join('')}</ul></section>`;
   const t = VT.tablaVigente(c); if (t) h += `<section class="vtsec"><h3>Condiciones del crédito</h3>${tablaHtml(t)}</section>`;
   return h; }
 function expTareas(c, Rr) { return FASES_ORDEN.map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA'); if (!ts.length) return ''; return `<section class="vtsec"><h3>${esc(VT.FASES[f])}</h3><ul class="vttl">${ts.map(filaTarea).join('')}</ul></section>`; }).join(''); }
-const tablaHtml = t => `<dl class="vtdl"><div><dt>Monto financiado</dt><dd>${money(t.monto)}</dd></div><div><dt>Inicial</dt><dd>${money(t.inicial)}</dd></div><div><dt>Plazo</dt><dd>${esc(t.plazo)} meses</dd></div><div><dt>Tasa anual</dt><dd>${esc(t.tasa)} %</dd></div><div><dt>Cuota</dt><dd>${money(t.cuota)}</dd></div><div><dt>Primera cuota</dt><dd>${esc(dmy(t.primera))}</dd></div><div><dt>Seguros (año)</dt><dd>${money(t.seguro)}</dd></div><div><dt>GPS</dt><dd>${t.gpsAnos ? esc(t.gpsAnos) + ' años' : '—'}</dd></div></dl>${t.nota ? nota(esc(t.nota)) : ''}`;
+const tablaHtml = t => `<dl class="vtdl"><div><dt>Monto financiado</dt><dd>${money(t.monto)}</dd></div><div><dt>Inicial</dt><dd>${money(t.inicial)}</dd></div><div><dt>Plazo</dt><dd>${esc(VT.plazoTxt(t.plazo))}</dd></div>${t.tasa != null ? `<div><dt>Tasa anual</dt><dd>${esc(t.tasa)} %</dd></div>` : ''}<div><dt>Cuota mensual</dt><dd>${money(t.cuota)}</dd></div>${t.vida != null ? `<div><dt>Seguro de vida (año)</dt><dd>${money(t.vida)}</dd></div><div><dt>Seguro del vehículo (año)</dt><dd>${money(t.vehiculo)}</dd></div>` : `<div><dt>Seguros (año)</dt><dd>${money(t.seguro)}</dd></div>`}${t.primera ? `<div><dt>Primera cuota</dt><dd>${esc(dmy(t.primera))}</dd></div>` : ''}${t.gpsAnos ? `<div><dt>GPS</dt><dd>${esc(t.gpsAnos)} años</dd></div>` : ''}</dl>${t.nota ? nota(esc(t.nota)) : ''}`;
+const CRED_TXT = {APROBADO: 'Aprobado', APROBADO_COND: 'Aprobado con condiciones', OBSERVADO: 'Se solicita más documentación', RECHAZADO: 'Rechazado'};
+/* resultado del análisis de crédito: con la aprobación se ven explícitos el monto y el plazo */
+function creditoBox(c) { const k = VT.dec(c, 'credito'); if (!k || !k.estado || k.estado === 'EN_REVISION') return '';
+  const ap = VT.APROBADOS.includes(k.estado);
+  return `<section class="vtsec"><h3>Análisis de crédito</h3>${nota(`<b>${esc(CRED_TXT[k.estado] || k.estado)}</b>${ap ? ` · monto aprobado <b>${money(k.monto)}</b> · plazo <b>${esc(VT.plazoTxt(k.plazo))}</b>` : ''}${k.condiciones && ap ? '<br>Condiciones: ' + esc(k.condiciones) : ''}${!ap && k.motivo ? '<br>' + esc(k.motivo) : ''}`, ap ? 'ok' : k.estado === 'RECHAZADO' ? 'bad' : 'warn')}</section>`; }
+/* si la inicial se paga a Llévatelo, el concesionario ve las cuentas autorizadas */
+function cuentasBox(c) { if (VT.receptor(c) !== 'LLEVATELO' || VT.inicialOk(c) || !VT.tablaVigente(c) || S.modo === 'cliente') return '';
+  const t = String(VT.config.cuentasLlevatelo || '').trim();
+  return `<section class="vtsec"><h3>Cuentas de Llévatelo para la inicial</h3>${t ? `<p class="vtn" style="white-space:pre-line">${esc(t)}</p>` : nota('Administración todavía no cargó las cuentas de Llévatelo en la configuración.', 'warn')}</section>`; }
 
 /* documentos */
 function puedeSubir(d) { if (S.modo === 'cliente') return (d.vis || []).includes('CLIENTE') && ['comprador', 'fiador'].includes(d.grupo) && !(S.c && VT.dec(S.c, 'envio') && VT.docEstado(S.c, d.tipo) !== 'OBSERVADO');
-  if (S.modo === 'aliado') return (d.vis || []).includes('ALIADO') && ['comprador', 'fiador', 'tercero', 'vehiculo', 'vendedor'].includes(d.grupo);
+  if (S.modo === 'aliado') return (d.vis || []).includes('ALIADO') && (['comprador', 'fiador', 'tercero', 'vehiculo', 'vendedor'].includes(d.grupo) || d.tipo === 'FOTO_ENTREGA');
   return true; }
 function expDocs(c) {
   const reqs = VT.reqs(c, d => d.grupo !== 'proceso'), proc = VT.DOCS.filter(d => d.grupo === 'proceso' && c.docs[d.tipo] && !(esAse() && DOCS_ADMIN.includes(d.tipo)) && (S.modo === 'interno' || (d.vis || []).includes(S.modo === 'aliado' ? 'ALIADO' : 'CLIENTE')));
@@ -347,9 +360,10 @@ function expDatos(c) {
       : [['Nombres', p.nombres], ['Apellidos', p.apellidos], ['Cédula', p.cedula ? (p.tipoDoc || 'V') + '-' + String(p.cedula).replace(/^[VEP]-?/i, '') : ''], ['RIF', p.rif], ['Fecha de nacimiento', dmy(p.nacimiento)], ['Correo', p.email], ['Teléfono', p.telefono], ['Ciudad', p.ciudad], ['Empresa', p.empresa], ['Ingreso mensual', p.ingreso ? money(p.ingreso) : ''], ['Egresos mensuales', p.egreso ? money(p.egreso) : ''], ['Estado civil', ECIV[p.estadoCivil] || p.estadoCivil], ['Tipo de ingreso', lab(VT.TIPOS_INGRESO, p.tipoIngreso)], ['Declara ISLR', p.declaraIslr === false ? 'No' : p.declaraIslr ? 'Sí' : ''], ['Monto solicitado', e.montoSolicitado ? money(e.montoSolicitado) : '']])}</section>
     ${esAse() ? '' : `<section class="vtsec"><h3>Pago de la inicial ${edit ? '<button class="vtlink" data-vtedit="ini">Editar</button>' : ''}</h3>${dl([['Paga desde', {titular: 'Cuenta del titular', tercero: 'Cuenta de un tercero', por_definir: 'Por definir'}[i.origen] || 'Por definir'], ['Tercero', t.nombre], ['Cédula o RIF del tercero', t.cedula], ['Relación con el comprador', t.relacion], ['Recibe la inicial', {ALIADO: 'El concesionario', LLEVATELO: 'Llévatelo'}[e.receptorInicial || 'ALIADO']]])}</section>`}
     <section class="vtsec"><h3>Vehículo ${edit ? `<button class="vtlink" data-vtedit="veh">${e.vehId ? 'Cambiar' : 'Vincular del inventario'}</button>` : ''}</h3>${e.vehId ? dl([['Marca', v.marca], ['Modelo', v.modelo], ['Versión', v.version], ['Año', v.anio], ['Condición', v.condicion === 'NUEVO' ? '0 km' : 'Usado'], ['Color', v.color], ['Serial (VIN)', v.vin], ['Placa', v.placa], ['Precio', money(v.precio, v.moneda)]]) : '<p class="vtmut">Aprobada sin vehículo todavía. El crédito puede evaluarse; seguros y tabla esperan el vehículo.</p>'}</section>
-    ${e.vehId ? `<section class="vtsec"><h3>Ubicación del vehículo y firma ${edit ? '<button class="vtlink" data-vtedit="ubi">Editar</button>' : ''}</h3>${dl([['Dirección', u.direccion], ['Google Maps', u.maps], ['Contacto', u.contacto], ['Teléfono de contacto', u.telefono], ['Notas', u.notas], ['Ciudad de firma', e.ciudadFirma]])}</section>
-    <section class="vtsec"><h3>Vendedor (propietario real) ${edit ? '<button class="vtlink" data-vtedit="vend">Editar</button>' : ''}</h3>${dl([['Tipo', vd.tipo === 'juridica' ? 'Persona jurídica' : vd.tipo === 'natural' ? 'Persona natural' : ''], ['Nombre o razón social', vd.nombre], ['Cédula o RIF', vd.doc], ['Correo', vd.email], ['Teléfono', vd.telefono], ['Estado civil', ECIV[vd.estadoCivil]], ['Firma con poder', vd.conPoder ? 'Sí' : '']])}</section>` : ''}
-    ${S.modo === 'interno' && VT.dec(c, 'credito') ? `<section class="vtsec"><h3>Decisión de crédito</h3>${(() => { const k = VT.dec(c, 'credito'); return dl([['Resultado', {APROBADO: 'Aprobado', RECHAZADO: 'Rechazado', OBSERVADO: 'Observado'}[k.estado]], ['Monto máximo', money(k.monto)], ['Plazo', k.plazo ? k.plazo + ' meses' : ''], ['Condiciones', k.condiciones], ['Motivo', k.motivo], ['Registró', k.por], ['Fecha', fh(k.en)]]); })()}</section>` : ''}`;
+    ${e.vehId ? `<section class="vtsec"><h3>Ubicación del vehículo y firma ${edit ? '<button class="vtlink" data-vtedit="ubi">Editar</button>' : ''}</h3>${dl([['Dirección', u.direccion], ['Google Maps', u.maps], ['Recibe al instalador del GPS', u.contacto], ['Teléfono de contacto', u.telefono], ['Notas', u.notas], ['Ciudad de firma', e.ciudadFirma]])}</section>
+    <section class="vtsec"><h3>Quien sale en el título (propietario) ${edit ? '<button class="vtlink" data-vtedit="vend">Editar</button>' : ''}</h3>${dl([['Tipo', vd.tipo === 'juridica' ? 'Persona jurídica' : vd.tipo === 'natural' ? 'Persona natural' : ''], ['Nombre o razón social', vd.nombre], ['Cédula o RIF', vd.doc], ['Correo', vd.email], ['Teléfono', vd.telefono], ['Estado civil', ECIV[vd.estadoCivil]], ['Firma con poder', vd.conPoder ? 'Sí' : '']])}</section>` : ''}
+    ${e.metodoPago && !esAse() ? `<section class="vtsec"><h3>Pago del vehículo al concesionario</h3>${dl([['Método', e.metodoPago.tipo], ['Banco o red', e.metodoPago.banco], ['Titular', e.metodoPago.titular], ['Cédula o RIF', e.metodoPago.doc], ['Cuenta, correo o wallet', e.metodoPago.cuenta]])}</section>` : ''}
+    ${S.modo !== 'cliente' && VT.dec(c, 'credito') ? `<section class="vtsec"><h3>Decisión de crédito</h3>${(() => { const k = VT.dec(c, 'credito'); return dl([['Resultado', CRED_TXT[k.estado]], ['Monto aprobado', money(k.monto)], ['Plazo', VT.plazoTxt(k.plazo)], ['Condiciones', k.condiciones], ['Motivo', k.motivo], ['Registró', S.modo === 'interno' ? k.por : ''], ['Fecha', fh(k.en)]]); })()}</section>` : ''}`;
 }
 async function cargarHist() { S.hist = await VT.cargarHistorial(S.exp); pintar(); }
 function expHist() { if (!S.hist) { cargarHist(); return '<div class="vtload">Cargando historial…</div>'; }
@@ -387,54 +401,47 @@ const ACC = {
   B06V: {btn: 'Completar', form: c => formVend(c), run: (c, o) => guardarVend(c, o)},
   B07: {btn: 'Enviar', t: 'Enviar la solicitud a Crédito y Cobranza', ok: 'Enviar a evaluación', form: c => nota('Crédito y Cobranza recibirá el aviso para evaluar la solicitud con los recaudos cargados.') + fld('nota', 'Comentario para Crédito (opcional)', {t: 'area'}),
     run: (c, o) => VT.decidir(c.id, 'envio', {estado: 'ENVIADA', nota: o.nota}, 'SOLICITUD_ENVIADA_A_CREDITO', o.nota)},
-  B08: {btn: 'Decidir', t: 'Decisión crediticia', form: c => formCredito(c), run: (c, o) => guardarCredito(c, o)},
+  B08: {btn: 'Decidir', t: 'Análisis de crédito', form: c => formCredito(c), run: (c, o) => guardarCredito(c, o)},
   B03: {btn: 'Cargar', form: (c, t) => formSubir(t.doc), run: (c, o, f, t) => VT.subirDoc(c.id, t.doc, f.arch, {nota: o.nota})},
   R: {btn: 'Revisar', roles: t => [VT.DOC[t.doc].rev], form: (c, t) => formRevisar(c, t.doc), run: (c, o, f, t) => VT.revisarDoc(c.id, t.doc, o.res === 'ok', o.obs)},
-  C01: {btn: 'Registrar', t: 'Valor asegurable', form: c => nota('Mientras Finanzas define la fórmula, el valor se registra manualmente y queda autorizado por quien lo carga.', 'warn') + `<dl class="vtdl"><div><dt>Precio del vehículo</dt><dd>${money((c.exp.veh || {}).precio, (c.exp.veh || {}).moneda)}</dd></div></dl>` + grid(fld('monto', 'Valor asegurable (USD)', {t: 'number', step: '0.01', min: 0, req: true, v: (VT.dec(c, 'valaseg') || {}).monto}), fld('base', 'Base usada', {ph: 'Factura, proforma, tasación…'})),
-    run: (c, o) => { if (!(num(o.monto) > 0)) throw new Error('Indica el valor asegurable.'); return VT.decidir(c.id, 'valaseg', {estado: 'VALIDADO', monto: num(o.monto), moneda: 'USD', base: o.base, manual: true}, 'VALOR_ASEGURABLE', money(o.monto) + (o.base ? ' · ' + o.base : '')); }},
-  C03: {btn: 'Registrar', roles: () => ['COMERCIAL', 'OPERACIONES'], t: 'Cotización del seguro del vehículo', form: c => formCot(c, 'VEH'), run: (c, o, f) => guardarCot(c, 'VEH', o, f)},
-  C04: {btn: 'Registrar', roles: () => ['COMERCIAL', 'OPERACIONES'], t: 'Cotización del seguro de vida', form: c => formCot(c, 'VIDA'), run: (c, o, f) => guardarCot(c, 'VIDA', o, f)},
-  C05: {btn: 'Publicar tabla', t: 'Tabla de amortización definitiva', form: c => formTabla(c), run: (c, o, f) => publicarTabla(c, o, f)},
-  C06: {btn: 'Revisar y aceptar', t: 'Tu tabla definitiva', form: c => formAceptar(c), run: (c, o) => aceptarTabla(c, o), ok: 'Confirmar'},
-  D01: {btn: 'Registrar pago', t: 'Pago de la inicial', form: c => nota('Registra el pago que recibiste del cliente. Administración lo confirmará.') + pagoForm('INICIAL') + fileReq('comp', 'Comprobante del pago'),
-    run: (c, o, f) => registrarPago(c.id, 'INICIAL', o, f, 'COMP_INICIAL', 'REPORTADO')},
+  C05: {btn: 'Cargar seguros', t: 'Seguros definitivos y tabla oficial', form: c => formTabla(c), run: (c, o, f) => publicarTabla(c, o, f), ok: 'Publicar tabla oficial'},
+  C06: {btn: 'Confirmar tabla', t: 'Tabla de amortización oficial', form: c => formAceptar(c), run: (c, o) => aceptarTabla(c, o), ok: 'Confirmar'},
+  D01: {btn: 'Registrar', t: 'Pago de la inicial', form: c => formInicialPago(c), run: (c, o, f) => pagoInicial(c, o, f), ok: 'Confirmar'},
   D01V: {btn: 'Confirmar', t: 'Confirmar la inicial', form: c => formConfInicial(c), run: (c, o, f) => confInicial(c, o, f)},
-  E01: {btn: 'Registrar', roles: () => ['OPERACIONES'], t: 'Constancia de contratación de seguros', form: c => respProv(c, ['CONST_CONTRAT']) + fileReq('arch', 'Constancia de contratación') + fld('nota', 'Observación', {t: 'area'}),
-    run: async (c, o, f) => { await VT.subirDoc(c.id, 'CONST_CONTRAT', f.arch); return VT.decidir(c.id, 'segcontrat', {estado: 'VALIDADA', nota: o.nota}, 'CONTRATACION_SEGUROS_REGISTRADA', o.nota); }},
-  E02: {btn: 'Registrar pago', t: 'Pago de las pólizas', form: () => pagoForm('SEGURO') + fileReq('comp', 'Comprobante de pago de las pólizas'), run: (c, o, f) => registrarPago(c.id, 'SEGURO', o, f, 'COMP_SEG', 'VALIDADO')},
-  E03: {btn: 'Registrar', roles: () => ['OPERACIONES'], t: 'Pólizas emitidas y activas', form: c => respProv(c, ['POL_VEH', 'POL_VIDA']) + grid(fld('nveh', 'N.º póliza del vehículo', {req: true}), fld('nvida', 'N.º póliza de vida', {req: true}), fld('desde', 'Vigente desde', {t: 'date', req: true}), fld('hasta', 'Vigente hasta', {t: 'date', req: true})) + fileReq('pveh', 'Póliza del vehículo') + fileReq('pvida', 'Póliza de vida'),
-    run: async (c, o, f) => { await VT.subirDoc(c.id, 'POL_VEH', f.pveh, {numero: o.nveh}); await VT.subirDoc(c.id, 'POL_VIDA', f.pvida, {numero: o.nvida}); return VT.decidir(c.id, 'polizas', {estado: 'LISTO', nveh: o.nveh, nvida: o.nvida, desde: o.desde, hasta: o.hasta}, 'POLIZAS_ACTIVAS', 'Vehículo ' + o.nveh + ' · Vida ' + o.nvida); }},
-  E05: {btn: 'Registrar pago', t: 'Pago del GPS', form: () => nota('Responsable, importe y momento del pago del GPS están por confirmar.', 'warn') + pagoForm('GPS') + fileReq('comp', 'Comprobante del pago del GPS'), run: (c, o, f) => registrarPago(c.id, 'GPS', o, f, 'COMP_GPS', 'VALIDADO')},
-  E06: {btn: 'Confirmar', t: 'GPS instalado', form: c => { const g = VT.dec(c, 'gpsorden') || {}; return (g.fechaPropuesta ? nota('Tracker propuso instalar el ' + esc(dmy(g.fechaPropuesta)) + '.') : '') + grid(fld('res', 'Resultado', {t: 'sel', op: [['ok', 'Quedó instalado'], ['inc', 'Hubo un problema']]}), fld('fecha', 'Fecha de instalación', {t: 'date', v: hoyVE()})) + fld('nota', 'Observación (obligatoria si hubo un problema)', {t: 'area'}); },
+  D02: {btn: 'Completar', t: 'Documentación de la venta', form: c => formVenta(c), run: (c, o) => guardarVenta(c, o)},
+  E02: {btn: 'Registrar', t: 'Pago de los seguros y pólizas', form: c => nota('Paga los seguros para que la aseguradora emita las pólizas y haga el videoperitaje. Las pólizas quedan disponibles para que el concesionario las descargue, las imprima y se las entregue al cliente.') + (VT.tablaVigente(c) ? tablaHtml(VT.tablaVigente(c)) : '')
+      + pagoForm('SEGURO') + fld('comp', 'Comprobante del pago (opcional)', {t: 'file'}) + grid(fld('nveh', 'N.º póliza del vehículo', {req: true}), fld('nvida', 'N.º póliza de vida', {req: true}), fld('desde', 'Vigente desde', {t: 'date', req: true, v: hoyVE()}), fld('hasta', 'Vigente hasta', {t: 'date', req: true})) + fileReq('pveh', 'Póliza del vehículo') + fileReq('pvida', 'Póliza de vida'),
+    run: async (c, o, f) => { if (!VT.pagosDe(c, 'SEGURO').some(p => p.estado === 'VALIDADO')) await registrarPago(c.id, 'SEGURO', o, f, 'COMP_SEG', 'VALIDADO');
+      await VT.subirDoc(c.id, 'POL_VEH', f.pveh, {numero: o.nveh}); await VT.subirDoc(c.id, 'POL_VIDA', f.pvida, {numero: o.nvida});
+      return VT.decidir(c.id, 'polizas', {estado: 'LISTO', nveh: o.nveh, nvida: o.nvida, desde: o.desde, hasta: o.hasta}, 'POLIZAS_CARGADAS', 'Vehículo ' + o.nveh + ' · Vida ' + o.nvida); }},
+  E06: {btn: 'Confirmar', roles: () => ['OPERACIONES', 'COMERCIAL'], t: 'Instalación del GPS', form: c => { const u = c.exp.ubicacion || {}; return `<dl class="vtdl"><div><dt>Dirección</dt><dd>${esc(u.direccion || '')}</dd></div><div><dt>Google Maps</dt><dd>${u.maps ? `<a class="vtlink" href="${esc(u.maps)}" target="_blank" rel="noopener">Abrir mapa</a>` : '—'}</dd></div><div><dt>Recibe al instalador</dt><dd>${esc([u.contacto, u.telefono].filter(Boolean).join(' · '))}</dd></div></dl>` + grid(fld('res', 'Resultado', {t: 'sel', op: [['ok', 'Quedó instalado'], ['inc', 'Hubo un problema']]}), fld('fecha', 'Fecha de instalación', {t: 'date', v: hoyVE()})) + fld('nota', 'Observación (obligatoria si hubo un problema)', {t: 'area'}); },
     run: (c, o) => { if (o.res === 'inc' && !o.nota) throw new Error('Describe el problema.'); return VT.decidir(c.id, 'gps', o.res === 'ok' ? {instalado: true, fecha: o.fecha, nota: o.nota, incidencia: ''} : {instalado: false, incidencia: o.nota}, o.res === 'ok' ? 'GPS_INSTALADO' : 'GPS_INCIDENCIA', o.nota); }},
-  E07I: {btn: 'Cargar', roles: () => ['OPERACIONES'], t: 'Revisión de tránsito (INTT)', form: () => nota('Responsable, documentos y momento de esta revisión están por definir.', 'warn') + fileReq('arch', 'Soporte de la revisión INTT'), run: (c, o, f) => VT.subirDoc(c.id, 'INTT', f.arch)},
-  E07G: {btn: 'Registrar', t: 'Asistencia vial (Tu Gruero)', form: () => nota('Quién contrata y paga este servicio está por definir.', 'warn') + grid(fld('numero', 'N.º de afiliación', {req: true}), fld('desde', 'Activo desde', {t: 'date', req: true, v: hoyVE()})),
-    run: (c, o) => VT.decidir(c.id, 'servicios', {tugruero: {estado: 'ACTIVO', numero: o.numero, desde: o.desde}}, 'TU_GRUERO_ACTIVO', o.numero)},
-  F01: {btn: 'Validar', t: 'Importes para contrato y liquidación', form: c => formFinval(c), run: (c, o) => guardarFinval(c, o)},
-  F02: {btn: 'Autorizar', roles: () => [VT.config.autorizaLiquidacion || 'FINANZAS'], t: 'Autorizar la liquidación al concesionario', form: c => { const x = VT.dec(c, 'finval') || {}; return `<dl class="vtdl"><div><dt>Liquidación validada</dt><dd>${money(x.liquidacion)}</dd></div><div><dt>Concesionario</dt><dd>${esc((c.exp.org || {}).nombre || '')}</dd></div></dl>` + nota('El momento exacto del desembolso está por definir.', 'warn') + fld('monto', 'Monto autorizado (USD)', {t: 'number', step: '0.01', req: true, v: x.liquidacion}); },
-    run: (c, o) => VT.decidir(c.id, 'liqauth', {estado: 'AUTORIZADA', monto: num(o.monto)}, 'LIQUIDACION_AUTORIZADA', money(o.monto))},
-  F03: {btn: 'Registrar pago', t: 'Pago al concesionario', form: c => `<dl class="vtdl"><div><dt>Autorizado</dt><dd>${money((VT.dec(c, 'liqauth') || {}).monto)}</dd></div></dl>` + pagoForm('LIQUIDACION', {monto: (VT.dec(c, 'liqauth') || {}).monto}) + fileReq('comp', 'Comprobante del pago'),
+  E07G: {btn: 'Registrar', t: 'Tu Gruero', form: () => nota('Contrata Tu Gruero y carga la tarjeta para que el concesionario vea el código.') + grid(fld('numero', 'Código o N.º de afiliación', {req: true}), fld('desde', 'Activo desde', {t: 'date', req: true, v: hoyVE()})) + fileReq('arch', 'Tarjeta de Tu Gruero'),
+    run: async (c, o, f) => { await VT.subirDoc(c.id, 'TARJETA_GRUERO', f.arch, {numero: o.numero}); return VT.decidir(c.id, 'servicios', {tugruero: {estado: 'ACTIVO', numero: o.numero, desde: o.desde}}, 'TU_GRUERO_ACTIVO', o.numero); }},
+  F03: {btn: 'Registrar pago', t: 'Pago del vehículo al concesionario', form: c => { const m = c.exp.metodoPago || {}, v = c.exp.veh || {};
+      return `<dl class="vtdl"><div><dt>Concesionario</dt><dd>${esc((c.exp.org || {}).nombre || '')}</dd></div><div><dt>Recibe por el vehículo</dt><dd>${money(v.recibe != null ? v.recibe : v.precio)}</dd></div><div><dt>Método</dt><dd>${esc([m.tipo, m.banco].filter(Boolean).join(' · '))}</dd></div><div><dt>Titular</dt><dd>${esc([m.titular, m.doc].filter(Boolean).join(' · '))}</dd></div><div><dt>Cuenta, correo o wallet</dt><dd>${esc(m.cuenta || '')}</dd></div></dl>`
+        + pagoForm('LIQUIDACION', {monto: v.recibe != null ? v.recibe : v.precio, medio: [m.tipo, m.cuenta].filter(Boolean).join(' · ')}) + fileReq('comp', 'Comprobante del pago'); },
     run: (c, o, f) => registrarPago(c.id, 'LIQUIDACION', o, f, 'COMP_LIQ', 'VALIDADO')},
   F04: {btn: 'Confirmar', t: 'Recepción del pago del vehículo', form: c => { const p = VT.pagosDe(c, 'LIQUIDACION').find(x => x.estado === 'VALIDADO') || {}; return `<dl class="vtdl"><div><dt>Monto</dt><dd>${money(p.monto)}</dd></div><div><dt>Fecha</dt><dd>${esc(dmy(p.fecha))}</dd></div><div><dt>Referencia</dt><dd>${esc(p.ref || '')}</dd></div></dl>` + grid(fld('res', '¿Lo recibiste?', {t: 'sel', op: [['RECIBIDO', 'Sí, lo recibí completo'], ['DISCREPANCIA', 'Hay una diferencia']]})) + fld('nota', 'Detalle de la diferencia', {t: 'area'}); },
     run: (c, o) => { if (o.res === 'DISCREPANCIA' && !o.nota) throw new Error('Describe la diferencia.'); return VT.decidir(c.id, 'liqacuse', {estado: o.res, nota: o.nota}, 'LIQUIDACION_' + o.res, o.nota); }},
-  G02: {btn: 'Registrar', t: 'Contrato y anexos', form: () => fileReq('arch', 'Contrato y anexos', {multi: true}) + fld('notaria', 'Revisión notarial completada', {t: 'chk', req: true}), run: async (c, o, f) => { await VT.subirDoc(c.id, 'CONTRATO', f.arch); return VT.decidir(c.id, 'legal', {contrato: {estado: 'REVISADO_NOTARIA', en: nowIso()}}, 'CONTRATO_LISTO', 'Contrato con revisión notarial'); }},
-  G03: {btn: 'Designar', t: 'Apoderado', form: c => { const ap = VT.config.apoderados || []; return (ap.length ? fld('sel', 'Apoderado', {t: 'sel', op: [['', 'Elegir…']].concat(ap.map((a, i) => [String(i), a.nombre + (a.ciudad ? ' · ' + a.ciudad : '')]))}) + '<p class="vtmut">O escribe otro:</p>' : '') + grid(fld('nombre', 'Nombre del apoderado'), fld('email', 'Correo del apoderado', {t: 'email'})) + nota('Ciudad de firma: ' + esc(c.exp.ciudadFirma || 'sin definir')); },
-    run: (c, o) => { const ap = VT.config.apoderados || []; const a = o.sel !== '' && o.sel != null && ap[+o.sel] ? ap[+o.sel] : {nombre: o.nombre, email: o.email}; if (!a.nombre) throw new Error('Elige o escribe el apoderado.'); return VT.decidir(c.id, 'legal', {apoderado: a}, 'APODERADO_DESIGNADO', a.nombre); }},
-  G04: {btn: 'Cargar PUB', t: 'Planilla Única Bancaria', form: () => fileReq('arch', 'PUB') + fld('monto', 'Monto a pagar (USD o Bs según la planilla)', {t: 'number', step: '0.01', req: true}), run: async (c, o, f) => { await VT.subirDoc(c.id, 'PUB', f.arch); return VT.decidir(c.id, 'legal', {pub: {solicitada: true, monto: num(o.monto)}}, 'PUB_SOLICITADA', money(o.monto)); }},
-  G05: {btn: 'Registrar pago', t: 'Pago de la PUB', form: c => `<dl class="vtdl"><div><dt>Monto de la PUB</dt><dd>${esc(((VT.dec(c, 'legal') || {}).pub || {}).monto || '')}</dd></div></dl>` + pagoForm('PUB') + fileReq('comp', 'Comprobante de pago de la PUB'), run: (c, o, f) => registrarPago(c.id, 'PUB', o, f, 'COMP_PUB', 'VALIDADO')},
-  G06: {btn: 'Programar', t: 'Firma en notaría', form: c => { const ci = (VT.dec(c, 'legal') || {}).cita || {}; return grid(fld('fecha', 'Fecha', {t: 'date', req: true, v: ci.fecha}), fld('hora', 'Hora', {t: 'time', req: true, v: ci.hora}), fld('ciudad', 'Ciudad', {req: true, v: ci.ciudad || c.exp.ciudadFirma}), fld('lugar', 'Notaría o lugar', {req: true, v: ci.lugar})) + fld('instrucciones', 'Instrucciones para las partes', {t: 'area', v: ci.instrucciones}); },
-    run: (c, o) => { const prev = (VT.dec(c, 'legal') || {}).cita || {}; return VT.decidir(c.id, 'legal', {cita: {fecha: o.fecha, hora: o.hora, ciudad: o.ciudad, lugar: o.lugar, instrucciones: o.instrucciones, v: (prev.v || 0) + 1}}, 'FIRMA_PROGRAMADA', dmy(o.fecha) + ' ' + o.hora + ' · ' + o.lugar); }},
-  G07: {btn: 'Registrar', t: 'Resultado de la firma', form: () => grid(fld('res', 'Resultado', {t: 'sel', op: [['CONFIRMADA', 'Se firmó'], ['FALLIDA', 'No se firmó']]})) + fld('arch', 'Contrato firmado y documentación final', {t: 'file', multi: true, h: 'Obligatorio si se firmó'}) + fld('nota', 'Observación', {t: 'area'}),
-    run: async (c, o, f) => { if (o.res === 'CONFIRMADA') { if (!f.arch || !f.arch.length) throw new Error('Carga el contrato firmado.'); await VT.subirDoc(c.id, 'CONTRATO_FIRMADO', f.arch); } else if (!o.nota) throw new Error('Indica qué pasó.');
-      return VT.decidir(c.id, 'legal', {firma: {estado: o.res, nota: o.nota, en: nowIso()}}, 'FIRMA_' + o.res, o.nota); }},
-  H01: {btn: 'Confirmar', t: 'Carpeta y material POP', form: () => nota('El estándar exacto del material está por definir con Mercadeo.', 'warn') + grid(fld('res', 'Estado', {t: 'sel', op: [['CONFIRMADO', 'Listo para la entrega'], ['FALTANTE', 'Falta material']]})) + fld('nota', 'Detalle', {t: 'area'}),
-    run: (c, o) => VT.decidir(c.id, 'material', {estado: o.res, nota: o.nota}, 'MATERIAL_' + o.res, o.nota)},
-  H03: {btn: 'Confirmar entrega', t: 'Entrega del vehículo', form: c => `<ul class="vtchk">${VT.checkEntrega(c).map(x => `<li class="ok">${ico.ok}<span>${esc(x.t)}</span></li>`).join('')}</ul>` + grid(fld('fecha', 'Fecha de entrega', {t: 'date', req: true, v: hoyVE()}), fld('recibe', 'Recibió', {req: true, v: nombreCli(c.exp)})) + fld('nota', 'Observación', {t: 'area'}),
-    run: async (c, o) => { const r = await VT.decidir(c.id, 'entrega', {fecha: o.fecha, recibe: o.recibe, nota: o.nota}, 'VEHICULO_ENTREGADO', dmy(o.fecha) + ' · ' + o.recibe);
+  G02: {btn: 'Cargar contrato', t: 'Contrato', form: () => nota('Toda la documentación del cliente y del vehículo está en la pestaña Documentos.') + fileReq('arch', 'Contrato y anexos', {multi: true}) + fld('nota', 'Observación', {t: 'area'}),
+    run: async (c, o, f) => { await VT.subirDoc(c.id, 'CONTRATO', f.arch); return VT.decidir(c.id, 'legal', {contrato: {estado: 'LISTO', en: nowIso(), nota: o.nota || ''}}, 'CONTRATO_CARGADO', o.nota); }},
+  G06: {btn: 'Programar', t: 'Notaría, fecha, hora y firmante', form: c => { const ci = (VT.dec(c, 'legal') || {}).cita || {}, fs = VT.config.firmantes || [];
+      return nota('Al guardar, el concesionario recibe la fecha y la hora para avisar al comprador y al vendedor, y al firmante de Llévatelo le llega un correo.')
+        + grid(fld('fecha', 'Fecha', {t: 'date', req: true, v: ci.fecha}), fld('hora', 'Hora', {t: 'time', req: true, v: ci.hora}), fld('ciudad', 'Ciudad', {req: true, v: ci.ciudad || c.exp.ciudadFirma}), fld('lugar', 'Notaría', {req: true, v: ci.lugar}),
+          fs.length ? fld('firmante', 'Firmante por Grupo Llévatelo', {t: 'sel', req: true, v: ci.firmante ? String(fs.findIndex(x => x.email === ci.firmante.email)) : '', op: [['', 'Elegir…']].concat(fs.map((x, i) => [String(i), x.nombre + (x.cedula ? ' · ' + x.cedula : '')]))}) : '')
+        + (fs.length ? '' : nota('Legal todavía no registró la lista de firmantes (menú «Firmantes»).', 'warn')) + fld('instrucciones', 'Instrucciones para las partes', {t: 'area', v: ci.instrucciones}); },
+    run: (c, o) => { const fs = VT.config.firmantes || [], fi = fs[+o.firmante]; if (o.firmante === '' || o.firmante == null || !fi) throw new Error('Elige el firmante de Llévatelo.'); const prev = (VT.dec(c, 'legal') || {}).cita || {};
+      return VT.decidir(c.id, 'legal', {cita: {fecha: o.fecha, hora: o.hora, ciudad: o.ciudad, lugar: o.lugar, instrucciones: o.instrucciones, firmante: {nombre: fi.nombre, cedula: fi.cedula || '', email: fi.email || ''}, v: (prev.v || 0) + 1}}, 'FIRMA_PROGRAMADA', dmy(o.fecha) + ' ' + o.hora + ' · ' + o.lugar + ' · firma ' + fi.nombre); }},
+  H01: {btn: 'Confirmar', roles: () => ['OPERACIONES', 'COMERCIAL'], t: 'Kit de entrega', form: () => grid(fld('res', 'Estado', {t: 'sel', op: [['ENTREGADO', 'Kit entregado'], ['FALTANTE', 'Falta material']]})) + fld('nota', 'Detalle', {t: 'area'}),
+    run: (c, o) => VT.decidir(c.id, 'kit', {estado: o.res, nota: o.nota}, 'KIT_' + o.res, o.nota)},
+  G07: {btn: 'Registrar', t: 'Firma y entrega', form: () => nota('Carga el documento notariado y firmado: el concesionario lo descarga para enviárselo al dueño. Con tu confirmación y la de Operaciones, el crédito pasa a la cartera activa.') + grid(fld('res', 'Resultado', {t: 'sel', op: [['CONFIRMADA', 'Se firmó: venta concretada'], ['FALLIDA', 'No se firmó']]})) + fld('arch', 'Documento notariado y firmado (escaneado)', {t: 'file', multi: true, h: 'Obligatorio si se firmó'}) + fld('nota', 'Observación', {t: 'area'}),
+    run: async (c, o, f) => { if (o.res === 'CONFIRMADA') { if (!f.arch || !f.arch.length) throw new Error('Carga el documento notariado.'); await VT.subirDoc(c.id, 'CONTRATO_FIRMADO', f.arch); } else if (!o.nota) throw new Error('Indica qué pasó.');
+      return VT.decidir(c.id, 'legal', {firma: {estado: o.res, nota: o.nota, en: nowIso()}}, o.res === 'CONFIRMADA' ? 'VENTA_CONCRETADA' : 'FIRMA_FALLIDA', o.nota); }},
+  H03: {btn: 'Reconfirmar entrega', roles: () => ['OPERACIONES', 'COMERCIAL'], t: 'Entrega del vehículo', form: c => grid(fld('fecha', 'Fecha de entrega', {t: 'date', req: true, v: hoyVE()}), fld('recibe', 'Recibió', {req: true, v: nombreCli(c.exp)})) + fld('nota', 'Observación', {t: 'area'}) + nota('Cobranza cobra a partir del mes siguiente a la fecha de entrega.'),
+    run: async (c, o) => { const r = await VT.decidir(c.id, 'entrega', {fecha: o.fecha, recibe: o.recibe, nota: o.nota}, 'ENTREGA_RECONFIRMADA', dmy(o.fecha) + ' · ' + o.recibe);
       if (c.exp.vehId) await VT.db.collection('vta_veh').doc(c.exp.vehId).set({estado: 'VENDIDO', actualizado: nowIso()}, {merge: true}).catch(() => {}); return r; }},
-  H04: {btn: 'Subir foto', t: 'Foto de entrega', form: () => nota('Cliente, vehículo, carpeta Llévatelo y material POP en la misma foto.') + fileReq('arch', 'Foto de entrega', {multi: true}), run: (c, o, f) => VT.subirDoc(c.id, 'FOTO_ENTREGA', f.arch)},
-  H05: {btn: 'Incorporar', t: 'Incorporación a la cartera', form: c => nota('El crédito aparece en la cartera cuando contabilidad lo registra. Aquí se deja constancia de que Cobranza recibió el expediente y la tabla aceptada.') + fld('nota', 'Observación', {t: 'area'}),
-    run: (c, o) => VT.decidir(c.id, 'cobranza', {estado: 'INCORPORADO', nota: o.nota}, 'INCORPORADO_A_COBRANZA', o.nota)}
+  H04: {btn: 'Subir', t: 'Fotos y videos de la entrega', form: () => nota('Opcional: fotos y videos del momento de la entrega, por ejemplo una foto con el cliente. Quedan en el expediente y Mercadeo puede usarlos en sus redes.') + fld('arch', 'Fotos o videos', {t: 'file', req: true, multi: true, video: true, h: 'Fotos o videos (MP4 o MOV), máximo ' + VT.MAX_MB_VIDEO + ' MB cada uno'}), run: (c, o, f) => VT.subirDoc(c.id, 'FOTO_ENTREGA', f.arch)}
 };
 U.ACC = ACC;
 
@@ -468,7 +475,7 @@ function formVehiculo(c) { const disp = S.veh.filter(v => (!v.expId || (c && v.e
   if (!disp.length) return nota('No hay vehículos disponibles en tu flota. Carga uno en «Mi flota» y vuelve aquí.', 'warn');
   return fld('veh', 'Vehículo del inventario', {t: 'sel', req: true, v: c && c.exp.vehId, op: [['', 'Elegir…']].concat(disp.map(v => [v.id, [v.marca, v.modelo, v.anio, v.condicion === 'NUEVO' ? '0 km' : 'usado', v.placa || v.vin || ''].filter(Boolean).join(' · ') + ' · ' + money(v.precio, v.moneda)]))}); }
 async function vincularVeh(c, o) { const v = S.veh.find(x => x.id === o.veh); if (!v) throw new Error('Elige un vehículo.');
-  const prev = c.exp.vehId; const snap = {marca: v.marca, modelo: v.modelo, version: v.version || '', anio: v.anio, condicion: v.condicion, color: v.color || '', vin: v.vin || '', placa: v.placa || '', precio: v.precio, moneda: v.moneda || 'USD'};
+  const prev = c.exp.vehId; const snap = {marca: v.marca, modelo: v.modelo, version: v.version || '', anio: v.anio, condicion: v.condicion, color: v.color || '', vin: v.vin || '', placa: v.placa || '', precio: v.precio, recibe: v.recibe != null ? v.recibe : null, moneda: v.moneda || 'USD'};
   const datos = {vehId: v.id, veh: snap}; if (!c.exp.vendedor || !c.exp.vendedor.nombre) datos.vendedor = v.vendedor || {}; if (!c.exp.ubicacion || !c.exp.ubicacion.direccion) datos.ubicacion = v.ubicacion || {};
   if (prev && prev !== v.id) { await VT.db.collection('vta_veh').doc(prev).set({expId: null, estado: 'APROBADO', actualizado: nowIso()}, {merge: true}).catch(() => {});
     /* un cambio de vehículo anula lo que dependía del anterior */
@@ -476,7 +483,7 @@ async function vincularVeh(c, o) { const v = S.veh.find(x => x.id === o.veh); if
     for (const k of Object.keys(c.cotiz || {})) await VT.expRef(c.id).collection('cotiz').doc(k).set({estado: 'ANULADA'}, {merge: true}); }
   await VT.db.collection('vta_veh').doc(v.id).set({expId: c.id, estado: 'RESERVADO', actualizado: nowIso()}, {merge: true});
   await VT.actualizarExp(c.id, datos, 'Vehículo vinculado: ' + [snap.marca, snap.modelo, snap.anio].join(' ')); }
-function formUbic(c) { const u = (c && c.exp.ubicacion) || {}; return grid(fld('direccion', 'Dirección donde está el vehículo', {req: true, v: u.direccion, w: true}), fld('maps', 'Enlace de Google Maps', {v: u.maps}), fld('contacto', 'Persona de contacto', {req: true, v: u.contacto}), fld('telefono', 'Teléfono de contacto', {t: 'tel', req: true, v: u.telefono}), fld('ciudadFirma', 'Ciudad de firma', {req: true, v: c && c.exp.ciudadFirma})) + fld('notas', 'Notas para seguros y GPS', {t: 'area', v: u.notas}); }
+function formUbic(c) { const u = (c && c.exp.ubicacion) || {}; return grid(fld('direccion', 'Dirección donde está el vehículo', {req: true, v: u.direccion, w: true}), fld('maps', 'Enlace de Google Maps', {req: true, v: u.maps, h: 'Para que los instaladores del GPS lleguen al vehículo'}), fld('contacto', 'Persona que recibe al instalador del GPS', {req: true, v: u.contacto}), fld('telefono', 'Teléfono de esa persona', {t: 'tel', req: true, v: u.telefono}), fld('ciudadFirma', 'Ciudad de firma', {req: true, v: c && c.exp.ciudadFirma})) + fld('notas', 'Notas para seguros y GPS', {t: 'area', v: u.notas}); }
 async function guardarUbic(c, o) { await VT.actualizarExp(c.id, {ubicacion: {direccion: o.direccion, maps: o.maps, contacto: o.contacto, telefono: o.telefono, notas: o.notas}, ciudadFirma: o.ciudadFirma}, 'Ubicación y ciudad de firma'); }
 function formVend(c, v) { v = v || (c && c.exp.vendedor) || {}; return grid(fld('vtipo', 'Tipo de vendedor', {t: 'sel', req: true, v: v.tipo, op: [['', 'Elegir…'], ['natural', 'Persona natural'], ['juridica', 'Persona jurídica']]}), fld('vnombre', 'Nombre o razón social', {req: true, v: v.nombre}), fld('vdoc', 'Cédula o RIF', {v: v.doc}), fld('vemail', 'Correo', {t: 'email', req: true, v: v.email}), fld('vtel', 'Teléfono', {t: 'tel', req: true, v: v.telefono}),
   fld('vcivil', 'Estado civil (persona natural)', {t: 'sel', v: v.estadoCivil, op: [['', '—'], ['soltero', 'Soltero(a)'], ['casado', 'Casado(a)'], ['divorciado', 'Divorciado(a)'], ['viudo', 'Viudo(a)']]}), fld('vpoder', 'Firma con poder (persona jurídica)', {t: 'sel', v: v.conPoder ? 'si' : 'no', op: [['no', 'No'], ['si', 'Sí']]})); }
@@ -489,15 +496,17 @@ function formRevisar(c, tipo) { const d = VT.DOC[tipo], x = c.docs[tipo] || {}, 
     + grid(fld('res', 'Resultado', {t: 'sel', op: [['ok', 'Validado: cumple'], ['obs', 'Observado: hay que corregirlo']]})) + fld('obs', 'Qué hay que corregir (obligatorio si se observa)', {t: 'area'}); }
 function formCredito(c) { const k = VT.dec(c, 'credito') || {};
   const docs = VT.reqs(c, d => d.credito && VT.docCargado(c, d.tipo));
-  return `<p class="vtmut">Revisa cada recaudo en la pestaña Documentos antes de decidir.</p>` + grid(fld('estado', 'Decisión', {t: 'sel', req: true, v: k.estado, op: [['', 'Elegir…'], ['APROBADO', 'Aprobar'], ['OBSERVADO', 'Observar: pedir correcciones'], ['RECHAZADO', 'Rechazar']]}),
-    fld('monto', 'Monto máximo aprobado (USD)', {t: 'number', step: '0.01', v: k.monto}), fld('plazo', 'Plazo máximo (meses)', {t: 'number', v: k.plazo}), fld('tasa', 'Tasa anual (%)', {t: 'number', step: '0.01', v: k.tasa}))
-    + fld('condiciones', 'Condiciones de la aprobación', {t: 'area', v: k.condiciones}) + fld('motivo', 'Motivo (obligatorio si se observa o rechaza)', {t: 'area', v: k.motivo})
-    + (docs.length ? sec('Documentos a corregir (si observas)', docs.map(d => fld('obsdoc_' + d.tipo, d.nombre, {t: 'chk'})).join('')) : ''); }
-async function guardarCredito(c, o) { if (o.estado === 'APROBADO' && !(num(o.monto) > 0 && num(o.plazo) > 0)) throw new Error('Indica monto y plazo aprobados.');
-  if (o.estado !== 'APROBADO' && !o.motivo) throw new Error('Indica el motivo.');
+  return `<p class="vtmut">Revisa cada recaudo en la pestaña Documentos antes de decidir. Si apruebas, indica el monto y el plazo: el concesionario los verá explícitos.</p>` + grid(fld('estado', 'Decisión', {t: 'sel', req: true, v: k.estado, op: [['', 'Elegir…'], ['APROBADO', 'Aprobar'], ['APROBADO_COND', 'Aprobar con condiciones'], ['OBSERVADO', 'Solicitar más documentación'], ['RECHAZADO', 'Rechazar']]}),
+    fld('monto', 'Monto aprobado (USD)', {t: 'number', step: '0.01', v: k.monto}), fld('plazo', 'Plazo aprobado (meses)', {t: 'number', v: k.plazo, h: '12 = 1 año · 24 = 2 años · 36 = 3 años · 48 = 4 años'}), fld('tasa', 'Tasa anual (%)', {t: 'number', step: '0.01', v: k.tasa}))
+    + fld('condiciones', 'Condiciones (obligatorio si apruebas con condiciones)', {t: 'area', v: k.condiciones}) + fld('motivo', 'Motivo o documentación que falta (obligatorio si pides documentos o rechazas)', {t: 'area', v: k.motivo})
+    + (docs.length ? sec('Documentos a corregir (si pides más documentación)', docs.map(d => fld('obsdoc_' + d.tipo, d.nombre, {t: 'chk'})).join('')) : ''); }
+async function guardarCredito(c, o) { const ap = VT.APROBADOS.includes(o.estado);
+  if (ap && !(num(o.monto) > 0 && num(o.plazo) > 0)) throw new Error('Indica monto y plazo aprobados.');
+  if (o.estado === 'APROBADO_COND' && !o.condiciones) throw new Error('Indica las condiciones de la aprobación.');
+  if (!ap && !o.motivo) throw new Error('Indica el motivo.');
   const obs = []; if (o.estado === 'OBSERVADO') for (const k of Object.keys(o)) if (k.startsWith('obsdoc_') && o[k]) { const t = k.slice(7); obs.push({doc: t}); await VT.revisarDoc(c.id, t, false, o.motivo); }
   if (o.estado === 'OBSERVADO' && !obs.length) obs.push({texto: o.motivo, resuelta: false});
-  return VT.decidir(c.id, 'credito', {estado: o.estado, monto: num(o.monto), moneda: 'USD', plazo: num(o.plazo), tasa: num(o.tasa), condiciones: o.condiciones, motivo: o.estado === 'APROBADO' ? '' : o.motivo, obs}, 'CREDITO_' + o.estado, o.estado === 'APROBADO' ? money(o.monto) + ' · ' + o.plazo + ' meses' : o.motivo); }
+  return VT.decidir(c.id, 'credito', {estado: o.estado, monto: num(o.monto), moneda: 'USD', plazo: num(o.plazo), tasa: num(o.tasa), condiciones: ap ? o.condiciones || '' : '', motivo: ap ? '' : o.motivo, obs}, 'CREDITO_' + o.estado, ap ? money(o.monto) + ' · ' + VT.plazoTxt(o.plazo) + (o.condiciones ? ' · ' + o.condiciones : '') : o.motivo); }
 function respProv(c, tipos) { const rs = S.resp.filter(r => tipos.includes(r.tipo)); if (!rs.length) return '';
   return sec('Recibido por el enlace del proveedor', rs.map(r => `<p class="vtfiles"><b>${esc((VT.DOC[r.tipo] || {}).nombre || r.tipo)}</b> ${r.monto ? '· ' + money(r.monto) : ''} ${r.nota ? '· ' + esc(r.nota) : ''} <small class="vtmut">${esc(fh(r.en))}</small> ${(r.archivos || []).map((a, i) => `<button type="button" class="vtlink" data-vtdlr="${esc(r.id)}" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>`).join('')}</p>`).join('') + nota('Descarga lo recibido y cárgalo aquí para registrarlo oficialmente.')); }
 function formCot(c, k) { const x = (c.cotiz || {})[k] || {}, doc = k === 'VEH' ? 'COT_VEH' : 'COT_VIDA', yaRecibida = x.estado === 'RECIBIDA';
@@ -509,26 +518,45 @@ async function guardarCot(c, k, o, f) { const ref = VT.expRef(c.id).collection('
   await VT.subirDoc(c.id, k === 'VEH' ? 'COT_VEH' : 'COT_VIDA', f.arch);
   await ref.set({estado: val ? 'VALIDADA' : 'RECIBIDA', aseguradora: o.aseguradora, prima: num(o.prima), por: S.actor.email, en: nowIso(), motivo: ''});
   await VT.evento(c.id, 'COTIZACION_' + k + (val ? '_VALIDADA' : '_RECIBIDA'), o.aseguradora + ' · ' + money(o.prima)); return VT.sincronizar(c.id); }
-function formTabla(c) { const k = VT.dec(c, 'credito') || {}, t = VT.tablaVigente(c) || {}, v = c.exp.veh || {}, cv = (c.cotiz || {}).VEH || {}, cvi = (c.cotiz || {}).VIDA || {};
-  return `<dl class="vtdl"><div><dt>Aprobado</dt><dd>${money(k.monto)} · ${esc(k.plazo || '')} meses</dd></div><div><dt>Precio del vehículo</dt><dd>${money(v.precio, v.moneda)}</dd></div><div><dt>Seguros (prima anual)</dt><dd>${money((cv.prima || 0) + (cvi.prima || 0))}</dd></div></dl>`
-    + nota('La regla de la fecha de primera cuota está por definir: se registra manualmente.', 'warn')
-    + grid(fld('monto', 'Monto financiado (USD)', {t: 'number', step: '0.01', req: true, v: t.monto}), fld('inicial', 'Inicial (USD)', {t: 'number', step: '0.01', req: true, v: t.inicial}), fld('plazo', 'Plazo (meses)', {t: 'number', req: true, v: t.plazo || k.plazo}), fld('tasa', 'Tasa anual (%)', {t: 'number', step: '0.01', req: true, v: t.tasa || k.tasa}),
-      fld('cuota', 'Cuota mensual (USD)', {t: 'number', step: '0.01', req: true, v: t.cuota}), fld('primera', 'Fecha de la primera cuota', {t: 'date', req: true, v: t.primera}), fld('seguro', 'Seguros anuales (USD)', {t: 'number', step: '0.01', v: t.seguro || ((cv.prima || 0) + (cvi.prima || 0)) || ''}), fld('gpsAnos', 'Años de servicio GPS', {t: 'number', req: true, v: t.gpsAnos}))
-    + fileReq('arch', 'Tabla de amortización (PDF)') + fld('nota', 'Nota para el cliente', {t: 'area', v: t.nota}); }
+/* Administración: cotiza los seguros y carga los montos definitivos. Por defecto, los montos base estándar */
+function formTabla(c) { const k = VT.dec(c, 'credito') || {}, t = VT.tablaVigente(c) || {}, v = c.exp.veh || {}, b = VT.config.segurosBase || VT.CONFIG_DEF.segurosBase;
+  return `<dl class="vtdl"><div><dt>Crédito aprobado</dt><dd>${money(k.monto)} · ${esc(VT.plazoTxt(k.plazo))}</dd></div><div><dt>Precio del vehículo</dt><dd>${money(v.precio, v.moneda)}</dd></div><div><dt>Vehículo</dt><dd>${esc(nombreVeh(c.exp))} · ${v.condicion === 'NUEVO' ? '0 km' : 'usado'}</dd></div></dl>`
+    + nota('Vienen los montos base estándar. Cámbialos por la cotización de la aseguradora y publica la tabla: al concesionario se le actualiza el estado para que la revise con el cliente.')
+    + grid(fld('vida', 'Seguro de vida al año (USD)', {t: 'number', step: '0.01', min: 0, req: true, v: t.vida != null ? t.vida : b.vida}), fld('vehiculo', 'Seguro del vehículo al año (USD)', {t: 'number', step: '0.01', min: 0, req: true, v: t.vehiculo != null ? t.vehiculo : b.vehiculo}),
+      fld('monto', 'Monto financiado (USD)', {t: 'number', step: '0.01', req: true, v: t.monto || k.monto}), fld('inicial', 'Inicial (USD)', {t: 'number', step: '0.01', req: true, v: t.inicial}), fld('plazo', 'Plazo (meses)', {t: 'number', req: true, v: t.plazo || k.plazo}), fld('tasa', 'Tasa anual (%)', {t: 'number', step: '0.01', v: t.tasa || k.tasa}),
+      fld('cuota', 'Cuota mensual (USD)', {t: 'number', step: '0.01', req: true, v: t.cuota}), fld('gpsAnos', 'Años de servicio GPS', {t: 'number', v: t.gpsAnos}))
+    + fld('arch', 'Tabla de amortización (PDF, opcional)', {t: 'file', h: 'Puedes descargarla de la calculadora con los seguros definitivos'}) + fld('nota', 'Nota para el concesionario y el cliente', {t: 'area', v: t.nota}); }
 async function publicarTabla(c, o, f) { const prev = (c.tablas || []).filter(t => t.estado === 'PUBLICADA'); const v = Math.max(0, ...(c.tablas || []).map(t => t.version || 0)) + 1;
   const k = VT.dec(c, 'credito') || {}; if (k.monto && num(o.monto) > k.monto + 0.005) throw new Error('El monto financiado supera el aprobado por Crédito (' + money(k.monto) + ').');
-  await VT.subirDoc(c.id, 'TABLA_DEF', f.arch, {version: v});
+  if (k.plazo && num(o.plazo) > k.plazo) throw new Error('El plazo supera el aprobado por Crédito (' + VT.plazoTxt(k.plazo) + ').');
+  if (f.arch && f.arch.length) await VT.subirDoc(c.id, 'TABLA_DEF', f.arch, {version: v});
   for (const p of prev) await VT.expRef(c.id).collection('tablas').doc(p.id).set({estado: 'SUSTITUIDA'}, {merge: true});
-  await VT.expRef(c.id).collection('tablas').doc('v' + v).set({version: v, estado: 'PUBLICADA', monto: num(o.monto), inicial: num(o.inicial), plazo: num(o.plazo), tasa: num(o.tasa), cuota: num(o.cuota), primera: o.primera, seguro: num(o.seguro), gpsAnos: num(o.gpsAnos), nota: o.nota, por: S.actor.email, en: nowIso()});
-  await VT.evento(c.id, 'TABLA_PUBLICADA', 'Versión ' + v + ' · ' + money(o.monto) + ' · ' + o.plazo + ' meses · cuota ' + money(o.cuota)); return VT.sincronizar(c.id); }
-function formAceptar(c) { const t = VT.tablaVigente(c); if (!t) return nota('Todavía no hay tabla publicada.');
+  const vida = num(o.vida) || 0, vehiculo = num(o.vehiculo) || 0;
+  await VT.expRef(c.id).collection('tablas').doc('v' + v).set({version: v, estado: 'PUBLICADA', monto: num(o.monto), inicial: num(o.inicial), plazo: num(o.plazo), tasa: num(o.tasa), cuota: num(o.cuota), vida, vehiculo, seguro: VT.r2(vida + vehiculo), gpsAnos: num(o.gpsAnos), nota: o.nota, por: S.actor.email, en: nowIso()});
+  await VT.evento(c.id, 'TABLA_OFICIAL_PUBLICADA', 'Versión ' + v + ' · vida ' + money(vida) + ' · vehículo ' + money(vehiculo) + ' · ' + money(o.monto) + ' · ' + o.plazo + ' meses · cuota ' + money(o.cuota)); return VT.sincronizar(c.id); }
+/* el concesionario confirma la tabla oficial con el cliente (evita discrepancias de plazo) */
+function formAceptar(c) { const t = VT.tablaVigente(c); if (!t) return nota('Todavía no hay tabla oficial.');
   const cur = ((c.docs.TABLA_DEF || {}).versiones || []).slice(-1)[0];
-  return tablaHtml(t) + (cur ? `<p class="vtfiles">${cur.archivos.map((a, i) => `<button type="button" class="vtlink" data-vtdl="TABLA_DEF" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>`).join('')}</p>` : '')
-    + grid(fld('res', 'Tu respuesta', {t: 'sel', op: [['ACEPTADA', 'Acepto la tabla definitiva'], ['RECHAZADA', 'No estoy de acuerdo']]}), fld('nombre', 'Tu nombre completo', {req: true}), fld('cedula', 'Tu cédula', {req: true})) + fld('motivo', 'Si no estás de acuerdo, cuéntanos por qué', {t: 'area'}); }
-async function aceptarTabla(c, o) { const t = VT.tablaVigente(c); const p = c.exp.comprador || {};
-  if (o.res === 'RECHAZADA' && !o.motivo) throw new Error('Cuéntanos el motivo.');
-  if (p.cedula && VT.claveCedula(o.cedula) !== VT.claveCedula(p.cedula)) throw new Error('La cédula no coincide con la registrada en tu solicitud.');
-  await VT.decidir(c.id, 'aceptacion', {version: t.version, estado: o.res, nombre: o.nombre, cedula: o.cedula, motivo: o.motivo, ua: navigator.userAgent.slice(0, 200)}, 'TABLA_' + o.res, 'Versión ' + t.version + (o.motivo ? ' · ' + o.motivo : '')); return VT.sincronizar(c.id); }
+  return nota('Revisa la tabla con el cliente: monto, inicial, plazo y cuota. Si están de acuerdo, confírmala para recibir la inicial.') + tablaHtml(t) + (cur ? `<p class="vtfiles">${cur.archivos.map((a, i) => `<button type="button" class="vtlink" data-vtdl="TABLA_DEF" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>`).join('')}</p>` : '')
+    + grid(fld('res', 'Respuesta', {t: 'sel', op: [['ACEPTADA', 'El cliente vio la tabla y está de acuerdo'], ['RECHAZADA', 'El cliente no está de acuerdo']]})) + fld('motivo', 'Si no está de acuerdo, explica por qué', {t: 'area'}); }
+async function aceptarTabla(c, o) { const t = VT.tablaVigente(c);
+  if (o.res === 'RECHAZADA' && !o.motivo) throw new Error('Explica el motivo.');
+  await VT.decidir(c.id, 'aceptacion', {version: t.version, estado: o.res, motivo: o.motivo || '', confirmadoPor: S.actor.email, ua: navigator.userAgent.slice(0, 200)}, 'TABLA_' + o.res + '_POR_CONCESIONARIO', 'Versión ' + t.version + (o.motivo ? ' · ' + o.motivo : '')); return VT.sincronizar(c.id); }
+/* pago de la inicial: lo recibe el concesionario (y lo confirma él) o se paga a las cuentas de Llévatelo (lo confirma Administración) */
+function formInicialPago(c) { const t = VT.tablaVigente(c) || {};
+  if (VT.receptor(c) === 'LLEVATELO') return cuentasBox(c) + `<dl class="vtdl"><div><dt>Inicial según la tabla oficial</dt><dd>${money(t.inicial)}</dd></div></dl>` + nota('Reporta el pago hecho a Llévatelo. Administración confirmará que lo recibió.') + pagoForm('INICIAL', {monto: t.inicial}) + fileReq('comp', 'Comprobante del pago');
+  return `<dl class="vtdl"><div><dt>Inicial según la tabla oficial</dt><dd>${money(t.inicial)}</dd></div></dl>` + nota('Confirma que recibiste la inicial del cliente. Con tu confirmación sigue la venta.') + pagoForm('INICIAL', {monto: t.inicial}) + fld('comp', 'Comprobante (opcional)', {t: 'file'}); }
+async function pagoInicial(c, o, f) { if (VT.receptor(c) === 'LLEVATELO') return registrarPago(c.id, 'INICIAL', o, f, 'COMP_INICIAL', 'REPORTADO');
+  await registrarPago(c.id, 'INICIAL', o, f, 'COMP_INICIAL', 'REPORTADO');
+  return VT.decidir(c.id, 'inicial', {estado: 'CONFIRMADA', monto: num(o.monto), fecha: o.fecha, ref: o.ref, cuenta: o.medio || '', receptor: 'ALIADO'}, 'INICIAL_RECIBIDA_POR_CONCESIONARIO', money(o.monto) + ' · ref. ' + o.ref); }
+/* documentación de la venta y método de pago (de los registrados en la cuenta maestra del concesionario) */
+async function metodosOrg(orgId) { try { const s = await VT.db.collection('vta_org').doc(orgId).get(); return (s.exists && s.data().metodosPago) || []; } catch (e) { return []; } }
+function formVenta(c) { const fal = VT.faltanVenta(c).filter(x => !/Método de pago/.test(x.t)), ms = S.metodos || [], cur = c.exp.metodoPago || {};
+  return (fal.length ? sec('Te falta cargar', `<ul class="vtchk">${fal.map(x => `<li><i></i><span>${esc(x.t)}</span></li>`).join('')}</ul><p class="vtmut">Los documentos se cargan en la pestaña Documentos; la ubicación y los datos de quien sale en el título, en la pestaña Datos.</p>`) : nota('La documentación de la venta está completa.', 'ok'))
+    + sec('¿Cómo quieres recibir el pago del vehículo?', ms.length ? fld('metodo', 'Método de pago registrado', {t: 'sel', req: true, v: cur.id || '', op: [['', 'Elegir…']].concat(ms.map(m => [m.id, [m.tipo, m.banco, m.cuenta].filter(Boolean).join(' · ')]))})
+      : nota('Tu cuenta maestra todavía no tiene métodos de pago. La cuenta titular los registra en «Mi concesionario».', 'warn')) + '<p class="vtmut">Solo aparecen los métodos registrados en la cuenta maestra. Para usar otro, pídele a la cuenta titular que lo registre en «Mi concesionario».</p>'; }
+async function guardarVenta(c, o) { const m = (S.metodos || []).find(x => x.id === o.metodo); if (!m) throw new Error('Elige el método de pago.');
+  await VT.actualizarExp(c.id, {metodoPago: {id: m.id, tipo: m.tipo || '', banco: m.banco || '', titular: m.titular || '', doc: m.doc || '', cuenta: m.cuenta || ''}}, 'Método de pago del vehículo'); }
 const TXT_DECL = {ORIGEN: 'Declaro bajo fe de juramento que los fondos con los que pagaré la inicial y las cuotas de este financiamiento provienen de actividades lícitas, y que no guardan relación con legitimación de capitales, financiamiento al terrorismo ni otros delitos.',
   DATOS: 'Autorizo a Llévatelo a tratar mis datos personales y los documentos que entrego para evaluar, formalizar y administrar este financiamiento, y a compartirlos con las aseguradoras, el proveedor de GPS y la notaría solo para ese fin.',
   DIVISAS: 'Declaro que conozco y acepto que las obligaciones de este financiamiento se pagan en dólares de los Estados Unidos de América.'};
@@ -656,24 +684,29 @@ async function cargarFotos(v) { const box = document.querySelector('[data-vtfoto
   for (const p of (v.fotos || []).slice(0, 8)) { try { const u = await VT.verFoto(p); const im = document.createElement('img'); im.src = u; im.alt = 'Foto del vehículo'; box.appendChild(im); } catch (e) {} } }
 
 /* ---------- configuración y pendientes ---------- */
-function vistaCfg() { const c = VT.config, dep = c.deptEmails || {}, pr = c.proveedores || {}, en = c.entrega || {};
+function vistaCfg() { const c = VT.config, dep = c.deptEmails || {}, b = c.segurosBase || VT.CONFIG_DEF.segurosBase;
   return `<form class="vtcfg" id="vtcfg">${sec('Correos', fld('sandbox', 'Modo prueba: todos los avisos van solo al correo de prueba', {t: 'chk', v: c.sandbox}) + fld('sandboxEmail', 'Correo de prueba', {t: 'email', v: c.sandboxEmail}) + grid(...['CREDITO', 'COMERCIAL', 'FINANZAS', 'ADMIN', 'LEGAL', 'MERCADEO', 'OPERACIONES', 'COBRANZA'].map(r => fld('dep_' + r, R[r], {v: (dep[r] || []).join(', '), ph: 'correo@llevatelo.com.ve', h: 'Separa varios con coma'}))))}
-    ${sec('Proveedores', grid(fld('seg_nombre', 'Seguros: empresa', {v: (pr.SEGUROS || {}).nombre}), fld('seg_contacto', 'Seguros: contacto', {v: (pr.SEGUROS || {}).contacto}), fld('seg_email', 'Seguros: correo', {t: 'email', v: (pr.SEGUROS || {}).email}), fld('trk_nombre', 'Tracker GPS: empresa', {v: (pr.TRACKER || {}).nombre}), fld('trk_contacto', 'Tracker GPS: contacto', {v: (pr.TRACKER || {}).contacto}), fld('trk_email', 'Tracker GPS: correo', {t: 'email', v: (pr.TRACKER || {}).email})))}
-    ${sec('Reglas del flujo', fld('reqKyc', 'Exigir KYC completo antes de enviar a Crédito', {t: 'chk', v: (c.envioCredito || {}).requiereKyc}) + fld('reqDecl', 'Exigir declaraciones firmadas antes de enviar a Crédito', {t: 'chk', v: (c.envioCredito || {}).requiereDeclaraciones})
-      + grid(fld('aceptacion', 'Aceptación de la tabla', {t: 'sel', v: c.aceptacion, op: [['expresa', 'Expresa del cliente'], ['por_pago', 'Se entiende aceptada con el pago de la inicial']]}), fld('autorizaLiquidacion', 'Autoriza la liquidación', {t: 'sel', v: c.autorizaLiquidacion, op: [['FINANZAS', 'Finanzas'], ['ADMIN', 'Administración']]}))
-      + fld('liqFirma', 'La liquidación se autoriza después de la firma', {t: 'chk', v: c.liquidacionTrasFirma}))}
-    ${sec('Requisitos para liberar la entrega', [['inicial', 'Inicial recibida'], ['gps', 'GPS instalado'], ['seguro', 'Seguro listo'], ['firma', 'Firma de Legal'], ['material', 'Carpeta y material POP'], ['usados', 'Certicar, INTT y Tu Gruero (usados)'], ['liquidacion', 'Liquidación al concesionario']].map(([k, t]) => fld('ent_' + k, t, {t: 'chk', v: k === 'liquidacion' ? !!en[k] : en[k] !== false})).join(''))}
-    ${sec('Apoderados de Legal', fld('apoderados', 'Uno por línea: Nombre | correo | ciudad', {t: 'area', rows: 4, v: (c.apoderados || []).map(a => [a.nombre, a.email, a.ciudad].join(' | ')).join('\n')}))}
+    ${sec('Montos base de los seguros (al año)', grid(fld('baseVida', 'Seguro de vida (USD)', {t: 'number', step: '0.01', v: b.vida}), fld('baseVeh', 'Seguro del vehículo (USD)', {t: 'number', step: '0.01', v: b.vehiculo})) + '<p class="vtmut">Son los montos estándar con los que trabajan los concesionarios. Administración los cambia en cada venta por la cotización definitiva.</p>')}
+    ${sec('Cuentas de Llévatelo para la inicial', fld('cuentas', 'Las ve el concesionario cuando la inicial se paga a Llévatelo', {t: 'area', rows: 4, v: c.cuentasLlevatelo || ''}))}
+    ${sec('Reglas del flujo', fld('reqKyc', 'Exigir KYC completo antes de enviar a Crédito', {t: 'chk', v: (c.envioCredito || {}).requiereKyc}) + fld('reqDecl', 'Exigir declaraciones firmadas antes de enviar a Crédito', {t: 'chk', v: (c.envioCredito || {}).requiereDeclaraciones}))}
     <div class="vtfoot"><button class="vtb" type="submit">Guardar configuración</button></div></form>`; }
 async function guardarCfg(f) { const {o} = datosForm(f); const lista = s => String(s || '').split(/[,;\s]+/).map(x => x.trim().toLowerCase()).filter(x => /^[^@]+@[^@]+\.[^@]+$/.test(x));
-  const cfg = {sandbox: !!o.sandbox, sandboxEmail: o.sandboxEmail, deptEmails: {}, proveedores: {SEGUROS: {nombre: o.seg_nombre, contacto: o.seg_contacto, email: (o.seg_email || '').toLowerCase()}, TRACKER: {nombre: o.trk_nombre, contacto: o.trk_contacto, email: (o.trk_email || '').toLowerCase()}},
-    envioCredito: {requiereKyc: !!o.reqKyc, requiereDeclaraciones: !!o.reqDecl}, aceptacion: o.aceptacion, autorizaLiquidacion: o.autorizaLiquidacion, liquidacionTrasFirma: !!o.liqFirma,
-    entrega: {inicial: !!o.ent_inicial, gps: !!o.ent_gps, seguro: !!o.ent_seguro, firma: !!o.ent_firma, material: !!o.ent_material, usados: !!o.ent_usados, liquidacion: !!o.ent_liquidacion},
-    apoderados: String(o.apoderados || '').split('\n').map(l => l.split('|').map(x => x.trim())).filter(x => x[0]).map(([nombre, email, ciudad]) => ({nombre, email: (email || '').toLowerCase(), ciudad: ciudad || ''})), urlBase: VT.CONFIG_DEF.urlBase, actualizadoPor: S.actor.email, actualizado: nowIso()};
+  const cfg = {sandbox: !!o.sandbox, sandboxEmail: o.sandboxEmail, deptEmails: {}, proveedores: VT.config.proveedores || VT.CONFIG_DEF.proveedores,
+    envioCredito: {requiereKyc: !!o.reqKyc, requiereDeclaraciones: !!o.reqDecl}, segurosBase: {vida: num(o.baseVida) || 0, vehiculo: num(o.baseVeh) || 0}, cuentasLlevatelo: String(o.cuentas || '').slice(0, 1500),
+    urlBase: VT.CONFIG_DEF.urlBase, actualizadoPor: S.actor.email, actualizado: nowIso()};
   ['CREDITO', 'COMERCIAL', 'FINANZAS', 'ADMIN', 'LEGAL', 'MERCADEO', 'OPERACIONES', 'COBRANZA'].forEach(r => cfg.deptEmails[r] = lista(o['dep_' + r]));
-  await VT.db.collection('vta_config').doc('general').set(cfg); await VT.cargarConfig(); toast('Configuración guardada.'); pintar(); }
+  await VT.db.collection('vta_config').doc('general').set(cfg, {merge: true}); await VT.cargarConfig(); toast('Configuración guardada.'); pintar(); }
+/* lista oficial de firmantes de Grupo Llévatelo (la mantiene Legal) */
+function vistaFirm() { const fs = VT.config.firmantes || [];
+  return `<form class="vtcfg" id="vtfirm"><p class="vtmut">Firmantes por parte de Grupo Llévatelo. Cuando Legal programa una firma, elige el firmante y le llega un correo con la fecha, la hora y la notaría.</p>
+    ${fs.concat([{}]).map((x, i) => sec(x.nombre ? x.nombre : 'Nuevo firmante', grid(fld('n_' + i, 'Nombre completo', {v: x.nombre}), fld('c_' + i, 'Cédula', {v: x.cedula}), fld('e_' + i, 'Correo', {t: 'email', v: x.email})) + (x.nombre ? fld('x_' + i, 'Quitar de la lista', {t: 'chk'}) : ''))).join('')}
+    <div class="vtfoot"><button class="vtb" type="submit">Guardar firmantes</button></div></form>`; }
+async function guardarFirm(f) { const {o} = datosForm(f), out = [];
+  for (let i = 0; o['n_' + i] !== undefined; i++) { if (o['x_' + i] || !o['n_' + i]) continue; const em = String(o['e_' + i] || '').toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw new Error('Revisa el correo de ' + o['n_' + i] + '.'); out.push({nombre: o['n_' + i], cedula: o['c_' + i] || '', email: em}); }
+  await VT.db.collection('vta_config').doc('firmantes').set({lista: out, actualizadoPor: S.actor.email, actualizado: nowIso()}); await VT.cargarConfig(); toast('Firmantes guardados.'); pintar(); }
 function vistaPend() { const st = (S.pend || {}).items || {};
-  return `<p class="vtmut">Decisiones abiertas del proceso de ventas. Mientras no se definan, la plataforma usa un registro manual y lo marca como «Por definir».</p><ul class="vttl">${VT.PENDIENTES_DEF.map(([r, t], i) => { const x = st[i] || {}; return `<li><div class="vtrm"><b>${esc(t)}</b><small>Responsable: ${esc(R[r] || r)}${x.nota ? ' · ' + esc(x.nota) : ''}${x.por ? ' · ' + esc(x.por) + ', ' + esc(fh(x.en)) : ''}</small></div>${chip(x.estado === 'DEFINIDO' ? 'COMPLETADA' : 'PENDIENTE', x.estado === 'DEFINIDO' ? 'Definido' : 'Por definir')}${S.actor.super || misRoles().includes(r) || misRoles().includes('ADMIN') ? `<button class="vtb o sm" data-vtpend="${i}">Actualizar</button>` : ''}</li>`; }).join('')}</ul>`; }
+  return `<p class="vtmut">Decisiones abiertas del proceso de ventas. Mientras no se definan, la plataforma usa un registro manual y lo marca como «Por definir».</p><ul class="vttl">${VT.PENDIENTES_DEF.map(([r, t, dd], i) => { const x = Object.assign(dd ? {estado: 'DEFINIDO', nota: dd, por: 'Reunión con Luis Neves', en: '2026-12-29T21:23:00Z'} : {}, st[i] || {}); return `<li><div class="vtrm"><b>${esc(t)}</b><small>Responsable: ${esc(R[r] || r)}${x.nota ? ' · ' + esc(x.nota) : ''}${x.por ? ' · ' + esc(x.por) + ', ' + esc(fh(x.en)) : ''}</small></div>${chip(x.estado === 'DEFINIDO' ? 'COMPLETADA' : 'PENDIENTE', x.estado === 'DEFINIDO' ? 'Definido' : 'Por definir')}${S.actor.super || misRoles().includes(r) || misRoles().includes('ADMIN') ? `<button class="vtb o sm" data-vtpend="${i}">Actualizar</button>` : ''}</li>`; }).join('')}</ul>`; }
 
 /* ---------- eventos ---------- */
 document.addEventListener('click', async e => {
@@ -696,6 +729,7 @@ document.addEventListener('click', async e => {
   if (!S.c && !d.vtdl) return;
   const c = S.c;
   if (d.vtacc) { const t = S.R[d.vtacc]; const a = ACC[accKey(d.vtacc)]; if (!t || !a) return;
+    if (d.vtacc === 'D02') S.metodos = await metodosOrg(c.exp.orgId);
     modal(a.t || t.nombre, a.form(c, t), async (o, f) => { await a.run(c, o, f, t); await trasAccion(c.id); }, {ok: a.ok}); return; }
   if (d.vtup) { const tipo = d.vtup; modal(VT.DOC[tipo].nombre, formSubir(tipo), async (o, f) => { await VT.subirDoc(c.id, tipo, f.arch, {nota: o.nota}); await trasAccion(c.id); }, {ok: 'Cargar'}); return; }
   if (d.vtrev) { const tipo = d.vtrev; modal('Revisar documento', formRevisar(c, tipo), async o => { await VT.revisarDoc(c.id, tipo, o.res === 'ok', o.obs); await trasAccion(c.id); }); return; }
@@ -717,7 +751,7 @@ document.addEventListener('change', e => { const t = e.target; if (!S) return;
   if (t.name === 'origen' && t.closest('form')) { const x = t.closest('form').querySelector('[data-vtter]'); if (x) x.hidden = t.value !== 'tercero'; }
   if (t.id === 'vtforg') { S.fOrg = t.value; pintar(); } });
 document.addEventListener('input', e => { if (e.target.id === 'vtq' && S) { S.q = e.target.value; pintar(); } });
-document.addEventListener('submit', async e => { if (e.target.id !== 'vtcfg') return; e.preventDefault(); try { await guardarCfg(e.target); } catch (x) { toast(x.message); } });
+document.addEventListener('submit', async e => { if (e.target.id !== 'vtcfg' && e.target.id !== 'vtfirm') return; e.preventDefault(); try { if (e.target.id === 'vtfirm') await guardarFirm(e.target); else await guardarCfg(e.target); } catch (x) { toast(x.message); } });
 U.abrir = id => abrirExp(id);
 U.estado = () => S;
 })();

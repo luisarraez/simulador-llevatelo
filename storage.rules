@@ -9,7 +9,7 @@ service firebase.storage {
     function sup() { return dom() && email() == 'luis@llevatelo.com.ve'; }
     function perfil() { return fs(/cyc_perfiles/$(email())); }
     function mod(m) { return sup() || (dom() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && (perfil().superadmin == true || m in perfil().modulos)); }
-    function interno() { return sup() || (dom() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && (perfil().superadmin == true || perfil().modulos.hasAny(['cobranza', 'credito', 'admin', 'finanzas', 'comercial', 'legal', 'mercadeo', 'operaciones']))); }
+    function interno() { return sup() || (dom() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && (perfil().superadmin == true || perfil().modulos.hasAny(['cobranza', 'credito', 'admin', 'finanzas', 'comercial', 'legal', 'mercadeo', 'operaciones', 'aliados']))); }
     function aliado() { return request.auth != null && existe(/dealers/$(request.auth.uid)) && fs(/dealers/$(request.auth.uid)).estado == 'aprobado'; }
     function exp(e) { return fs(/vta_exp/$(e)); }
     function org() { return fs(/dealers/$(request.auth.uid)).get('orgId', request.auth.uid); }
@@ -20,6 +20,8 @@ service firebase.storage {
       || (request.auth.token.email is string && request.auth.token.email_verified == true && exp(e).clienteEmail == email())); }
     function grantDe(e) { return request.auth != null && existe(/vta_grant/$(request.auth.uid)) && fs(/vta_grant/$(request.auth.uid)).exp == e && request.time.toMillis() < fs(/vta_grant/$(request.auth.uid)).venceMs; }
     function archivo() { return request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('application/pdf|image/(jpeg|png|webp|heic|heif)'); }
+    // fotos y videos de la entrega (opcionales, los sube el concesionario)
+    function archivoEntrega() { return request.resource.size < 200 * 1024 * 1024 && request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif)|video/(mp4|quicktime|webm|3gpp)'); }
     function visible(e, t, quien) { return existe(/vta_exp/$(e)/docs/$(t)) && quien in fs(/vta_exp/$(e)/docs/$(t)).vis; }
 
     match /ventas/{e}/prov/{u}/{f} {
@@ -29,7 +31,7 @@ service firebase.storage {
     match /ventas/{e}/{t}/{f} {
       allow read: if interno() || (aliadoDe(e) && visible(e, t, 'ALIADO')) || (clienteDe(e) && visible(e, t, 'CLIENTE'))
         || (grantDe(e) && t in fs(/vta_grant/$(request.auth.uid)).tipos);
-      allow create: if archivo() && (interno() || aliadoDe(e) || clienteDe(e));
+      allow create: if (archivo() || (t == 'FOTO_ENTREGA' && archivoEntrega())) && (interno() || aliadoDe(e) || clienteDe(e));
     }
     match /veh/{v}/docs/{f} {
       allow read: if interno() || (aliado() && fs(/vta_veh/$(v)).orgId == org());

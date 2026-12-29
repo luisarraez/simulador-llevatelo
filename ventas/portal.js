@@ -331,8 +331,20 @@ function vPerfil() { const o = S.org || {}, d = S.dealer || {};
       ${S.adm ? '' : `<form class="pt-card" id="ptpass" novalidate><h2>Seguridad de la cuenta</h2><div class="pt-g"><label class="pt-f"><span>Contraseña actual</span><input name="actual" type="password" autocomplete="current-password"></label><label class="pt-f"><span>Nueva contraseña</span><input name="nueva" type="password" autocomplete="new-password" minlength="8"></label><label class="pt-f"><span>Confirmar nueva</span><input name="nueva2" type="password" autocomplete="new-password"></label></div>
       <div class="pt-formfoot"><button class="pt-btn sec" type="submit">Cambiar contraseña</button></div></form>`}</div>
     <div><section class="pt-card"><h2>Recaudos corporativos</h2><p class="pt-mut">Expediente legal de tu concesionario en Llévatelo. Carga los pendientes o vuelve a subir los que te observen.</p><div id="ptrec" class="pt-recs"><p class="pt-mut">Cargando…</p></div></section>
-      <section class="pt-card"><h2>Condiciones con Llévatelo</h2><dl class="pt-dl"><div><dt>Tipo de aliado</dt><dd>${o.tipo === 'A' ? 'Tipo A · Nuevos y usados' : 'Tipo B · Usados multimarca'}</dd></div><div><dt>Comisión de Llévatelo</dt><dd>3% (igual para todos los aliados)</dd></div><div><dt>Correo de acceso</dt><dd>${esc(S.orgEmail)}</dd></div></dl><p class="pt-mut">Estas condiciones las define Llévatelo. Si necesitas cambiarlas, escríbele a tu contacto comercial.</p></section></div></div>`;
+      <section class="pt-card"><h2>Condiciones con Llévatelo</h2><dl class="pt-dl"><div><dt>Tipo de aliado</dt><dd>${o.tipo === 'A' ? 'Tipo A · Nuevos y usados' : 'Tipo B · Usados multimarca'}</dd></div><div><dt>Comisión de Llévatelo</dt><dd>3% (igual para todos los aliados)</dd></div><div><dt>Correo de acceso</dt><dd>${esc(S.orgEmail)}</dd></div></dl><p class="pt-mut">Estas condiciones las define Llévatelo. Si necesitas cambiarlas, escríbele a tu contacto comercial.</p></section>
+      ${vMetodos()}</div></div>`;
 }
+/* métodos de pago de la cuenta maestra: en cada venta solo se elige uno de estos (no se cambian por venta) */
+const MP_TIPOS = ['Transferencia en bolívares', 'Transferencia en dólares', 'Zelle', 'USDT', 'Efectivo', 'Otro'];
+function vMetodos() { const ms = ((S.org || {}).metodosPago || []).concat([{}]);
+  return `<form class="pt-card" id="ptpagos" novalidate><h2>Métodos de pago para recibir de Llévatelo</h2><p class="pt-mut">Aquí registras dónde te paga Llévatelo los vehículos vendidos. En cada venta tú o tus asesores solo eligen uno de estos métodos; si necesitas otro, regístralo aquí.</p>
+    ${ms.map((m, i) => `<div class="pt-g" style="border-top:1px solid var(--pl);padding-top:12px;margin-top:12px"><input type="hidden" name="id_${i}" value="${esc(m.id || '')}">
+      <label class="pt-f"><span>Tipo</span><select name="tipo_${i}"><option value="">${m.id ? 'Quitar este método' : 'Agregar un método…'}</option>${MP_TIPOS.map(t => `<option${t === m.tipo ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      <label class="pt-f"><span>Banco o red</span><input name="banco_${i}" value="${esc(m.banco || '')}" maxlength="80" placeholder="Banesco, Zelle, Tron (TRC20)…"></label>
+      <label class="pt-f"><span>Titular</span><input name="titular_${i}" value="${esc(m.titular || '')}" maxlength="120"></label>
+      <label class="pt-f"><span>Cédula o RIF del titular</span><input name="doc_${i}" value="${esc(m.doc || '')}" maxlength="30"></label>
+      <label class="pt-f w"><span>Número de cuenta, correo, teléfono o wallet</span><input name="cuenta_${i}" value="${esc(m.cuenta || '')}" maxlength="160"></label></div>`).join('')}
+    <div class="pt-formfoot"><button class="pt-btn" type="submit">Guardar métodos de pago</button></div></form>`; }
 async function cargarRecaudos() { const box = document.getElementById('ptrec'); if (!box) return; let docs = {};
   try { const s = await db.collection('vta_org').doc(S.uid).collection('recaudos').get(); s.forEach(d => { docs[d.id] = d.data(); }); } catch (e) {}
   const EST = {CARGADO: ['En revisión', 'amber'], VALIDADO: ['Validado', 'green'], OBSERVADO: ['Observado', 'red']};
@@ -430,6 +442,10 @@ document.addEventListener('submit', async e => { if (!S) return; const f = e.tar
       for (const k of ['logo', 'banner']) { const file = f.elements[k].files[0]; if (!file) continue; const max = k === 'logo' ? 5 : 10; if (file.size > max * 1048576) throw new Error('El ' + k + ' pesa más de ' + max + ' MB.');
         const path = 'pub/org-' + S.uid + '/' + k + '-' + Date.now() + '.' + (file.type.split('/')[1] || 'jpg'); await st.ref(path).put(file, {contentType: file.type}); o[k + 'Path'] = path; o[k + 'Url'] = VT.urlPublica(path); }
       o.actualizado = nowIso(); await db.collection('vta_org').doc(S.uid).set(o, {merge: true}); aviso('Perfil del concesionario actualizado.'); } catch (x) { aviso(x.message); } return; }
+  if (f.id === 'ptpagos') { e.preventDefault(); const fd = new FormData(f), out = [];
+    for (let i = 0; fd.has('tipo_' + i); i++) { const g = k => String(fd.get(k + '_' + i) || '').trim(); if (!g('tipo')) continue; if (!g('cuenta')) return aviso('Indica la cuenta, correo o wallet del método ' + g('tipo') + '.');
+      out.push({id: g('id') || ('mp' + Date.now().toString(36) + i), tipo: g('tipo'), banco: g('banco'), titular: g('titular'), doc: g('doc'), cuenta: g('cuenta')}); }
+    try { await db.collection('vta_org').doc(S.uid).set({metodosPago: out, actualizado: nowIso()}, {merge: true}); S.org = Object.assign({}, S.org || {}, {metodosPago: out}); pintar(); aviso('Métodos de pago guardados.'); } catch (x) { aviso(x.code === 'permission-denied' ? 'Solo la cuenta titular puede cambiar los métodos de pago.' : x.message); } return; }
   if (f.id === 'ptpass') { e.preventDefault(); const a = f.actual.value, n1 = f.nueva.value, n2 = f.nueva2.value;
     if (n1.length < 8) return aviso('La nueva contraseña debe tener al menos 8 caracteres.'); if (n1 !== n2) return aviso('Las nuevas contraseñas no coinciden.');
     try { const u = fb.auth().currentUser; await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, a)); await u.updatePassword(n1); f.reset(); aviso('Contraseña actualizada.'); }
