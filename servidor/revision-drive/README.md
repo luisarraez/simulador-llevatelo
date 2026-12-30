@@ -22,6 +22,12 @@ Lee la hoja contable de Llévatelo (Google Sheets) y la refleja en el Centro de 
 - `preview` (por defecto): no cambia créditos ni pagos. Guarda el plan en `cyc_tec/revision_drive`, que se ve en el Centro de Gestión, módulo **Tecnología**.
 - `live`: aplica el plan y deja el resumen en `cyc_config/drive`, que se ve en el dashboard de Cobranza. Se activa con la variable de repositorio `REVISION_DRIVE_MODO=live`. También se puede lanzar a mano en modo `live`.
 
+## Flota y partidas de alquiler
+
+En los dos modos, el programa también copia a `alq_config/flota` los vehículos del inventario del balance general (en reacondicionamiento, listos para la venta y en tránsito), sin costos. Es la flota del módulo **Alquiler**. La lectura está en `alquiler/alq-core.js` (`flotaDe`), la misma que usa el Centro de Gestión. Si la lectura sale vacía o con menos de la mitad de los carros, se conserva la anterior.
+
+También copia a `alq_config/partidas` las filas con acción `ALQUILER` de RESULTADOS, con el ingreso de CAJA Y BANCO donde entró el dinero (`partidasDe`). Administración las usa para conciliar las órdenes.
+
 ## Reglas
 
 1. Un pago registrado en la hoja contable ya está conciliado. Queda con `historico:true` y el monto contable.

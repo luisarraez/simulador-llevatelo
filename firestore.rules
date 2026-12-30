@@ -148,7 +148,7 @@ service cloud.firestore {
     function cycAlguno(l) { return cycSuper() || (cycHas() && cycP().activo == true && cycP().modulos is list && cycP().modulos.hasAny(l) && !cycExc()); }
     function cycOper() { return cycAlguno(['cobranza', 'credito', 'admin', 'finanzas']); }
     function cycCob() { return cycMod('cobranza') || cycMod('admin'); }
-    function cycModsOk(l) { return l is list && l.size() <= 10 && l.toSet().difference(['cobranza', 'credito', 'admin', 'finanzas', 'cumplimiento', 'comercial', 'legal', 'mercadeo', 'operaciones', 'aliados', 'tecnologia'].toSet()).size() == 0; }
+    function cycModsOk(l) { return l is list && l.size() <= 14 && l.toSet().difference(['cobranza', 'credito', 'admin', 'finanzas', 'cumplimiento', 'comercial', 'legal', 'mercadeo', 'operaciones', 'aliados', 'alquiler', 'tecnologia'].toSet()).size() == 0; }
 
     match /cyc_perfiles/{e} {
       allow read: if cycActivo() || (cycCorp() && e == email());
@@ -436,6 +436,44 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/vta_tokens/$(request.resource.data.tok)).data.venceMs == request.resource.data.venceMs
         && get(/databases/$(database)/documents/vta_tokens/$(request.resource.data.tok)).data.revocado == false
         && request.time.toMillis() < request.resource.data.venceMs;
+    }
+
+    // ===================== ALQUILER (alq_) =====================
+    // Alquiler carga las órdenes; Administración las concilia con las partidas contables. La flota sale del balance general.
+    function alq() { return cycAlguno(['alquiler']); }
+    function alqVe() { return cycAlguno(['alquiler', 'admin', 'finanzas']); }
+    match /alq_config/{k} {
+      allow read: if alqVe();
+      // flota y partidas: las escribe el servidor (IAM) o quien ve Finanzas, siempre desde contabilidad; contador: correlativo de órdenes
+      allow write: if (k == 'flota' && cycMod('finanzas') && onlyKeys(request.resource.data, ['vehiculos', 'en', 'por']) && request.resource.data.vehiculos is list && request.resource.data.por == email())
+        || (k == 'partidas' && cycMod('finanzas') && onlyKeys(request.resource.data, ['lista', 'en', 'por']) && request.resource.data.lista is list && request.resource.data.por == email())
+        || (k == 'contador' && alq() && onlyKeys(request.resource.data, ['orden']) && request.resource.data.orden == (resource == null ? 1 : resource.data.orden + 1));
+    }
+    match /alq_veh/{v} {
+      allow read: if alqVe();
+      allow create, update: if alq();
+      allow delete: if false;
+    }
+    match /alq_ord/{o} {
+      allow read: if alqVe();
+      allow create: if alq() && request.resource.data.por == email() && request.resource.data.estado == 'reservada' && request.resource.data.cobros.size() == 0
+        && request.resource.data.tarifa is int && request.resource.data.tarifa > 0 && request.resource.data.com is int && request.resource.data.com >= 0 && request.resource.data.com <= 10000;
+      // Alquiler no toca los cobros ni las condiciones pactadas, y una orden cerrada o no concretada queda fija. Administración solo concilia.
+      allow update: if (alq() && resource.data.estado in ['reservada', 'activa'] && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['n', 'veh', 'snap', 'tarifa', 'com', 'aliado', 'creado', 'por', 'cobros']))
+        || (cycMod('admin') && resource.data.estado in ['activa', 'cerrada'] && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cobros', 'en']));
+      allow delete: if false;
+    }
+    // Conciliación: id = partida contable, para que cada partida se use una sola vez
+    match /alq_conc/{p} {
+      allow read: if alqVe();
+      allow create, update: if cycMod('admin') && request.resource.data.por == email() && request.resource.data.estado in ['activa', 'deshecha'] && request.resource.data.partida.k == p
+        && request.resource.data.partida.monto is int && request.resource.data.partida.monto > 0 && (resource == null || resource.data.estado != request.resource.data.estado);
+      allow delete: if false;
+    }
+    match /alq_aliados/{a} {
+      allow read: if alqVe();
+      allow create, update: if alq();
+      allow delete: if false;
     }
 
     // Todo lo demás, cerrado

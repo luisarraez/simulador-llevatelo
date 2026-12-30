@@ -62,6 +62,7 @@ function calc(c){
 
 function kpis(){
   if(S.role==='aliados'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Aliados · concesionarios, cuentas y propuestas del simulador';return}
+  if(S.role==='alquiler'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Alquiler · flota, reservas, entregas y cuentas por cobrar';return}
   if(S.role==='tecnologia'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Tecnología · procesos automáticos del servidor';return}
   if(soloLim()){$('kpis').innerHTML='';$('npend').hidden=true;if(S.mods.includes('cumplimiento')){const n=anList().length;$('sub').textContent='Cumplimiento · '+n+' '+(n===1?'solicitud':'solicitudes')}else $('sub').textContent=S.role==='aliados'?'Aliados':'Ventas';return}
   let v=0,nv=0,m=0;S.cred.forEach(c=>{const k=calc(c);v+=k.venc;if(k.venc>0.005)nv++;m+=k.mes});
@@ -88,8 +89,8 @@ function who(){
   {const sg=w.querySelector('.seg'),on=sg&&sg.querySelector('[aria-checked=true]');if(on&&sg.scrollWidth>sg.clientWidth)sg.scrollLeft=Math.max(0,on.offsetLeft-sg.offsetLeft-(sg.clientWidth-on.offsetWidth)/2)}
 }
 
-const VIS={cobranza:['dash','intel','cartera','pagos','ventas','reporte'],credito:['credito','ventas','intel','cartera'],admin:['dash','intel','cartera','pagos','credito','ventas','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','ventas','reporte'],cumplimiento:['cumplimiento'],comercial:['ventas'],legal:['ventas'],mercadeo:['ventas'],operaciones:['ventas'],aliados:['aliados'],tecnologia:['tec']};
-const INICIO={cobranza:'cartera',credito:'credito',admin:'cartera',finanzas:'finanzas',cumplimiento:'cumplimiento',comercial:'ventas',legal:'ventas',mercadeo:'ventas',operaciones:'ventas',aliados:'aliados',tecnologia:'tec'};
+const VIS={cobranza:['dash','intel','cartera','pagos','ventas','reporte'],credito:['credito','ventas','intel','cartera'],admin:['dash','intel','cartera','pagos','credito','ventas','alquiler','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','ventas','reporte'],cumplimiento:['cumplimiento'],comercial:['ventas'],legal:['ventas'],mercadeo:['ventas'],operaciones:['ventas'],aliados:['aliados'],alquiler:['alquiler'],tecnologia:['tec']};
+const INICIO={cobranza:'cartera',credito:'credito',admin:'cartera',finanzas:'finanzas',cumplimiento:'cumplimiento',comercial:'ventas',legal:'ventas',mercadeo:'ventas',operaciones:'ventas',aliados:'aliados',alquiler:'alquiler',tecnologia:'tec'};
 const canScore=()=>(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const GRUPOS=[['venc','Vencidos','var(--red)'],['semana','Vencen en los próximos 7 días','#e0a100'],['luego','Al día','var(--green)'],['pagado','Liquidados','var(--green)'],['sin','Sin plan de cuotas','#9aa0b8']];
 const FILTROS=[['todos','Todos',()=>true],['venc','Vencidos',r=>r.k.grp==='venc'],['singes','Vencidos sin gestión',r=>!!(r.sg&&r.sg.alerta)],['prev','Preventiva',r=>!!r.pv],['legal','Para Legal',r=>!!(r.lg&&!r.lg.ref)],['semana','Esta semana',r=>r.k.grp==='semana'],['prom','Con promesa',r=>!!r.k.prom],['val','Pendiente de registro',r=>r.k.porVal>0],['sinplan','Sin plan de cuotas',r=>r.k.grp==='sin'],['liq','Liquidados',r=>r.k.grp==='pagado'],['ce','Cobro especial',r=>r.c.ce],['vegas','Cartera Vegas',r=>r.c.origen==='Vegas'],['llev','Llévatelo',r=>r.c.origen==='Llévatelo']];
@@ -209,6 +210,13 @@ function ventasMontar(){
   VTUI.montar($('vtroot'),{modo:'interno',firebase,actor:{tipo:'interno',email:S.uid,uid:S.uid,nombre:(S.me||{}).nombre||S.uid,roles,super:!!S.super,rolActivo:(VT.MOD_ROLES[S.role]||[])[0]||''}});
 }
 
+/* ===== Alquiler: el módulo vive en alquiler/alq-core.js y alquiler/alq-ui.js; aquí solo se monta ===== */
+function alquilerMontar(){if(window.VTUI&&$('vtroot'))VTUI.desmontar();
+  if(!window.ALQ){$('main').innerHTML='<div class="empty"><b>Alquiler no cargó</b>Recarga la página.</div>';return}
+  const pm={operar:S.super||S.mods.includes('alquiler'),concilia:S.super||S.mods.includes('admin')};
+  if($('alqroot')){ALQ.modo(pm);return}
+  ALQ.montar($('main'),{firebase,email:S.uid,usd,toast,open,close,logo:'logo.png',vista:S.role==='admin'?'conciliacion':'',...pm})}
+
 /* ===== Tecnología: revisión contable en el servidor (GitHub Actions). Solo lectura: el programa escribe cyc_tec/revision_drive en cada ejecución. ===== */
 const TEC={d:null,un:null,err:''};
 function tecMontar(){if(window.VTUI&&$('vtroot'))VTUI.desmontar();
@@ -307,6 +315,7 @@ function render(){
   const a=document.activeElement,aid=a&&a.id,pos=a&&a.selectionStart;
   if(S.tab==='aliados'){aliadosMontar();return}
   if(S.tab==='tec'){tecMontar();return}
+  if(S.tab==='alquiler'){alquilerMontar();return}
   if(S.tab==='ventas'){ventasMontar();return}
   if(window.VTUI&&$('vtroot'))VTUI.desmontar();
   $('main').innerHTML=ro+(S.tab==='dash'?dash():S.tab==='intel'?intel():S.tab==='cartera'?cartera():S.tab==='pagos'?pagos():S.tab==='finanzas'?finanzas():S.tab==='credito'?credito():S.tab==='cumplimiento'?cumplimiento():S.tab==='equipo'?equipo():reporte());
@@ -688,7 +697,7 @@ function creditoScore(){
 const canDocs=()=>S.super||(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const soloCump=()=>!S.super&&S.mods.length===1&&S.mods[0]==='cumplimiento';
 /* Perfiles sin acceso a la cartera (Cumplimiento y las áreas de Ventas) no leen créditos, pagos ni gestiones. */
-const MODS_LIM=['cumplimiento','comercial','legal','mercadeo','operaciones','aliados','tecnologia'];
+const MODS_LIM=['cumplimiento','comercial','legal','mercadeo','operaciones','aliados','alquiler','tecnologia'];
 const soloLim=()=>!S.super&&S.mods.length>0&&S.mods.every(m=>MODS_LIM.includes(m));
 const canCump=()=>S.super||(S.role==='cumplimiento'&&S.mods.includes('cumplimiento'));
 const seeAnalisis=()=>S.super||['credito','admin','cumplimiento'].some(m=>S.mods.includes(m));
@@ -1443,7 +1452,7 @@ function startData(){
   const sub=(col,fn)=>{let first=true;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));if(first){first=false;done()}sched()},err=>{if(first){first=false;done()}console.error(col,err);toast('Sin permiso para leer '+col+'.')})};
   if(soloLim()){if(S.mods.includes('cumplimiento'))sub('analisis',a=>S.an=a);sub('perfiles',a=>S.perfiles=a);render();return}
   sub('creditos',a=>S.cred=a);sub('pagos',a=>S.pagos=a);sub('validaciones',a=>{S.val={};a.forEach(v=>S.val[v.id]=v)});sub('gestiones',a=>{S.gestAll=a;S.gest=a.filter(g=>!g.borrado)});sub('reportes',a=>{S.reps={};a.forEach(v=>S.reps[v.id]=v)});sub('scores',a=>{S.scores={};a.forEach(v=>S.scores[v.id]=v)});if(seeAnalisis())sub('analisis',a=>S.an=a);
-  if(canFin())db.collection('fin').onSnapshot(qs=>{const o={};qs.docs.forEach(d=>o[d.id]={id:d.id,...d.data()});S.fin=o;sched()},err=>console.warn('fin',err));
+  if(canFin())db.collection('fin').onSnapshot(qs=>{const o={};qs.docs.forEach(d=>o[d.id]={id:d.id,...d.data()});S.fin=o;if(window.ALQ&&o.principal){const V=FIN.raw('principal');if(V)ALQ.sincronizar(firebase,V,o.principal.en||'',S.uid)}if(window.ALQ&&o.resultados&&o.caja){const R=FIN.raw('resultados'),K=FIN.raw('caja');if(R&&K)ALQ.partidas(firebase,R,K,o.resultados.en||'',S.uid)}sched()},err=>console.warn('fin',err));
   sub('perfiles',a=>S.perfiles=a);sub('config',a=>{S.mora=(a.find(x=>x.id==='mora')||{});S.driveCfg=(a.find(x=>x.id==='drive')||null);S.cobCfg=(a.find(x=>x.id==='cobranza')||{});S.repDest=(a.find(x=>x.id==='reportes')||{});S.acredLink=((a.find(x=>x.id==='acredita')||{}).link)||'';S.cfgRec=+((a.find(x=>x.id==='recibos')||{}).ultimo||0);const sd=a.filter(x=>/^(seed|patch)/.test(x.id)&&x.json).sort((x,y)=>((x.id==='seed'?'0':'1')+x.id).localeCompare((y.id==='seed'?'0':'1')+y.id))[0];S.seedJson=sd&&sd.json||null;S.seedId=sd&&sd.id;const gs=a.find(x=>x.id==='gestores');let gl=gs&&gs.lista;if(!gl&&gs&&gs.json){try{gl=JSON.parse(gs.json)}catch(e){}}S.gestores=gl||S.gestores||{Mariel:'',Jorge:'',Juan:''}});if(S.super){sub('solicitudes',a=>S.solicitudes=a);sub('dispositivos',a=>S.devs=a)}
   render();
 }
@@ -1945,12 +1954,12 @@ async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
   if(sessionStorage.getItem('cyc_up')===v&&!force)return;sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}catch(e){}}
 chkVer(true);setInterval(()=>chkVer(false),300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)chkVer(false)});
-const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
+const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",storageBucket:"llevatelo-aliados.firebasestorage.app",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
 const DOMINIO='@llevatelo.com.ve',SUPER='luis@llevatelo.com.ve',PFX='cyc_';
 /* Correos fuera del dominio autorizados como caso excepcional, con los únicos módulos que pueden tener. */
 const EXCEP={'jaregon5@gmail.com':['cumplimiento']};
-const MODS=[['cobranza','Cobranza','Cartera, registro de pagos y gestiones, reporte diario'],['credito','Crédito','Análisis de solicitudes, score y comportamiento de pago'],['admin','Administración','Validar pagos, emitir recibos y editar créditos'],['finanzas','Finanzas','Indicadores, flujo esperado e informes (solo lectura)'],['cumplimiento','Cumplimiento','Veredicto de cumplimiento (Agile Check y PEP) antes de enviar Acredita'],['comercial','Comercial','Ventas: cotizaciones de seguros y tabla definitiva'],['legal','Legal','Ventas: revisión de documentos, contrato, notaría y firma'],['mercadeo','Mercadeo','Ventas: publicación de vehículos, material POP y entrega'],['operaciones','Operaciones','Ventas: seguros, GPS, INTT y servicios con proveedores'],['aliados','Aliados','Concesionarios aliados: aprobación, cuentas y asesores, propuestas del simulador'],['tecnologia','Tecnología','Procesos automáticos del servidor: revisión contable (solo lectura)']];
+const MODS=[['cobranza','Cobranza','Cartera, registro de pagos y gestiones, reporte diario'],['credito','Crédito','Análisis de solicitudes, score y comportamiento de pago'],['admin','Administración','Validar pagos, emitir recibos, editar créditos y conciliar alquileres'],['finanzas','Finanzas','Indicadores, flujo esperado e informes (solo lectura)'],['cumplimiento','Cumplimiento','Veredicto de cumplimiento (Agile Check y PEP) antes de enviar Acredita'],['comercial','Comercial','Ventas: cotizaciones de seguros y tabla definitiva'],['legal','Legal','Ventas: revisión de documentos, contrato, notaría y firma'],['mercadeo','Mercadeo','Ventas: publicación de vehículos, material POP y entrega'],['operaciones','Operaciones','Ventas: seguros, GPS, INTT y servicios con proveedores'],['aliados','Aliados','Concesionarios aliados: aprobación, cuentas y asesores, propuestas del simulador'],['alquiler','Alquiler','Reservas, entregas y devoluciones de los vehículos en alquiler'],['tecnologia','Tecnología','Procesos automáticos del servidor: revisión contable (solo lectura)']];
 let fs=null,auth=null,started=false,unsubs=[];
 firebase.initializeApp(FB);
 try{if(firebase.appCheck)firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(RECAPTCHA_KEY),true)}catch(e){}
@@ -2020,7 +2029,7 @@ function gate(view,extra){
   if($('g_out'))$('g_out').onclick=salir;
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-gv]');if(b){e.preventDefault();gate(b.dataset.gv)}});
-async function salir(){if(devUnsub){devUnsub();devUnsub=null}S.devOk=false;unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];started=false;S.loaded=false;await auth.signOut();location.reload()}
+async function salir(){if(devUnsub){devUnsub();devUnsub=null}S.devOk=false;unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];if(window.ALQ)ALQ.parar();started=false;S.loaded=false;await auth.signOut();location.reload()}
 let perfilUnsub=null,devUnsub=null;
 function entrar(){let r=null;try{r=localStorage.getItem('cob_role')}catch{}
   if(!S.mods.includes(S.role)||!started)S.role=S.mods.includes(r)?r:S.mods[0];

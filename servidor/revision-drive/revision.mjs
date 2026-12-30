@@ -9,6 +9,7 @@
 //
 // El repositorio es público: este programa NUNCA imprime datos de clientes ni montos en el registro, solo conteos.
 import { leerDrive, planificar } from './logica.mjs';
+import '../../alquiler/alq-core.js'; // deja globalThis.ALQC: lectura de la flota desde el balance
 
 const TOKEN = process.env.TOKEN;
 const MODO = (process.env.MODO || 'preview').trim() === 'live' ? 'live' : 'preview';
@@ -70,7 +71,7 @@ async function leerHojas(DRIVE) {
   const meta = await api(`https://sheets.googleapis.com/v4/spreadsheets/${DRIVE}?fields=sheets.properties.title`);
   const titulos = meta.sheets.map(s => s.properties.title);
   const q = (t, r) => `'${t.replace(/'/g, "''")}'!${r}`;
-  const rangos = [q('CUENTAS POR COBRAR', 'A1:JE300'), q('POR COBRAR CARTERA', 'A1:JE300'), q('PRINCIPAL', 'A1:AD300'), q('CAJA Y BANCO', 'A1:CM2500')]
+  const rangos = [q('CUENTAS POR COBRAR', 'A1:JE300'), q('POR COBRAR CARTERA', 'A1:JE300'), q('PRINCIPAL', 'A1:AD300'), q('CAJA Y BANCO', 'A1:CM2500'), q('RESULTADOS', 'A1:N1500')]
     .concat(titulos.filter(t => /^V\d+\s/.test(t)).map(t => q(t, 'A1:K90')));
   const j = await api(`https://sheets.googleapis.com/v4/spreadsheets/${DRIVE}?fields=${encodeURIComponent('sheets.properties.title,sheets.data.rowData.values.formattedValue')}&` + rangos.map(r => 'ranges=' + encodeURIComponent(r)).join('&'));
   const hojas = {};
@@ -108,6 +109,17 @@ async function main() {
     }, { merge: false });
   }
 
+  // Flota del módulo Alquiler: los vehículos del inventario en el balance (sin costos), y las partidas "ALQUILER" para conciliar. No toca créditos ni pagos, corre en ambos modos.
+  let flota = 'sin cambios';
+  try {
+    const nueva = globalThis.ALQC.flotaDe(hojas['PRINCIPAL']), prev = await leerDoc('alq_config/flota');
+    if (!globalThis.ALQC.flotaValida(nueva, prev && prev.vehiculos)) flota = 'lectura incompleta, se conserva la anterior';
+    else { await escribir('alq_config/flota', { vehiculos: nueva, en: ahora, por: 'servidor' }, { merge: false }); flota = nueva.length + ' vehículos'; }
+    const part = globalThis.ALQC.partidasDe(hojas['RESULTADOS'], hojas['CAJA Y BANCO']);
+    if (part.length) await escribir('alq_config/partidas', { lista: part, en: ahora, por: 'servidor' }, { merge: false });
+    flota += `, ${part.length} partidas de alquiler`;
+  } catch (e) { flota = 'no se pudo actualizar (' + e.message + ')'; process.exitCode = 1; }
+
   // Vista previa / bitácora para el Centro de Gestión (módulo Tecnología). Se reemplaza en cada ejecución.
   const lim = (l, n = 60) => l.slice(0, n);
   await escribir('cyc_tec/revision_drive', {
@@ -125,6 +137,7 @@ async function main() {
   console.log(`Revisión contable · modo ${MODO} · ${Math.round((Date.now() - t0) / 1000)} s`);
   console.log(`Leídos: ${creditos.length} créditos, ${pagos.length} pagos, ${Object.keys(hojas).length} pestañas de la hoja contable`);
   console.log(`Plan: ${plan.creditosNuevos.length} créditos nuevos, ${plan.pagosNuevos.length} pagos nuevos, ${plan.marcar.length} por marcar, ${plan.resumen.cuentas} cuentas, ${plan.incongruencias.length} incongruencias, ${plan.avisos.length} avisos`);
+  console.log(`Flota de alquiler: ${flota}`);
   if (MODO === 'live') console.log(`Aplicados: ${aplicados.creditos} créditos, ${aplicados.pagos} pagos, ${aplicados.marcados} marcados, ${aplicados.cuentas} cuentas, ${aplicados.errores.length} errores`);
   if (aplicados.errores.length) process.exitCode = 1;
 }
