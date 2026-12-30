@@ -11,7 +11,7 @@ Lee la hoja contable de Llévatelo (Google Sheets) y la refleja en el Centro de 
 - Permisos de esa cuenta:
   - rol "Usuario de Cloud Datastore" en el proyecto;
   - lector de la hoja contable.
-- La configuración no está en este repositorio, que es público. Va en la variable de repositorio `REVISION_CFG` (JSON, la ven solo los colaboradores) o, si no está, en Firestore, en `cyc_tec/config`:
+- La configuración no está en este repositorio, que es público. Va en el secreto cifrado del repositorio `REVISION_CFG` (JSON) o, si no está, en Firestore, en `cyc_tec/config`:
   - `hoja`: id de la hoja;
   - `baseVegas`: línea base por crédito;
   - `cuentas`: `{ "nombre en la plataforma": "patrón en CAJA Y BANCO" }`.
