@@ -148,7 +148,7 @@ service cloud.firestore {
     function cycAlguno(l) { return cycSuper() || (cycHas() && cycP().activo == true && cycP().modulos is list && cycP().modulos.hasAny(l) && !cycExc()); }
     function cycOper() { return cycAlguno(['cobranza', 'credito', 'admin', 'finanzas']); }
     function cycCob() { return cycMod('cobranza') || cycMod('admin'); }
-    function cycModsOk(l) { return l is list && l.size() <= 10 && l.toSet().difference(['cobranza', 'credito', 'admin', 'finanzas', 'cumplimiento', 'comercial', 'legal', 'mercadeo', 'operaciones', 'aliados'].toSet()).size() == 0; }
+    function cycModsOk(l) { return l is list && l.size() <= 10 && l.toSet().difference(['cobranza', 'credito', 'admin', 'finanzas', 'cumplimiento', 'comercial', 'legal', 'mercadeo', 'operaciones', 'aliados', 'tecnologia'].toSet()).size() == 0; }
 
     match /cyc_perfiles/{e} {
       allow read: if cycActivo() || (cycCorp() && e == email());
@@ -245,6 +245,11 @@ service cloud.firestore {
         && request.resource.data.por == email() && str(request.resource.data.en, 40) && str(request.resource.data.vista, 60)
         && request.resource.data.formato in ['xlsx', 'csv'] && request.resource.data.filas is int && str(request.resource.data.filtros, 1000);
       allow update, delete: if false;
+    }
+    // Procesos del servidor (revisión del Drive): los escribe la cuenta de servicio; en la app solo se leen
+    match /cyc_tec/{id} {
+      allow read: if cycMod('tecnologia');
+      allow write: if false;
     }
     match /cyc_fin/{id} {
       allow read: if cycMod('finanzas');

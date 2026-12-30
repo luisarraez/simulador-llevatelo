@@ -62,6 +62,7 @@ function calc(c){
 
 function kpis(){
   if(S.role==='aliados'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Aliados · concesionarios, cuentas y propuestas del simulador';return}
+  if(S.role==='tecnologia'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Tecnología · procesos automáticos del servidor';return}
   if(soloLim()){$('kpis').innerHTML='';$('npend').hidden=true;if(S.mods.includes('cumplimiento')){const n=anList().length;$('sub').textContent='Cumplimiento · '+n+' '+(n===1?'solicitud':'solicitudes')}else $('sub').textContent=S.role==='aliados'?'Aliados':'Ventas';return}
   let v=0,nv=0,m=0;S.cred.forEach(c=>{const k=calc(c);v+=k.venc;if(k.venc>0.005)nv++;m+=k.mes});
   const fm=today().slice(0,7),mn=MES[+fm.slice(5,7)-1];
@@ -87,8 +88,8 @@ function who(){
   {const sg=w.querySelector('.seg'),on=sg&&sg.querySelector('[aria-checked=true]');if(on&&sg.scrollWidth>sg.clientWidth)sg.scrollLeft=Math.max(0,on.offsetLeft-sg.offsetLeft-(sg.clientWidth-on.offsetWidth)/2)}
 }
 
-const VIS={cobranza:['dash','intel','cartera','pagos','ventas','reporte'],credito:['credito','ventas','intel','cartera'],admin:['dash','intel','cartera','pagos','credito','ventas','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','ventas','reporte'],cumplimiento:['cumplimiento'],comercial:['ventas'],legal:['ventas'],mercadeo:['ventas'],operaciones:['ventas'],aliados:['aliados']};
-const INICIO={cobranza:'cartera',credito:'credito',admin:'cartera',finanzas:'finanzas',cumplimiento:'cumplimiento',comercial:'ventas',legal:'ventas',mercadeo:'ventas',operaciones:'ventas',aliados:'aliados'};
+const VIS={cobranza:['dash','intel','cartera','pagos','ventas','reporte'],credito:['credito','ventas','intel','cartera'],admin:['dash','intel','cartera','pagos','credito','ventas','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','ventas','reporte'],cumplimiento:['cumplimiento'],comercial:['ventas'],legal:['ventas'],mercadeo:['ventas'],operaciones:['ventas'],aliados:['aliados'],tecnologia:['tec']};
+const INICIO={cobranza:'cartera',credito:'credito',admin:'cartera',finanzas:'finanzas',cumplimiento:'cumplimiento',comercial:'ventas',legal:'ventas',mercadeo:'ventas',operaciones:'ventas',aliados:'aliados',tecnologia:'tec'};
 const canScore=()=>(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const GRUPOS=[['venc','Vencidos','var(--red)'],['semana','Vencen en los próximos 7 días','#e0a100'],['luego','Al día','var(--green)'],['pagado','Liquidados','var(--green)'],['sin','Sin plan de cuotas','#9aa0b8']];
 const FILTROS=[['todos','Todos',()=>true],['venc','Vencidos',r=>r.k.grp==='venc'],['singes','Vencidos sin gestión',r=>!!(r.sg&&r.sg.alerta)],['prev','Preventiva',r=>!!r.pv],['legal','Para Legal',r=>!!(r.lg&&!r.lg.ref)],['semana','Esta semana',r=>r.k.grp==='semana'],['prom','Con promesa',r=>!!r.k.prom],['val','Pendiente de registro',r=>r.k.porVal>0],['sinplan','Sin plan de cuotas',r=>r.k.grp==='sin'],['liq','Liquidados',r=>r.k.grp==='pagado'],['ce','Cobro especial',r=>r.c.ce],['vegas','Cartera Vegas',r=>r.c.origen==='Vegas'],['llev','Llévatelo',r=>r.c.origen==='Llévatelo']];
@@ -208,6 +209,34 @@ function ventasMontar(){
   VTUI.montar($('vtroot'),{modo:'interno',firebase,actor:{tipo:'interno',email:S.uid,uid:S.uid,nombre:(S.me||{}).nombre||S.uid,roles,super:!!S.super,rolActivo:(VT.MOD_ROLES[S.role]||[])[0]||''}});
 }
 
+/* ===== Tecnología: revisión contable en el servidor (GitHub Actions). Solo lectura: el programa escribe cyc_tec/revision_drive en cada ejecución. ===== */
+const TEC={d:null,un:null,err:''};
+function tecMontar(){if(window.VTUI&&$('vtroot'))VTUI.desmontar();
+  if(!TEC.un)TEC.un=fs.collection(PFX+'tec').doc('revision_drive').onSnapshot(x=>{TEC.d=x.exists?x.data():false;TEC.err='';if(S.tab==='tec')tecPintar()},e=>{TEC.err=e.code||'error';if(S.tab==='tec')tecPintar()});
+  tecPintar()}
+function tecPintar(){const m=$('main');if(!m)return;const d=TEC.d;
+  if(TEC.err){m.innerHTML=`<div class="empty"><b>No se pudo leer la revisión</b>${esc(TEC.err==='permission-denied'?'Tu perfil no tiene el módulo Tecnología o falta publicar las reglas.':TEC.err)}</div>`;return}
+  if(d===null){m.innerHTML='<div class="empty"><b>Cargando…</b></div>';return}
+  if(d===false){m.innerHTML='<div class="empty"><b>Todavía no hay ejecuciones</b>El programa guarda aquí el resultado de cada revisión contable.</div>';return}
+  const r=d.resumen||{},l=d.leidos||{},ap=d.aplicados||{};const hora=d.en?new Date(d.en).toLocaleString('es-VE',{timeZone:'America/Caracas',dateStyle:'medium',timeStyle:'short'}):'—';
+  const prev=d.modo!=='live';const u=n=>usd(+n||0);
+  const sec=(t,arr,cols,vacio)=>`<section class="card tecs"><h3>${esc(t)} <span class="meta">${(arr||[]).length}</span></h3>${(arr||[]).length?`<div class="tw"><table class="tt"><thead><tr>${cols.map(c=>`<th>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${arr.map(x=>`<tr>${cols.map(c=>`<td${c[2]?' class="num"':''}>${esc(String(c[1](x)??''))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:`<p class="meta">${esc(vacio)}</p>`}</section>`;
+  const uc=d.resumen&&d.resumen.ultimaRevisionClaude;
+  m.innerHTML=`<style>.tech{display:grid;gap:14px}.tecs h3{margin:0 0 8px;font-size:15px}.tw{overflow-x:auto}.tt{width:100%;border-collapse:collapse;font-size:13px}.tt th{text-align:left;font-weight:600;color:var(--mut,#667);padding:6px 8px;border-bottom:1px solid var(--line,#e5e7ef);white-space:nowrap}.tt td{padding:6px 8px;border-bottom:1px solid var(--line,#eef0f5);vertical-align:top}.tt td.num{text-align:right;white-space:nowrap}.tecban{padding:12px 14px;border-radius:12px;background:${prev?'#fff7e0':'#e8f7ee'};border:1px solid ${prev?'#f0d58a':'#a9dcbc'}}.tecg{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.tecg div{background:var(--card,#fff);border:1px solid var(--line,#e5e7ef);border-radius:12px;padding:10px 12px}.tecg b{display:block;font-size:20px}.tecg span{font-size:12px;color:var(--mut,#667)}.tecs ul{margin:0;padding-left:18px;font-size:13px}.tecs li{margin:4px 0}</style>
+  <div class="tech">
+   <div class="tecban"><b>Revisión contable en el servidor · ${prev?'vista previa':'en producción'}</b><br><span class="meta">Última ejecución: ${esc(hora)} · ${esc(String(d.segundos||0))} s.${prev?' En vista previa el programa no cambia créditos ni pagos: muestra lo que haría. La carga real la sigue haciendo la revisión actual.':''}</span>${uc?`<br><span class="meta">Revisión actual (Claude): ${esc(uc.en?new Date(uc.en).toLocaleString('es-VE',{timeZone:'America/Caracas',dateStyle:'medium',timeStyle:'short'}):'—')} · ${esc(uc.estado||'')}</span>`:''}</div>
+   <div class="tecg"><div><b>${r.creditosNuevos||0}</b><span>Créditos nuevos</span></div><div><b>${r.pagosNuevos||0}</b><span>Pagos contables por registrar</span></div><div><b>${r.marcar||0}</b><span>Reportados ya registrados contablemente</span></div><div><b>${r.cuentas||0}</b><span>Pagos con cuenta ubicada</span></div><div><b>${r.incongruencias||0}</b><span>Incongruencias</span></div><div><b>${r.avisos||0}</b><span>Avisos</span></div></div>
+   <p class="meta">Leído: ${l.creditos||0} créditos y ${l.pagos||0} pagos de la plataforma; ${l.bloquesLlevatelo||0} clientes de Llévatelo, ${l.bloquesVegas||0} de Vegas, ${l.tablasVegas||0} tablas y ${l.movimientosCaja||0} ingresos de Caja y Banco en la hoja contable.${d.modo==='live'?` Aplicado: ${ap.creditos||0} créditos, ${ap.pagos||0} pagos, ${ap.marcados||0} marcados, ${ap.cuentas||0} cuentas${(ap.errores||[]).length?', '+ap.errores.length+' errores':''}.`:''}</p>
+   ${sec('Créditos nuevos',d.creditosNuevos,[['ID',x=>x.id],['Cliente',x=>x.cliente],['Cartera',x=>x.origen],['Saldo',x=>u(x.saldo),1],['Nota',x=>x.obs]],'Ningún crédito nuevo en contabilidad.')}
+   ${sec('Pagos contables por registrar',d.pagosNuevos,[['Crédito',x=>x.id],['Cliente',x=>x.cliente],['Fecha',x=>fd(x.fecha)],['Monto',x=>u(x.monto),1],['Cuenta',x=>x.cuenta||'—'],['Detalle contable',x=>x.detalle]],'Todos los pagos contables ya están en la plataforma.')}
+   ${sec('Reportados por cobranza ya registrados contablemente',d.marcar,[['Crédito',x=>x.id],['Cliente',x=>x.cliente],['Fecha',x=>fd(x.fecha)],['Reportado',x=>u(x.montoReportado),1],['En contabilidad',x=>u(x.monto),1],['Dónde',x=>x.drive]],'Ninguno.')}
+   ${sec('Incongruencias',d.incongruencias,[['Crédito',x=>x.id],['Cliente',x=>x.cliente],['Campo',x=>x.campo],['Plataforma',x=>typeof x.plataforma==='number'?u(x.plataforma):x.plataforma,1],['Contabilidad',x=>typeof x.drive==='number'?u(x.drive):x.drive,1],['Nota',x=>x.nota]],'La plataforma y contabilidad coinciden.')}
+   ${sec('Pagos sin cuenta ubicada en Caja y Banco',(d.cuentas||[]).filter(x=>!x.cuenta),[['Crédito',x=>x.id],['Cliente',x=>x.cliente],['Fecha',x=>fd(x.fecha)],['Monto',x=>u(x.monto),1]],'Todos los pagos del mes tienen su cuenta.')}
+   ${sec('Pendientes de registro contable',d.pendientes,[['Crédito',x=>x.id],['Cliente',x=>x.cliente],['Fecha',x=>fd(x.fecha)],['Monto',x=>u(x.monto),1]],'No hay pagos reportados esperando más de 2 días.')}
+   <section class="card tecs"><h3>Avisos <span class="meta">${(d.avisos||[]).length}</span></h3>${(d.avisos||[]).length?`<ul>${d.avisos.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>`:'<p class="meta">Sin avisos.</p>'}</section>
+  </div>`}
+const fd=f=>f?String(f).slice(8,10)+'/'+String(f).slice(5,7)+'/'+String(f).slice(0,4):'—';
+
 /* ===== Aliados: administración de aliadosllevatelo.com (concesionarios, cuentas y asesores, propuestas del simulador) ===== */
 const AL={tab:'conc',dealers:null,props:null,q:'',fe:'',unsub:[]};
 const AL_PEST={enviada:['Enviada','t-b'],en_evaluacion:['En evaluación','t-p'],aprobada:['Aprobada','t-ok'],rechazada:['Rechazada','t-v'],desistida:['Desistida','t-n']};
@@ -275,6 +304,7 @@ function render(){
   const ro='';
   const a=document.activeElement,aid=a&&a.id,pos=a&&a.selectionStart;
   if(S.tab==='aliados'){aliadosMontar();return}
+  if(S.tab==='tec'){tecMontar();return}
   if(S.tab==='ventas'){ventasMontar();return}
   if(window.VTUI&&$('vtroot'))VTUI.desmontar();
   $('main').innerHTML=ro+(S.tab==='dash'?dash():S.tab==='intel'?intel():S.tab==='cartera'?cartera():S.tab==='pagos'?pagos():S.tab==='finanzas'?finanzas():S.tab==='credito'?credito():S.tab==='cumplimiento'?cumplimiento():S.tab==='equipo'?equipo():reporte());
@@ -656,7 +686,7 @@ function creditoScore(){
 const canDocs=()=>S.super||(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const soloCump=()=>!S.super&&S.mods.length===1&&S.mods[0]==='cumplimiento';
 /* Perfiles sin acceso a la cartera (Cumplimiento y las áreas de Ventas) no leen créditos, pagos ni gestiones. */
-const MODS_LIM=['cumplimiento','comercial','legal','mercadeo','operaciones','aliados'];
+const MODS_LIM=['cumplimiento','comercial','legal','mercadeo','operaciones','aliados','tecnologia'];
 const soloLim=()=>!S.super&&S.mods.length>0&&S.mods.every(m=>MODS_LIM.includes(m));
 const canCump=()=>S.super||(S.role==='cumplimiento'&&S.mods.includes('cumplimiento'));
 const seeAnalisis=()=>S.super||['credito','admin','cumplimiento'].some(m=>S.mods.includes(m));
@@ -1907,7 +1937,7 @@ function ivLlenarListas(){const C=window.VE_CAT||{},e=$('c_estado')&&$('c_estado
   const vals=k=>S.cred.map(c=>c[k]).filter(Boolean);dl('dl_sec',vals('sector'));dl('dl_mar',vals('marca').concat(S.cred.map(ivMarca)).filter(x=>x!=='Sin dato'));dl('dl_mod',vals('modelo'))}
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261230a';
+const APP_V='20261230b';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
@@ -1918,7 +1948,7 @@ const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
 const DOMINIO='@llevatelo.com.ve',SUPER='luis@llevatelo.com.ve',PFX='cyc_';
 /* Correos fuera del dominio autorizados como caso excepcional, con los únicos módulos que pueden tener. */
 const EXCEP={'jaregon5@gmail.com':['cumplimiento']};
-const MODS=[['cobranza','Cobranza','Cartera, registro de pagos y gestiones, reporte diario'],['credito','Crédito','Análisis de solicitudes, score y comportamiento de pago'],['admin','Administración','Validar pagos, emitir recibos y editar créditos'],['finanzas','Finanzas','Indicadores, flujo esperado e informes (solo lectura)'],['cumplimiento','Cumplimiento','Veredicto de cumplimiento (Agile Check y PEP) antes de enviar Acredita'],['comercial','Comercial','Ventas: cotizaciones de seguros y tabla definitiva'],['legal','Legal','Ventas: revisión de documentos, contrato, notaría y firma'],['mercadeo','Mercadeo','Ventas: publicación de vehículos, material POP y entrega'],['operaciones','Operaciones','Ventas: seguros, GPS, INTT y servicios con proveedores'],['aliados','Aliados','Concesionarios aliados: aprobación, cuentas y asesores, propuestas del simulador']];
+const MODS=[['cobranza','Cobranza','Cartera, registro de pagos y gestiones, reporte diario'],['credito','Crédito','Análisis de solicitudes, score y comportamiento de pago'],['admin','Administración','Validar pagos, emitir recibos y editar créditos'],['finanzas','Finanzas','Indicadores, flujo esperado e informes (solo lectura)'],['cumplimiento','Cumplimiento','Veredicto de cumplimiento (Agile Check y PEP) antes de enviar Acredita'],['comercial','Comercial','Ventas: cotizaciones de seguros y tabla definitiva'],['legal','Legal','Ventas: revisión de documentos, contrato, notaría y firma'],['mercadeo','Mercadeo','Ventas: publicación de vehículos, material POP y entrega'],['operaciones','Operaciones','Ventas: seguros, GPS, INTT y servicios con proveedores'],['aliados','Aliados','Concesionarios aliados: aprobación, cuentas y asesores, propuestas del simulador'],['tecnologia','Tecnología','Procesos automáticos del servidor: revisión contable (solo lectura)']];
 let fs=null,auth=null,started=false,unsubs=[];
 firebase.initializeApp(FB);
 try{if(firebase.appCheck)firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(RECAPTCHA_KEY),true)}catch(e){}

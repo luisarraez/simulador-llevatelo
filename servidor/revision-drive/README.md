@@ -1,0 +1,42 @@
+# Revisión contable (servidor)
+
+Lee la hoja contable de Llévatelo (Google Sheets) y la refleja en el Centro de Gestión (Firestore, proyecto `llevatelo-aliados`).
+
+## Cómo corre
+
+- Se lanza desde `.github/workflows/revision-drive.yml` en GitHub Actions.
+  - A mano: Actions → Revisión del Drive → Run workflow.
+  - El horario (cada hora de 7:13 a 21:13, hora de Venezuela) se activa cuando la vista previa esté validada.
+- Para entrar a Google no usa claves guardadas. GitHub se autentica con Workload Identity Federation (grupo `github`, proveedor `github`), y solo lo puede hacer este repositorio desde la rama `main`. Con eso actúa como la cuenta de servicio `revision-drive@llevatelo-aliados.iam.gserviceaccount.com`.
+- Permisos de esa cuenta:
+  - rol "Usuario de Cloud Datastore" en el proyecto;
+  - lector de la hoja contable.
+- La configuración está en Firestore, en `cyc_tec/config`, y no en este repositorio, que es público:
+  - `hoja`: id de la hoja;
+  - `baseVegas`: línea base por crédito;
+  - `cuentas`: lista de `[patrón, nombre]` para nombrar las cuentas de CAJA Y BANCO.
+- No usa dependencias: llama a las API REST de Sheets y Firestore con `fetch` (Node 22).
+
+## Modos
+
+- `preview` (por defecto): no cambia créditos ni pagos. Guarda el plan en `cyc_tec/revision_drive`, que se ve en el Centro de Gestión, módulo **Tecnología**.
+- `live`: aplica el plan y deja el resumen en `cyc_config/drive`, que se ve en el dashboard de Cobranza. Se activa con la variable de repositorio `REVISION_DRIVE_MODO=live`. También se puede lanzar a mano en modo `live`.
+
+## Reglas
+
+1. Un pago registrado en la hoja contable ya está conciliado. Queda con `historico:true` y el monto contable.
+2. Nunca se inventa un pago. Solo cuenta una fila de pago de la hoja:
+   - Llévatelo: filas de abono del bloque en CUENTAS POR COBRAR. Si hay un movimiento del cliente en CAJA Y BANCO dentro de ±3 días, el monto es el de CAJA Y BANCO.
+   - Vegas: lo nuevo en la columna "Pago real" de la tabla `Vnn`, comparado contra la línea base.
+3. Ante la duda no se cambia nada y queda como aviso o incongruencia. Ejemplos:
+   - montos distintos entre la hoja y lo reportado por cobranza;
+   - deuda que no cuadra;
+   - pagos de más de $20.000.
+
+## Seguridad
+
+El repositorio es público, y por eso también lo son los registros de Actions. El programa solo imprime conteos. El detalle queda en Firestore, protegido por las reglas: `cyc_tec` solo lo leen los superadministradores y quien tenga el módulo Tecnología. Aquí no van datos de clientes, montos, cuentas bancarias ni identificadores de la hoja.
+
+## Probar la lógica localmente
+
+`logica.mjs` es pura. Recibe las pestañas como `{titulo: filas[][]}` (los `formattedValue` de `spreadsheets.get`), los documentos de la plataforma y la configuración, y devuelve el plan.
