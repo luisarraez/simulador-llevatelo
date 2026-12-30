@@ -1,7 +1,7 @@
 {
   "hosting": {
     "public": ".",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "CNAME", "servidor/**", "firestore.rules", "storage.rules", "**/*.md"],
+    "ignore": ["firebase.json", "**/.*", ".git/**", ".github/**", ".firebase/**", "**/node_modules/**", "CNAME", "servidor/**", "firestore.rules", "storage.rules", "**/*.md"],
     "trailingSlash": true,
     "headers": [
       { "source": "**", "headers": [{ "key": "Cache-Control", "value": "no-cache" }, { "key": "X-Content-Type-Options", "value": "nosniff" }] },
