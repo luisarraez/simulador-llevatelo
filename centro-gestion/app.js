@@ -1948,11 +1948,11 @@ function ivLlenarListas(){const C=window.VE_CAT||{},e=$('c_estado')&&$('c_estado
   const vals=k=>S.cred.map(c=>c[k]).filter(Boolean);dl('dl_sec',vals('sector'));dl('dl_mar',vals('marca').concat(S.cred.map(ivMarca)).filter(x=>x!=='Sin dato'));dl('dl_mod',vals('modelo'))}
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261230c';
+const APP_V=(((document.currentScript||{}).src||'').match(/[?&]v=([\w-]+)/)||[])[1]||''; /* sale de la etiqueta <script> de index.html: un solo lugar que cambiar */
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
-async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
+async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||!APP_V||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
-  if(sessionStorage.getItem('cyc_up')===v&&!force)return;sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}catch(e){}}
+  if(sessionStorage.getItem('cyc_up')===v)return;sessionStorage.setItem('cyc_up',v);location.replace(location.pathname+'?v='+v)}catch(e){}}
 chkVer(true);setInterval(()=>chkVer(false),300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)chkVer(false)});
 const FB={apiKey:"AIzaSyB5lHsxjTgIhekIHUm0TBPs7zyLzvWbclM",authDomain:"llevatelo-aliados.firebaseapp.com",projectId:"llevatelo-aliados",storageBucket:"llevatelo-aliados.firebasestorage.app",appId:"1:923491901984:web:9c7fbfd99043f66961d245"};
 const RECAPTCHA_KEY='6LdawzIuAAAAAGfCZKudFdvDKSEngW-L7DWaUQIL';
