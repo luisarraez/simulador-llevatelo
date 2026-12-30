@@ -45,5 +45,6 @@ jobs:
       - name: Revisar el Drive
         env:
           TOKEN: ${{ steps.auth.outputs.access_token }}
+          CFG: ${{ vars.REVISION_CFG }}
           MODO: ${{ github.event_name == 'workflow_dispatch' && inputs.modo || vars.REVISION_DRIVE_MODO || 'preview' }}
         run: node servidor/revision-drive/revision.mjs

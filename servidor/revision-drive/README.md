@@ -11,10 +11,10 @@ Lee la hoja contable de Llévatelo (Google Sheets) y la refleja en el Centro de 
 - Permisos de esa cuenta:
   - rol "Usuario de Cloud Datastore" en el proyecto;
   - lector de la hoja contable.
-- La configuración está en Firestore, en `cyc_tec/config`, y no en este repositorio, que es público:
+- La configuración no está en este repositorio, que es público. Va en la variable de repositorio `REVISION_CFG` (JSON, la ven solo los colaboradores) o, si no está, en Firestore, en `cyc_tec/config`:
   - `hoja`: id de la hoja;
   - `baseVegas`: línea base por crédito;
-  - `cuentas`: lista de `[patrón, nombre]` para nombrar las cuentas de CAJA Y BANCO.
+  - `cuentas`: `{ "nombre en la plataforma": "patrón en CAJA Y BANCO" }`.
 - No usa dependencias: llama a las API REST de Sheets y Firestore con `fetch` (Node 22).
 
 ## Modos

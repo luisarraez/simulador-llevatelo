@@ -1,7 +1,7 @@
 // Revisión de la hoja contable (servidor). Se ejecuta en GitHub Actions cada hora (7:13 a 21:13, hora de Venezuela).
 // Sin dependencias: usa la API REST de Google Sheets y de Firestore con el token de la cuenta de servicio
 // revision-drive@llevatelo-aliados.iam.gserviceaccount.com (GitHub se autentica con Google sin claves guardadas).
-// La configuración (id de la hoja, líneas base de Vegas, nombres de cuentas) vive en Firestore: cyc_tec/config.
+// La configuración (id de la hoja, líneas base de Vegas, nombres de cuentas) no está en el código: variable REVISION_CFG o cyc_tec/config.
 //
 // MODO=preview (por defecto): no toca créditos ni pagos. Solo guarda el plan en cyc_tec/revision_drive para revisarlo
 //   en el Centro de Gestión (módulo Tecnología).
@@ -82,8 +82,11 @@ const hoyVE = () => new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10)
 
 async function main() {
   const t0 = Date.now();
-  const cfg = await leerDoc('cyc_tec/config');
-  if (!cfg || !cfg.hoja) throw new Error('Falta la configuración cyc_tec/config (hoja)');
+  // Configuración: variable del repositorio REVISION_CFG (JSON, visible solo para colaboradores) o, si no está, cyc_tec/config
+  let cfg = null;
+  if (process.env.CFG) { try { cfg = JSON.parse(process.env.CFG); } catch (e) { throw new Error('La variable REVISION_CFG no es un JSON válido'); } }
+  if (!cfg) cfg = await leerDoc('cyc_tec/config');
+  if (!cfg || !cfg.hoja) throw new Error('Falta la configuración (variable REVISION_CFG o cyc_tec/config)');
   const [hojas, creditos, pagos, validaciones, configDrive] = await Promise.all([leerHojas(cfg.hoja), coleccion('cyc_creditos'), coleccion('cyc_pagos'), coleccion('cyc_validaciones'), leerDoc('cyc_config/drive')]);
   const drive = leerDrive(hojas, cfg);
   const plan = planificar({ drive, creditos, pagos, validaciones, hoy: hoyVE(), configDrive, cfg });

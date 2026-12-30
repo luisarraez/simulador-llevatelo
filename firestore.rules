@@ -249,7 +249,8 @@ service cloud.firestore {
     // Procesos del servidor (revisión del Drive): los escribe la cuenta de servicio; en la app solo se leen
     match /cyc_tec/{id} {
       allow read: if cycMod('tecnologia');
-      allow write: if false;
+      // config (hoja, líneas base, cuentas) la mantiene un superadministrador; revision_drive solo la escribe el servidor
+      allow write: if cycSuper() && id == 'config';
     }
     match /cyc_fin/{id} {
       allow read: if cycMod('finanzas');

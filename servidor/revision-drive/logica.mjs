@@ -57,7 +57,8 @@ function bloques(g, filaNombre, filaVeh, filaPlaca, filaMov, vc) {
   return out;
 }
 function caja(g, cuentas) {
-  const CUENTAS = (cuentas || []).map(([re, n]) => [new RegExp(re, 'i'), n]);
+  // cuentas: { 'Nombre en la plataforma': 'patrón del nombre en CAJA Y BANCO' } (o lista de [patrón, nombre])
+  const CUENTAS = (Array.isArray(cuentas) ? cuentas : Object.entries(cuentas || {}).map(([n, re]) => [re, n])).map(([re, n]) => [new RegExp(re, 'i'), n]);
   const out = []; const h = (g || [])[5] || [];
   h.forEach((v, c) => {
     if (String(v).trim().toUpperCase() !== 'DESCRIPCION') return;
