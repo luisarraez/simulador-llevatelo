@@ -1,7 +1,7 @@
 {
   "hosting": {
     "public": ".",
-    "ignore": ["firebase.json", "**/.*", ".git/**", ".github/**", ".firebase/**", "**/node_modules/**", "CNAME", "servidor/**", "firestore.rules", "storage.rules", "**/*.md"],
+    "ignore": ["firebase.json", "CNAME", "**/.*", ".git/**", ".github/**", ".firebase/**", "**/node_modules/**", "servidor/**", "firestore.rules", "storage.rules", "**/*.md"],
     "trailingSlash": true,
     "headers": [
       { "source": "**", "headers": [{ "key": "Cache-Control", "value": "no-cache" }, { "key": "X-Content-Type-Options", "value": "nosniff" }] },
@@ -11,7 +11,7 @@
   "functions": [{
     "source": "servidor/revision-drive",
     "codebase": "revision",
-    "ignore": ["node_modules", ".git", "*.log", "traspaso.mjs", "README.md"],
+    "ignore": ["node_modules", ".git", "*.log", "README.md"],
     "predeploy": ["cp \"$PROJECT_DIR/alquiler/alq-core.js\" \"$RESOURCE_DIR/alq-core.js\""]
   }],
   "firestore": { "rules": "firestore.rules" },

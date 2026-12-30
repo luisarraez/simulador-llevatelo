@@ -4,23 +4,22 @@ Lee la hoja contable de Llévatelo (Google Sheets) y la refleja en el Centro de 
 
 ## Cómo corre
 
-- Se lanza desde `.github/workflows/revision-drive.yml` en GitHub Actions.
-  - Sola, cada hora de 7:13 a 21:13, hora de Venezuela.
-  - A mano: Actions → Revisión del Drive → Run workflow.
-- Para entrar a Google no usa claves guardadas. GitHub se autentica con Workload Identity Federation (grupo `github`, proveedor `github`), y solo lo puede hacer este repositorio desde la rama `main`. Con eso actúa como la cuenta de servicio `revision-drive@llevatelo-aliados.iam.gserviceaccount.com`.
+- Es la función programada `revisionContable` de Firebase (`index.mjs`), cada hora de 7:13 a 21:13, hora de Venezuela.
+- A mano: Google Cloud → Cloud Scheduler → `firebase-schedule-revisionContable-us-central1` → Forzar ejecución.
+- Se publica desde Cloud Shell con `bash servidor/publicar.sh todo`. Antes de publicar se copia aquí `alquiler/alq-core.js`.
+- No usa claves guardadas: corre como la cuenta de servicio `revision-drive@llevatelo-aliados.iam.gserviceaccount.com`.
 - Permisos de esa cuenta:
   - rol "Usuario de Cloud Datastore" en el proyecto;
   - lector de la hoja contable.
-- La configuración no está en este repositorio, que es público. Va en el secreto cifrado del repositorio `REVISION_CFG` (JSON) o, si no está, en Firestore, en `cyc_tec/config`:
+- La configuración no está en este repositorio, que es público. Vive en Firestore, en `cyc_tec/config`:
   - `hoja`: id de la hoja;
   - `baseVegas`: línea base por crédito;
   - `cuentas`: `{ "nombre en la plataforma": "patrón en CAJA Y BANCO" }`.
-- No usa dependencias: llama a las API REST de Sheets y Firestore con `fetch` (Node 22).
 
 ## Modos
 
 - `preview` (por defecto): no cambia créditos ni pagos. Guarda el plan en `cyc_tec/revision_drive`, que se ve en el Centro de Gestión, módulo **Tecnología**.
-- `live`: aplica el plan y deja el resumen en `cyc_config/drive`, que se ve en el dashboard de Cobranza. Se activa con la variable de repositorio `REVISION_DRIVE_MODO=live`. También se puede lanzar a mano en modo `live`.
+- `live`: aplica el plan y deja el resumen en `cyc_config/drive`, que se ve en el dashboard de Cobranza. Se activa cambiando `MODO` en `index.mjs` y volviendo a publicar.
 
 ## Flota y partidas de alquiler
 
@@ -41,7 +40,7 @@ También copia a `alq_config/partidas` las filas con acción `ALQUILER` de RESUL
 
 ## Seguridad
 
-El repositorio es público, y por eso también lo son los registros de Actions. El programa solo imprime conteos. El detalle queda en Firestore, protegido por las reglas: `cyc_tec` solo lo leen los superadministradores y quien tenga el módulo Tecnología. Aquí no van datos de clientes, montos, cuentas bancarias ni identificadores de la hoja.
+El repositorio es público. El programa solo imprime conteos en el registro. El detalle queda en Firestore, protegido por las reglas: `cyc_tec` solo lo leen los superadministradores y quien tenga el módulo Tecnología. Aquí no van datos de clientes, montos, cuentas bancarias ni identificadores de la hoja.
 
 ## Probar la lógica localmente
 
