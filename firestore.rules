@@ -170,6 +170,7 @@ service cloud.firestore {
     }
     // Cobranza y Crédito solo completan datos del cliente y del vehículo (nunca montos ni condiciones del crédito)
     function cycDatosCli() { return ['cedula', 'nacimiento', 'correo', 'telefono', 'telefono2', 'direccion', 'genero', 'estado', 'municipio', 'ciudad', 'parroquia', 'sector', 'marca', 'modelo', 'tipo', 'condicion', 'datosPor', 'datosEn']; }
+    function cycDatosUpd(ch) { return ch.hasOnly(cycDatosCli()) && cycDatosOk(request.resource.data, ch); }
     function cycDatosOk(d, ch) { return (!('cedula' in ch) || str(d.cedula, 30))
       && (!('nacimiento' in ch) || str(d.nacimiento, 10))
       && (!('correo' in ch) || str(d.correo, 120))
@@ -190,9 +191,8 @@ service cloud.firestore {
     match /cyc_creditos/{id} {
       allow read: if cycOper();
       allow write: if cycMod('admin');
-      allow update: if (cycMod('cobranza') || cycMod('credito'))
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(cycDatosCli())
-        && cycDatosOk(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
+      // una sola lectura del perfil y un solo cálculo de los campos cambiados (el documento del crédito es grande)
+      allow update: if cycAlguno(['cobranza', 'credito']) && cycDatosUpd(request.resource.data.diff(resource.data).affectedKeys());
     }
     match /cyc_pagos/{id} {
       allow read: if cycOper();
