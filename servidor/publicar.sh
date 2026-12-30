@@ -1,10 +1,13 @@
 #!/bin/bash
-# Publica el sitio en Firebase Hosting. Se corre desde Cloud Shell, con la cuenta dueña del proyecto:
-#   bash servidor/publicar.sh
+# Publica en Firebase. Se corre desde Cloud Shell, con la cuenta dueña del proyecto:
+#   bash servidor/publicar.sh          el sitio
+#   bash servidor/publicar.sh todo     el sitio y la revisión contable programada
 set -e
 cd "$(dirname "$0")/.."
 git pull -q --ff-only || true
 git log --oneline -1
 command -v firebase >/dev/null || npm i -g firebase-tools
-firebase deploy --only hosting --project llevatelo-aliados --non-interactive
+QUE=hosting
+if [ "$1" = todo ]; then QUE=hosting,functions; (cp alquiler/alq-core.js servidor/revision-drive/ && cd servidor/revision-drive && npm ci --silent --no-audit --no-fund); fi
+firebase deploy --only "$QUE" --project llevatelo-aliados --non-interactive --force
 echo PUBLICADO

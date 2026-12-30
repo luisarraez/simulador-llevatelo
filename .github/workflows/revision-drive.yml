@@ -4,8 +4,6 @@ name: Revisión del Drive
 # Mientras la variable del repositorio REVISION_DRIVE_MODO no diga "live", corre en vista previa:
 # no toca créditos ni pagos, solo guarda el plan en cyc_tec/revision_drive para revisarlo en el Centro de Gestión.
 on:
-  schedule:
-    - cron: '13 0-1,11-23 * * *'
   workflow_dispatch:
     inputs:
       modo:
@@ -49,4 +47,4 @@ jobs:
           TOKEN: ${{ steps.auth.outputs.access_token }}
           CFG: ${{ secrets.REVISION_CFG }}
           MODO: ${{ github.event_name == 'workflow_dispatch' && inputs.modo || vars.REVISION_DRIVE_MODO || 'preview' }}
-        run: node servidor/revision-drive/revision.mjs
+        run: node servidor/revision-drive/traspaso.mjs

@@ -1,7 +1,7 @@
-// Revisión de la hoja contable (servidor). Se ejecuta en GitHub Actions cada hora (7:13 a 21:13, hora de Venezuela).
+// Revisión de la hoja contable (servidor). La ejecuta index.mjs, función programada de Firebase, cada hora (7:13 a 21:13, hora de Venezuela).
 // Sin dependencias: usa la API REST de Google Sheets y de Firestore con el token de la cuenta de servicio
-// revision-drive@llevatelo-aliados.iam.gserviceaccount.com (GitHub se autentica con Google sin claves guardadas).
-// La configuración (id de la hoja, líneas base de Vegas, nombres de cuentas) no está en el código: secreto REVISION_CFG o cyc_tec/config.
+// revision-drive@llevatelo-aliados.iam.gserviceaccount.com (sin claves guardadas).
+// La configuración (id de la hoja, líneas base de Vegas, nombres de cuentas) no está en el código: vive en cyc_tec/config (Firestore).
 //
 // MODO=preview (por defecto): no toca créditos ni pagos. Solo guarda el plan en cyc_tec/revision_drive para revisarlo
 //   en el Centro de Gestión (módulo Tecnología).
@@ -9,13 +9,11 @@
 //
 // El repositorio es público: este programa NUNCA imprime datos de clientes ni montos en el registro, solo conteos.
 import { leerDrive, planificar } from './logica.mjs';
-import '../../alquiler/alq-core.js'; // deja globalThis.ALQC: lectura de la flota desde el balance
+// Usa globalThis.ALQC (alquiler/alq-core.js), que carga quien llama: lectura de la flota desde el balance.
 
-const TOKEN = process.env.TOKEN;
-const MODO = (process.env.MODO || 'preview').trim() === 'live' ? 'live' : 'preview';
+let TOKEN = '';
 const PROY = 'llevatelo-aliados';
 const FS = `https://firestore.googleapis.com/v1/projects/${PROY}/databases/(default)/documents`;
-if (!TOKEN) { console.error('Falta el token de Google'); process.exit(1); }
 
 async function api(url, opt = {}) {
   for (let i = 0; i < 3; i++) {
@@ -81,13 +79,14 @@ async function leerHojas(DRIVE) {
 
 const hoyVE = () => new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10);
 
-async function main() {
-  const t0 = Date.now();
-  // Configuración: secreto del repositorio REVISION_CFG (JSON) o, si no está, cyc_tec/config
-  let cfg = null;
-  if (process.env.CFG) { try { cfg = JSON.parse(process.env.CFG); } catch (e) { throw new Error('El secreto REVISION_CFG no es un JSON válido'); } }
+export { leerDoc, escribir };
+export async function revisar({ token, modo, cfg = null }) {
+  if (!token) throw new Error('Falta el token de Google');
+  TOKEN = token;
+  const MODO = modo === 'live' ? 'live' : 'preview', t0 = Date.now();
+  let fallo = '';
   if (!cfg) cfg = await leerDoc('cyc_tec/config');
-  if (!cfg || !cfg.hoja) throw new Error('Falta la configuración (secreto REVISION_CFG o cyc_tec/config)');
+  if (!cfg || !cfg.hoja) throw new Error('Falta la configuración (cyc_tec/config)');
   const [hojas, creditos, pagos, validaciones, configDrive] = await Promise.all([leerHojas(cfg.hoja), coleccion('cyc_creditos'), coleccion('cyc_pagos'), coleccion('cyc_validaciones'), leerDoc('cyc_config/drive')]);
   const drive = leerDrive(hojas, cfg);
   const plan = planificar({ drive, creditos, pagos, validaciones, hoy: hoyVE(), configDrive, cfg });
@@ -118,7 +117,7 @@ async function main() {
     const part = globalThis.ALQC.partidasDe(hojas['RESULTADOS'], hojas['CAJA Y BANCO']);
     if (part.length) await escribir('alq_config/partidas', { lista: part, en: ahora, por: 'servidor' }, { merge: false });
     flota += `, ${part.length} partidas de alquiler`;
-  } catch (e) { flota = 'no se pudo actualizar (' + e.message + ')'; process.exitCode = 1; }
+  } catch (e) { flota = 'no se pudo actualizar (' + e.message + ')'; fallo = 'La flota de alquiler no se pudo actualizar'; }
 
   // Vista previa / bitácora para el Centro de Gestión (módulo Tecnología). Se reemplaza en cada ejecución.
   const lim = (l, n = 60) => l.slice(0, n);
@@ -139,6 +138,6 @@ async function main() {
   console.log(`Plan: ${plan.creditosNuevos.length} créditos nuevos, ${plan.pagosNuevos.length} pagos nuevos, ${plan.marcar.length} por marcar, ${plan.resumen.cuentas} cuentas, ${plan.incongruencias.length} incongruencias, ${plan.avisos.length} avisos`);
   console.log(`Flota de alquiler: ${flota}`);
   if (MODO === 'live') console.log(`Aplicados: ${aplicados.creditos} créditos, ${aplicados.pagos} pagos, ${aplicados.marcados} marcados, ${aplicados.cuentas} cuentas, ${aplicados.errores.length} errores`);
-  if (aplicados.errores.length) process.exitCode = 1;
+  if (aplicados.errores.length) fallo = `${aplicados.errores.length} cambios no se pudieron aplicar`;
+  if (fallo) throw new Error(fallo);
 }
-main().catch(e => { console.error('La revisión falló: ' + (e && e.message || e)); process.exit(1); });

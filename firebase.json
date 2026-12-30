@@ -8,6 +8,12 @@
       { "source": "**/*.@(png|jpg|ico)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }
     ]
   },
+  "functions": [{
+    "source": "servidor/revision-drive",
+    "codebase": "revision",
+    "ignore": ["node_modules", ".git", "*.log", "traspaso.mjs", "README.md"],
+    "predeploy": ["cp \"$PROJECT_DIR/alquiler/alq-core.js\" \"$RESOURCE_DIR/alq-core.js\""]
+  }],
   "firestore": { "rules": "firestore.rules" },
   "storage": { "rules": "storage.rules" }
 }

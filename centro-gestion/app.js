@@ -217,7 +217,7 @@ function alquilerMontar(){if(window.VTUI&&$('vtroot'))VTUI.desmontar();
   if($('alqroot')){ALQ.modo(pm);return}
   ALQ.montar($('main'),{firebase,email:S.uid,usd,toast,open,close,logo:'logo.png',vista:S.role==='admin'?'conciliacion':'',...pm})}
 
-/* ===== Tecnología: revisión contable en el servidor (GitHub Actions). Solo lectura: el programa escribe cyc_tec/revision_drive en cada ejecución. ===== */
+/* ===== Tecnología: revisión contable en el servidor (función programada de Firebase). Solo lectura: el programa escribe cyc_tec/revision_drive en cada ejecución. ===== */
 const TEC={d:null,un:null,err:''};
 function tecMontar(){if(window.VTUI&&$('vtroot'))VTUI.desmontar();
   if(!TEC.un)TEC.un=fs.collection(PFX+'tec').doc('revision_drive').onSnapshot(x=>{TEC.d=x.exists?x.data():false;TEC.err='';if(S.tab==='tec')tecPintar()},e=>{TEC.err=e.code||'error';if(S.tab==='tec')tecPintar()});
