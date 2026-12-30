@@ -192,6 +192,8 @@ export function planificar({ drive, creditos, pagos, validaciones, hoy, configDr
       filas.forEach(m => { (porDia[m.fecha] = porDia[m.fecha] || []).push(m); });
       for (const [f, ms] of Object.entries(porDia)) {
         const suma = r2(ms.reduce((s, m) => s + m.abono, 0));
+        // Movimientos del día del corte que ya están dentro del saldo al corte (p. ej. la inicial): no son pagos nuevos
+        if (f === c.corte && Math.abs(ms[ms.length - 1].saldo - (+c.saldo || 0)) <= 5) continue;
         const cm = cajaDe(drive.caja, c.cliente, placaN(c.placa) || b.placa, f, 3);
         let monto = suma, cajaMov = null;
         const mismoDia = cm.filter(m => m.fecha === cm[0]?.fecha);
