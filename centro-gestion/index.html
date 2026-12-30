@@ -676,6 +676,9 @@ b.red{color:var(--red)}
 @media(max-width:700px){.ivtog{cursor:pointer;min-height:40px;border:1px solid var(--line);border-radius:99px;padding:0 14px}.ivflt:not(.open) .ivgrid{display:none}.ivgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.ivhint{display:none}.ivk2s{grid-template-columns:repeat(2,minmax(0,1fr))}.ivhead h2{font-size:24px}.ivcov li{grid-template-columns:minmax(0,8em) minmax(0,1fr) auto}}
 /* Sin indicadores (módulos de ventas/aliados): el contenido no se mete debajo del encabezado azul */
 .kpis:empty{display:none}
+/* la barra de secciones se desliza cuando no caben todas */
+.tabs nav{overflow-x:auto;scrollbar-width:none}.tabs .tab{flex:none}
+@media(max-width:700px){.tabs nav{justify-content:flex-start}.tabs .tab{flex:1 0 auto}}
 body:has(#kpis:empty) .hero{padding-bottom:24px}
 body:has(#kpis:empty) .tabs{margin-top:14px}
 /* Selector de módulos: se desplaza de lado en vez de encimar los nombres */
@@ -752,6 +755,6 @@ body:has(#kpis:empty) .tabs{margin-top:14px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="../ventas/vt-core.js?v=7"></script><script src="../ventas/vt-ui.js?v=11"></script><script src="geo-ve.js?v=1"></script><script src="ve-cat.js?v=1"></script>
 <script src="../alquiler/alq-core.js?v=1"></script><script src="../alquiler/alq-ui.js?v=1"></script>
-<script src="app.js?v=20261230d"></script>
+<script src="app.js?v=20261230e"></script>
 </body>
 </html>

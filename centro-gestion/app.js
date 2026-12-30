@@ -308,7 +308,7 @@ document.addEventListener('input',e=>{if(S.tab!=='aliados')return;if(e.target.id
 document.addEventListener('change',e=>{if(S.tab!=='aliados')return;if(e.target.id==='alfe'){AL.fe=e.target.value;aliadosPintar()}});
 function render(){
   who();
-  document.querySelectorAll('.tab').forEach(b=>{const on=b.dataset.t===S.tab;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1});
+  document.querySelectorAll('.tab').forEach(b=>{const on=b.dataset.t===S.tab;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on&&render.t!==S.tab){render.t=S.tab;const n=b.parentNode;if(n.scrollWidth>n.clientWidth)n.scrollLeft=b.offsetLeft-n.offsetLeft-(n.clientWidth-b.offsetWidth)/2}});
   $('main').setAttribute('aria-labelledby','tab-'+S.tab);
   if(!S.loaded)return;kpis();
   const ro='';
