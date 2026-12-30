@@ -5,8 +5,8 @@ Lee la hoja contable de Llévatelo (Google Sheets) y la refleja en el Centro de 
 ## Cómo corre
 
 - Se lanza desde `.github/workflows/revision-drive.yml` en GitHub Actions.
+  - Sola, cada hora de 7:13 a 21:13, hora de Venezuela.
   - A mano: Actions → Revisión del Drive → Run workflow.
-  - El horario (cada hora de 7:13 a 21:13, hora de Venezuela) se activa cuando la vista previa esté validada.
 - Para entrar a Google no usa claves guardadas. GitHub se autentica con Workload Identity Federation (grupo `github`, proveedor `github`), y solo lo puede hacer este repositorio desde la rama `main`. Con eso actúa como la cuenta de servicio `revision-drive@llevatelo-aliados.iam.gserviceaccount.com`.
 - Permisos de esa cuenta:
   - rol "Usuario de Cloud Datastore" en el proyecto;

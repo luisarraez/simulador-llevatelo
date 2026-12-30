@@ -4,8 +4,8 @@ name: Revisión del Drive
 # Mientras la variable del repositorio REVISION_DRIVE_MODO no diga "live", corre en vista previa:
 # no toca créditos ni pagos, solo guarda el plan en cyc_tec/revision_drive para revisarlo en el Centro de Gestión.
 on:
-  # schedule:  (se activa cuando la primera ejecución manual funcione)
-  #   - cron: '13 0-1,11-23 * * *'
+  schedule:
+    - cron: '13 0-1,11-23 * * *'
   workflow_dispatch:
     inputs:
       modo:
