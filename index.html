@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-czphCHKsX3dfWIYNJq8OOhDdFswn5WpaoxEbr2MIPd4=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-cvDl/wT6XV0L0vgK7J7rBdf13k/jqZ9JOXOdZBRsRd4=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="llv-ver" content="20261229e">
 <title>Plataforma de Aliados Llévatelo</title>
@@ -75,6 +75,7 @@ details.extra summary span{color:var(--mute);font-weight:500}
 .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;margin-top:5px}
 .seg button{font:inherit;font-size:15px;border:0;background:#fff;color:var(--ink);padding:0 16px;min-height:42px;cursor:pointer;font-weight:600}
 .seg button[aria-pressed=true]{background:var(--navy);color:#fff}
+.seg.tipo{display:grid;grid-template-columns:1fr;width:100%}.seg.tipo button{padding:10px 16px;line-height:1.25;text-align:left}.seg.tipo button+button{border-top:1.5px solid var(--line)}
 /* resultados */
 .results{display:grid;gap:20px}
 .total{border-radius:24px;padding:clamp(20px,2.6vw,30px)}
@@ -340,13 +341,17 @@ button.rolcard{cursor:pointer}button.rolcard:hover{border-color:var(--blue)}
         <div class="plazos" id="chips" role="group" aria-label="Plazo en meses"><button type="button" data-n="12">12</button><button type="button" data-n="18">18</button><button type="button" data-n="24">24</button><button type="button" data-n="30">30</button><button type="button" data-n="36">36</button><button type="button" data-n="42">42</button><button type="button" data-n="48">48</button></div>
         <input type="range" id="plazo" min="1" max="48" step="1" value="48" aria-label="Plazo en meses (1 a 48)">
       </div>
+      <div class="field">
+        <p class="step"><i>4</i>Tipo</p>
+        <div class="seg tipo" id="cond" role="group" aria-label="Tipo de vehículo"><button type="button" data-v="usado" aria-pressed="true">Usado</button><button type="button" data-v="nuevo" aria-pressed="false">Nuevo con traspaso</button><button type="button" data-v="nuevo_cb" aria-pressed="false">Nuevo con certificado en blanco</button></div>
+      </div>
       <p class="err" id="err" role="alert"></p>
       <details class="extra"><summary>Datos para la propuesta <span>(opcional)</span></summary>
         <div class="opt">
           <label>Nombre del cliente<input id="cliente" autocomplete="off" placeholder="Nombre y apellido"></label>
           <label>Vehículo<input id="vehiculo" autocomplete="off" placeholder="Marca, modelo y año"></label>
           <div class="row">
-            <div><label style="margin-bottom:0">Condición</label><div class="seg" id="cond" role="group" aria-label="Condición del vehículo"><button type="button" data-v="usado" aria-pressed="true">Usado</button><button type="button" data-v="nuevo" aria-pressed="false">Nuevo</button></div></div>
+            
             <label id="kmWrap">Kilometraje<input id="km" inputmode="numeric" placeholder="Ej.: 120.000"></label>
           </div>
           <div class="row">
@@ -419,7 +424,7 @@ button.rolcard{cursor:pointer}button.rolcard:hover{border-color:var(--blue)}
   <h2 style="margin:0 0 4px">Guardar propuesta</h2><p class="lead" id="saveSum" style="color:var(--mute)"></p>
   <div class="grid2"><label class="fld">Nombre del cliente<input id="svNombre" required autocomplete="off"></label><label class="fld">Cédula<input id="svCedula" required autocomplete="off" placeholder="V-12345678"></label></div>
   <div class="grid2"><label class="fld">Teléfono del cliente<input id="svTel" required inputmode="tel" autocomplete="off"></label><label class="fld">Vehículo<input id="svVeh" required autocomplete="off" placeholder="Marca, modelo y año"></label></div>
-  <div class="grid2"><label class="fld">Condición<select id="svCond"><option value="usado">Usado</option><option value="nuevo">Nuevo</option></select></label><label class="fld">Kilometraje (opcional)<input id="svKm" inputmode="numeric"></label></div>
+  <div class="grid2"><label class="fld">Tipo<select id="svCond"><option value="usado">Usado</option><option value="nuevo">Nuevo con traspaso</option><option value="nuevo_cb">Nuevo con certificado en blanco</option></select></label><label class="fld">Kilometraje (opcional)<input id="svKm" inputmode="numeric"></label></div>
   <label class="fld">Comentarios para Llévatelo (opcional)<textarea id="svCom"></textarea></label>
   <p class="msg" id="svMsg" role="alert"></p>
   <button class="btn" type="submit" id="svBtn">Guardar y enviar a Llévatelo</button>
@@ -435,16 +440,20 @@ const S = {tasa:0.24, comision:0.05, admin:0.0025, gps:20, vida:60, vehiculo:500
 const DEF = {vida:60, vehiculo:500, gpsInst:100, notaria:540, transito:70, grua:90, mecanica:50};
 const MK = Object.keys(DEF);
 S.segDef = false; S.cond = 'usado'; S.mecanica = DEF.mecanica;
-const curM = () => { const m = {}; for (const k of MK) m[k] = S[k]; m.segDef = !!S.segDef; m.cond = S.cond === 'nuevo' ? 'nuevo' : 'usado'; return m; };
+/* Tipo de vehículo. «Nuevo con certificado en blanco» no lleva traspaso: notaría y título referencial de $70 */
+const COND_TXT = {usado: 'Usado', nuevo: 'Nuevo con traspaso', nuevo_cb: 'Nuevo con certificado en blanco'};
+const condOk = c => COND_TXT[c] ? c : 'usado';
+const notDef = c => condOk(c) === 'nuevo_cb' ? 70 : DEF.notaria;
+const curM = () => { const m = {}; for (const k of MK) m[k] = S[k]; m.segDef = !!S.segDef; m.cond = condOk(S.cond); return m; };
 /* Propuestas guardadas antes de existir la revisión mecánica no la llevan: se recalculan con 0 para no cambiar sus montos */
 const applyM = (m, cond) => {
   /* Propuestas guardadas con los montos por defecto anteriores tenían vida y vehículo invertidos */
   if (m && m.vida === 500 && m.vehiculo === 60 && !m.segDef) m = Object.assign({}, m, {vida: 60, vehiculo: 500});
   /* Propuestas muy viejas sin montos guardados: se recalculan con los valores de entonces (Tu Gruero $70, sin revisión mecánica) */
   for (const k of MK) S[k] = (m && typeof m[k] === 'number' && m[k] >= 0) ? m[k] : (k === 'mecanica' ? 0 : (k === 'grua' && !m) ? 70 : DEF[k]);
-  S.segDef = !!(m && m.segDef); S.cond = (m && m.cond) || cond || 'usado';
+  S.segDef = !!(m && m.segDef); S.cond = condOk((m && m.cond) || cond || 'usado');
 };
-const FIJOS = (m = S) => { const ref = (k, l) => l + ((k === 'vida' || k === 'vehiculo') ? (m.segDef ? '' : ' (referencial)') : (m[k] === DEF[k] ? ' (referencial)' : ''));
+const FIJOS = (m = S) => { const ref = (k, l) => l + ((k === 'vida' || k === 'vehiculo') ? (m.segDef ? '' : ' (referencial)') : (m[k] === (k === 'notaria' ? notDef(m.cond) : DEF[k]) ? ' (referencial)' : ''));
   return [[ref('vida', 'Seguro de vida — primer año'), m.vida, 'vida'], [ref('vehiculo', 'Seguro del vehículo — primer año'), m.vehiculo, 'vehiculo'], ['GPS — instalación y equipo', m.gpsInst, 'gpsInst'], [ref('notaria', 'Notaría y título'), m.notaria, 'notaria'], [ref('transito', 'Revisión de tránsito'), m.transito, 'transito'], ['Tu Gruero — 1 año', m.grua, 'grua'], [ref('mecanica', 'Revisión mecánica'), m.mecanica, 'mecanica']]
     /* Vehículo nuevo: sin revisión mecánica; tránsito y Tu Gruero tampoco (las propuestas viejas de nuevos los traen guardados y se respetan).
        Los montos puestos en 0 no aparecen en la propuesta. */
@@ -495,7 +504,7 @@ function calc(PL, inicial, n, corte){
 
 /* ---------------- textos de la propuesta ---------------- */
 function texts(R, I){
-  const veh = (I.vehiculo || 'Vehículo por definir') + ' (' + I.cond + ')' + (I.cond === 'usado' && I.km ? ' · ' + I.km + ' km' : '');
+  const veh = (I.vehiculo || 'Vehículo por definir') + ' (' + (COND_TXT[I.cond] || I.cond).toLowerCase() + ')' + (I.cond === 'usado' && I.km ? ' · ' + I.km + ' km' : '');
   const imp = [
     [['Propuesta de financiamiento. ', 1], ['Este documento es una propuesta referencial y no constituye aprobación del crédito. La operación está sujeta a la evaluación crediticia del cliente por parte de Llévatelo, a la consignación de los recaudos y a la disponibilidad del vehículo. Las iniciales y cuotas son estimadas con los supuestos indicados.', 0]],
     [['Precio referencial. ', 1], ['El precio del vehículo es un precio referencial: corresponde al costo del vehículo más un componente de gastos administrativos gestionados directamente con el concesionario, por cuenta y mandato del cliente.', 0]],
@@ -739,7 +748,7 @@ const XL = (() => {
     put('A2', 'Documento referencial, sujeto a aprobación de crédito. Generado el ' + ddmmyyyy(today) + '. Las celdas amarillas se pueden cambiar y todo se recalcula, también la hoja Amortización.', ST.sub);
     let r = 4; const sec = t => { put('A' + r, t, ST.sec); put('B' + r, '', ST.sec); put('C' + r, '', ST.sec); r++; };
     sec('Datos de la propuesta');
-    const datos = [['Cliente', I.cliente], ['Cédula', I.cedula], ['Teléfono', I.telefono], ['Vehículo', I.vehiculo], ['Condición', I.cond === 'nuevo' ? 'Nuevo' : 'Usado'], ['Kilometraje', I.cond === 'usado' ? I.km : ''], ['Concesionario', I.dealer], ['Asesor', I.asesor]].filter(x => x[1]);
+    const datos = [['Cliente', I.cliente], ['Cédula', I.cedula], ['Teléfono', I.telefono], ['Vehículo', I.vehiculo], ['Tipo', COND_TXT[condOk(I.cond)]], ['Kilometraje', I.cond === 'usado' ? I.km : ''], ['Concesionario', I.dealer], ['Asesor', I.asesor]].filter(x => x[1]);
     for (const [k, v] of datos){ put('A' + r, k, ST.lbl); put('B' + r, v, ST.bold); r++; }
     r++; sec('Variables (puedes cambiarlas)');
     const V = {};
@@ -755,7 +764,7 @@ const XL = (() => {
     vin('vida', 'Seguro de vida anual', m.vida, ST.inMoney, m.segDef ? 'Cotización definitiva' : 'Referencial');
     vin('veh', 'Seguro del vehículo anual', m.vehiculo, ST.inMoney, m.segDef ? 'Cotización definitiva' : 'Referencial');
     vin('gpsI', 'GPS: instalación y equipo', m.gpsInst, ST.inMoney);
-    vin('not', 'Notaría y título', m.notaria, ST.inMoney, m.notaria === DEF.notaria ? 'Referencial' : '');
+    vin('not', 'Notaría y título', m.notaria, ST.inMoney, m.notaria === notDef(m.cond) ? 'Referencial' : '');
     vin('tra', 'Revisión de tránsito', amt('transito'), ST.inMoney, !usado ? 'No aplica a vehículos nuevos' : '');
     vin('gru', 'Tu Gruero (1 año)', amt('grua'), ST.inMoney, !usado ? 'No aplica a vehículos nuevos' : '');
     vin('mec', 'Revisión mecánica', amt('mecanica'), ST.inMoney, !usado ? 'No aplica a vehículos nuevos' : 'Vehículos usados');
@@ -868,9 +877,9 @@ function readMontos(){
   for (const k of MK){ const el = $('m_' + k), raw = el.value.trim(), v = raw === '' ? 0 : num(raw);
     if (!(Number.isFinite(v) && v >= 0)){ bad = 'Revisa el monto de ' + el.parentNode.firstChild.textContent.trim().replace(/ \(.*\)$/, '').toLowerCase() + '.'; S[k] = DEF[k]; }
     else S[k] = r2(v);
-    el.classList.toggle('edited', S[k] !== DEF[k]); }
+    el.classList.toggle('edited', S[k] !== (k === 'notaria' ? notDef(st.cond) : DEF[k])); }
   S.segDef = $('m_segDef').checked; S.cond = st.cond;
-  if (st.cond === 'nuevo'){ S.transito = 0; S.grua = 0; }   /* no aplican a vehículos nuevos */
+  if (st.cond !== 'usado'){ S.transito = 0; S.grua = 0; }   /* no aplican a vehículos nuevos */
   for (const w of ['mecWrap', 'usaWrap']) $(w).style.display = st.cond === 'usado' ? '' : 'none';
   return bad;
 }
@@ -928,7 +937,7 @@ function update(){
   $('cuotaBar').innerHTML = bar(cl); $('cuotaRows').innerHTML = rows(cl, 'Cuota mensual', R.total);
   /* pago de hoy y su desglose */
   $('hoy').textContent = fmt(R.llevar);
-  const fixedDef = FIJO_TOTAL(Object.assign(curM(), DEF, {segDef: S.segDef, cond: S.cond}, S.cond === 'nuevo' ? {transito: 0, grua: 0} : {}));
+  const fixedDef = FIJO_TOTAL(Object.assign(curM(), DEF, {notaria: notDef(S.cond), segDef: S.segDef, cond: S.cond}, S.cond !== 'usado' ? {transito: 0, grua: 0} : {}));
   const dif = r2(fixedDef - FIJO_TOTAL(R.m));   /* cuánto bajaron (o subieron) los gastos de entrada frente a los montos referenciales */
   $('hoySub').textContent = 'De esto, ' + fmt(R.inicial) + ' es la inicial real al vehículo (' + pct(R.inicial / R.PL) + ' del precio).'
     + (Math.abs(dif) > 0.004 ? ' El pago inicial es lo que tiene el cliente, así que los ' + fmt(Math.abs(dif)) + (dif > 0 ? ' menos de gastos de entrada se suman' : ' más de gastos de entrada se restan') + ' a la inicial del vehículo.' : '');
@@ -942,7 +951,7 @@ function update(){
   $('cmp').innerHTML = opts.map(n => { const X = n === R.n ? R : calc(P, ini, n, I.corte);
     return `<tr class="${n === R.n ? 'on' : ''}"><td><button type="button" data-n="${n}">${n} meses</button></td><td><button type="button" data-n="${n}">${fmt(X.total)}</button></td><td><button type="button" data-n="${n}">${fmt(X.tot.total)}</button></td></tr>`; }).join('');
   renderDoc($('doc'), R, I);
-  const tag = k => (k === 'vida' || k === 'vehiculo') ? (S.segDef ? ' (cotización definitiva)' : (S[k] === DEF[k] ? ' (referencial)' : '')) : (S[k] === DEF[k] ? ' (referencial)' : '');
+  const tag = k => (k === 'vida' || k === 'vehiculo') ? (S.segDef ? ' (cotización definitiva)' : (S[k] === DEF[k] ? ' (referencial)' : '')) : (S[k] === (k === 'notaria' ? notDef(S.cond) : DEF[k]) ? ' (referencial)' : '');
   const usd = v => fmt(v).replace('.00', '');
   $('supList').innerHTML = [['Tasa de interés', '24% anual (2% mensual sobre saldo)'], ['Comisión flat', '5% del monto financiado, en el pago de entrada'], ['Gasto administrativo', pctAdm() + ' mensual del monto financiado'], ['GPS', usd(S.gpsInst) + ' de instalación y equipo + $20 mensuales'], ['Seguro de vida', usd(S.vida) + ' al año' + tag('vida')], ['Seguro del vehículo', usd(S.vehiculo) + ' al año' + tag('vehiculo')], ['Seguros', 'el primer año va en el pago de entrada; los años siguientes se reparten en la cuota'], ['Notaría y título', usd(S.notaria) + tag('notaria')]].concat(st.cond === 'usado' ? [['Revisión de tránsito', usd(S.transito) + tag('transito')], ['Tu Gruero', usd(S.grua) + ' por un año'], ['Revisión mecánica', usd(S.mecanica) + tag('mecanica')]] : []).concat([['Mora', '1% mensual sobre lo vencido'], ['Plazo máximo', '48 meses']]).map(s => `<li><b>${s[0]}:</b> ${esc(s[1])}</li>`).join('');
   try { localStorage.setItem('llv-sim', JSON.stringify({dealer: I.dealer, asesor: I.asesor})); } catch(e) {}
@@ -970,7 +979,9 @@ for (const id of ['precio', 'inicial']){ const el = $(id); const pretty = () => 
 $('f').addEventListener('submit', e => e.preventDefault());
 $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $('plazo').value = b.dataset.n; update(); });
 $('cmp').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $('plazo').value = b.dataset.n; update(); });
-$('cond').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.cond = b.dataset.v; for (const x of $('cond').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); update(); });
+$('cond').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const antes = st.cond; st.cond = b.dataset.v;
+  { const el = $('m_notaria'); if (num(el.value) === notDef(antes)) el.value = String(notDef(st.cond)); }   /* si no la editaron, la notaría toma el referencial del tipo */
+  for (const x of $('cond').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); update(); });
 if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
 
 /* ================= Acceso, back office y propuestas (Firebase) ================= */
@@ -1173,11 +1184,11 @@ $('saveBtn').addEventListener('click', () => { const R = st.res, I = st.info; if
   $('svNombre').value = I.cliente; $('svVeh').value = I.vehiculo; $('svCond').value = I.cond; $('svKm').value = I.km; msg('svMsg'); $('svBtn').disabled = false;
   try { $('saveDlg').showModal(); } catch(e) { $('saveDlg').setAttribute('open', ''); } });
 $('saveForm').addEventListener('submit', async e => { e.preventDefault();
-  const sc = $('svCond').value === 'nuevo' ? 'nuevo' : 'usado';
+  const sc = condOk($('svCond').value);
   if (st.res && sc !== st.cond){ const b = $('cond').querySelector('button[data-v=' + sc + ']'); if (b) b.click(); }   /* la revisión mecánica depende de la condición */
   const R = st.res, I = st.info; if (!R) return;
   const v = id => $(id).value.trim();
-  const c = {nombre: v('svNombre'), cedula: v('svCedula'), telefono: v('svTel')}, veh = v('svVeh'), cond = $('svCond').value === 'nuevo' ? 'nuevo' : 'usado';
+  const c = {nombre: v('svNombre'), cedula: v('svCedula'), telefono: v('svTel')}, veh = v('svVeh'), cond = condOk($('svCond').value);
   const miss = [['nombre', 'nombre'], ['cedula', 'cédula'], ['telefono', 'teléfono']].filter(x => !c[x[0]]).map(x => x[1]).concat(veh ? [] : ['vehículo']);
   if (miss.length) return msg('svMsg', 'Falta: ' + miss.join(', ') + '.');
   const now = new Date().toISOString();
@@ -1190,7 +1201,7 @@ $('saveForm').addEventListener('submit', async e => { e.preventDefault();
 
 /* recalcula una propuesta guardada */
 function calcProp(p){ const corte = parseYmd(p.corte) || today; const P = +p.precio, prev = curM();
-  applyM(p.montos || null, p.cond === 'nuevo' ? 'nuevo' : 'usado');   /* usa los montos con los que se guardó (o los referenciales en propuestas viejas) */
+  applyM(p.montos || null, condOk(p.cond));   /* usa los montos con los que se guardó (o los referenciales en propuestas viejas) */
   /* Gasto administrativo: 0,25% mensual desde el 10/12/2026. Las propuestas guardadas antes se calcularon con 1,2%:
      se usa la tasa que reproduce la cuota guardada (o, si ninguna coincide, la vigente en la fecha de la propuesta). */
   const prevAdm = S.admin, run = () => { const ini = inicialDesde(P, +p.disponible); return calc(P, Math.max(0, Math.min(ini, P - 1)), Math.max(1, Math.min(S.maxN, parseInt(p.plazo, 10) || 1)), corte); };
@@ -1203,7 +1214,7 @@ function calcProp(p){ const corte = parseYmd(p.corte) || today; const P = +p.pre
     }
     return R;
   } finally { applyM(prev); S.admin = prevAdm; } }
-const propInput = p => ({cliente: (p.cliente && p.cliente.nombre) || '', cedula: (p.cliente && p.cliente.cedula) || '', telefono: (p.cliente && p.cliente.telefono) || '', vehiculo: p.vehiculo || '', km: p.km || '', cond: p.cond === 'nuevo' ? 'nuevo' : 'usado', dealer: p.concesionario || '', asesor: p.asesor || ''});
+const propInput = p => ({cliente: (p.cliente && p.cliente.nombre) || '', cedula: (p.cliente && p.cliente.cedula) || '', telefono: (p.cliente && p.cliente.telefono) || '', vehiculo: p.vehiculo || '', km: p.km || '', cond: condOk(p.cond), dealer: p.concesionario || '', asesor: p.asesor || ''});
 const timeline = p => '<ul class="timeline">' + (p.historial || []).slice().reverse().map(h => `<li><b>${esc(PEST[h.estado] || h.estado)}</b> · ${esc(fechaHora(h.fecha))}${h.nota ? ' · ' + esc(h.nota) : ''}</li>`).join('') + '</ul>';
 
 /* ---------- mis propuestas (concesionario) ---------- */
@@ -1271,7 +1282,7 @@ function openProp(id){
   const p = U.props.find(x => x.id === id); if (!p) return; const R = calcProp(p), c = p.cliente || {};
   $('detBody').innerHTML = `<button class="btn ghost sm x" type="button" data-close>Cerrar</button><h2 style="margin:0 0 4px">${esc(c.nombre)}</h2>
    <p class="lead" style="color:var(--mute)">${esc(p.concesionario)}${p.asesor ? ' · asesor ' + esc(p.asesor) : ''} · ${esc(fechaHora(p.creado))}</p>
-   <div class="item"><dl><div><dt>Cédula</dt><dd>${esc(c.cedula)}</dd></div><div><dt>Teléfono</dt><dd>${esc(c.telefono)}</dd></div><div><dt>Vehículo</dt><dd>${esc(p.vehiculo)} (${esc(p.cond)})${p.km ? ' · ' + esc(p.km) + ' km' : ''}</dd></div>
+   <div class="item"><dl><div><dt>Cédula</dt><dd>${esc(c.cedula)}</dd></div><div><dt>Teléfono</dt><dd>${esc(c.telefono)}</dd></div><div><dt>Vehículo</dt><dd>${esc(p.vehiculo)} (${esc((COND_TXT[p.cond] || p.cond || '').toLowerCase())})${p.km ? ' · ' + esc(p.km) + ' km' : ''}</dd></div>
    <div><dt>Precio</dt><dd>${fmt(R.PL)}</dd></div><div><dt>Pago inicial</dt><dd>${fmt(R.llevar)}</dd></div><div><dt>Inicial al vehículo</dt><dd>${fmt(R.inicial)} (${pct(R.inicial / R.PL)})</dd></div>
    <div><dt>Monto financiado</dt><dd>${fmt(R.fin)}</dd></div><div><dt>Cuota mensual</dt><dd>${fmt(R.total)} × ${R.n}</dd></div><div><dt>Cuenta que la envió</dt><dd>${esc((U.dealers[p.uid] && U.dealers[p.uid].nombre) || (p.uid === U.user.uid ? 'Llévatelo' : ''))} · ${esc(p.email)}</dd></div><div><dt>Seguros</dt><dd>${p.montos && p.montos.segDef ? 'Cotización definitiva' : 'Referenciales'} · vida ${fmt(R.m.vida)} y vehículo ${fmt(R.m.vehiculo)} al año</dd></div></dl>
    ${p.comentario ? '<div class="note" style="margin:0">Comentario: ' + esc(p.comentario) + '</div>' : ''}${timeline(p)}</div>
