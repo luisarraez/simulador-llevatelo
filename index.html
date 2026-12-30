@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-7D2TgEf0sLzrel1pkpqvgPhTKsOIDOoKpucLpXqeFqo=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-czphCHKsX3dfWIYNJq8OOhDdFswn5WpaoxEbr2MIPd4=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="llv-ver" content="20261229e">
 <title>Plataforma de Aliados Llévatelo</title>
@@ -1132,7 +1132,8 @@ function dealerRoute(){
 function renderRol(){
   const sel = $('rolDealer'), prev = sel.value || (sessionStorage.getItem('llv-ver-como') || '');
   const xs = Object.entries(U.dealers).filter(([id, d]) => d.estado === 'aprobado' && d.rol !== 'asesor').sort((a, b) => String(a[1].nombre).localeCompare(String(b[1].nombre)));
-  sel.innerHTML = xs.length ? '<option value="">Elige un concesionario</option>' + xs.map(([id, d]) => `<option value="${esc(id)}"${id === (prev || (U.own ? U.user.uid : '')) ? ' selected' : ''}>${esc(d.nombre || d.email)}${d.razonSocial && d.razonSocial !== d.nombre ? ' · ' + esc(d.razonSocial) : ''}${id === U.user.uid ? ' (mi concesionario)' : ''}</option>`).join('') : '<option value="">No hay concesionarios aprobados</option>';
+  sel.innerHTML = xs.length ? '<option value="">Elige un concesionario</option>' + xs.map(([id, d]) => `<option value="${esc(id)}"${id === (prev || (U.own ? U.user.uid : '')) ? ' selected' : ''}>${esc(d.nombre || d.email)}${d.razonSocial && d.razonSocial !== d.nombre ? ' · ' + esc(d.razonSocial) : ''}${id === U.user.uid ? ' (mi concesionario)' : ''}</option>`).join('') : (U.dealersEst === 'error' ? '<option value="">No se pudo cargar la lista</option>' : U.dealersEst === 'ok' ? '<option value="">No hay concesionarios aprobados</option>' : '<option value="">Cargando concesionarios…</option>');
+  msg('rolMsg', U.dealersEst === 'error' ? 'No se pudo cargar la lista de concesionarios: ' + (U.dealersErr || 'error de conexión') + '. Reintentando…' : '');
   renderRolUser();
 }
 /* «Entrar como»: la cuenta titular o uno de sus asesores (el asesor ve solo sus solicitudes y no ve balance ni equipo) */
@@ -1155,7 +1156,14 @@ $('rolDealer').addEventListener('change', renderRolUser);
 $('rolDealerBtn').addEventListener('click', () => { msg('rolMsg'); entrarComo($('rolDealer').value, $('rolUser').value); });
 function startAdmin(){
   /* Personal de Llévatelo: solo necesita la lista de concesionarios para «Entrar como». La administración está en el Centro de Gestión. */
-  U.unsub.push(db.collection('dealers').onSnapshot(s => { const m = {}; for (const x of s.docs) m[x.id] = x.data(); U.dealers = m; if (U.view === 'v-rol') renderRol(); }, () => {}));
+  U.dealersEst = 'cargando'; U.dealersErr = '';
+  const escuchar = (intento) => { let un = null;
+    un = db.collection('dealers').onSnapshot(s => { const m = {}; for (const x of s.docs) m[x.id] = x.data(); U.dealers = m; U.dealersEst = 'ok'; U.dealersErr = ''; if (U.view === 'v-rol') renderRol(); },
+      err => { console.error('Lista de concesionarios:', err); U.dealersEst = 'error'; U.dealersErr = errText(err); if (U.view === 'v-rol') renderRol();
+        /* reintenta: un fallo pasajero (conexión o verificación del navegador) no debe dejar la lista vacía */
+        if (intento < 4) setTimeout(() => { if (U.user) { U.dealersEst = 'cargando'; escuchar(intento + 1); } }, 1500 * (intento + 1)); });
+    U.unsub.push(() => un && un()); };
+  escuchar(0);
 }
 
 /* ---------- guardar propuesta ---------- */
