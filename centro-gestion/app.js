@@ -461,10 +461,21 @@ function formDatos(id){const c=S.cred.find(x=>x.id===id);if(!c)return;const F=DA
   open('Datos de '+esc(c.cliente),body,`<button class="btn o" type="button" data-close>Cancelar</button><button class="btn" type="submit" form="fd" id="fd_s">Guardar datos</button>`);ivLlenarListas();
   $('fd').onsubmit=async e=>{e.preventDefault();const o={};F.forEach(([k])=>{const n=$('c_'+k);if(n)o[k]=n.value.trim()});
     if(o.nacimiento&&(o.nacimiento>today()||o.nacimiento<'1900-01-01')){const er=$('fd_er');er.hidden=false;er.textContent='Revisa la fecha de nacimiento.';$('c_nacimiento').focus();return}
-    if(o.correo)o.correo=o.correo.toLowerCase();const ch={};Object.keys(o).forEach(k=>{if((c[k]??'')!==o[k])ch[k]=o[k]});
+    if(o.correo)o.correo=o.correo.toLowerCase();
+    /* mismos límites que exigen las reglas de la base de datos, para que un dato largo no impida guardar */
+    const LIM={cedula:30,nacimiento:10,correo:120,telefono:40,telefono2:40,direccion:300,estado:40,municipio:80,ciudad:80,parroquia:80,sector:120,marca:40,modelo:80,tipo:30};
+    Object.keys(LIM).forEach(k=>{if(typeof o[k]==='string'&&o[k].length>LIM[k])o[k]=o[k].slice(0,LIM[k])});
+    if(o.genero&&!['Femenino','Masculino'].includes(o.genero))delete o.genero;
+    if(o.condicion&&!['Nuevo','Usado'].includes(o.condicion)){const v=o.condicion.toLowerCase();if(v==='nuevo')o.condicion='Nuevo';else if(v==='usado')o.condicion='Usado';else delete o.condicion}
+    const ch={};Object.keys(o).forEach(k=>{if(String(c[k]??'').trim()!==o[k])ch[k]=o[k]});
     if(!Object.keys(ch).length){close();toast('No hubo cambios.');return}
     $('fd_s').disabled=true;try{await fs.collection(PFX+'creditos').doc(id).set({...ch,datosPor:S.uid,datosEn:nowIso()},{merge:true});close();toast('Datos de '+c.cliente+' guardados.')}
-    catch(x){$('fd_s').disabled=false;const er=$('fd_er');er.hidden=false;er.textContent='No se pudieron guardar los datos. Intenta de nuevo.'}}}
+    catch(x){$('fd_s').disabled=false;const er=$('fd_er');er.hidden=false;console.error('datos cliente',x);
+      /* si falla la verificación de seguridad del navegador (App Check), las lecturas abiertas siguen pero no se puede guardar */
+      let ac=true;try{if(firebase.appCheck)await firebase.appCheck().getToken(true)}catch(e){ac=false}
+      er.textContent=!ac?'Este navegador no pasó la verificación de seguridad de la plataforma, por eso no se pueden guardar cambios. Ábrela en Chrome o Safari normal (no en un navegador con inteligencia artificial) e intenta de nuevo.'
+        :x&&x.code==='permission-denied'?'No se pudieron guardar los datos: la base de datos no aceptó el cambio ('+Object.keys(ch).join(', ')+'). Recarga la página e intenta de nuevo; si sigue, avisa a soporte.'
+        :'No se pudieron guardar los datos. Revisa tu conexión e intenta de nuevo.'}}}
 function formCredito(id){
   const c=id?S.cred.find(x=>x.id===id):{origen:'Llévatelo',corte:today(),proximo:today(),cuotasRest:0,vencido:0,ajuste:0};
   const body=`<p class="meta" style="margin:-6px 0 14px">Los pagos validados desde la fecha de corte se descuentan solos. Un ajuste negativo es un adelanto; uno positivo, un faltante que se suma a la próxima cuota.</p><form class="form" id="fc" novalidate><div class="two">${FIELDS.map(f=>campoHtml(c,f)).join('')}
@@ -1896,7 +1907,7 @@ function ivLlenarListas(){const C=window.VE_CAT||{},e=$('c_estado')&&$('c_estado
   const vals=k=>S.cred.map(c=>c[k]).filter(Boolean);dl('dl_sec',vals('sector'));dl('dl_mar',vals('marca').concat(S.cred.map(ivMarca)).filter(x=>x!=='Sin dato'));dl('dl_mod',vals('modelo'))}
 
 /* ===== Plataforma: Firebase, acceso y perfiles ===== */
-const APP_V='20261229f';
+const APP_V='20261230a';
 /* Actualización: al abrir, cada 5 minutos y al volver a la pestaña, si hay versión nueva se recarga sola (sin interrumpir un formulario abierto). */
 async function chkVer(force){try{const h=await (await fetch('./?_='+Date.now(),{cache:'no-store'})).text();const v=(h.match(/app\.js\?v=([\w-]+)/)||[])[1];if(!v||v===APP_V)return;
   const busy=!!$('sheet')&&$('sheet').classList.contains('on');if(busy&&!force){chkVer.pend=v;return}
