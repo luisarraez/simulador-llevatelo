@@ -29,12 +29,22 @@ export const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036
 const toks = s => norm(s).split(' ').filter(t => t.length > 2 && !/^\d+$/.test(t));
 const placaN = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 // Mismo cliente: dos palabras del nombre en común, o todas las del nombre más corto (para nombres de una palabra)
-export function mismoNombre(a, b) {
-  const A = toks(a), B = new Set(toks(b));
-  if (!A.length || !B.size) return false;
-  const c = A.filter(t => B.has(t)).length;
-  return c >= 2 || (c >= 1 && Math.min(A.length, B.size) === 1);
+// Una letra de diferencia en palabras largas cuenta como la misma (Manel / Manuel, Gozalez / Gonzalez)
+function lev1(a, b) {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+  return d + (a.length - i) + (b.length - j) <= 1;
 }
+export function mismoNombre(a, b) {
+  const A = toks(a), B = toks(b);
+  if (!A.length || !B.length) return false;
+  const c = A.filter(t => B.some(u => lev1(t, u))).length;
+  return c >= 2 || (c >= 1 && Math.min(A.length, B.length) === 1);
+}
+// Comparten al menos un apellido o nombre largo: no se crea un crédito nuevo, se avisa
+const pareceMismo = (a, b) => toks(a).some(t => t.length >= 5 && toks(b).some(u => lev1(t, u)));
 const titulo = s => norm(s).split(' ').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
 const cell = (g, r, c) => String(((g || [])[r] || [])[c] ?? '').trim();
 
@@ -105,7 +115,7 @@ const cajaDe = (cj, cli, placa, f, rango) => cj.filter(m => Math.abs(dias(m.fech
 export function planificar({ drive, creditos, pagos, validaciones, hoy, configDrive, cfg = {} }) {
   const BASE_VEGAS = cfg.baseVegas || {};
   const val = Object.fromEntries((validaciones || []).map(v => [v.id, v]));
-  const plan = { creditosNuevos: [], pagosNuevos: [], marcar: [], cuentas: [], pendientes: [], incongruencias: [], avisos: [], revisados: [] };
+  const plan = { creditosNuevos: [], pagosNuevos: [], marcar: [], cuentas: [], pendientes: [], incongruencias: [], saldos: [], avisos: [], revisados: [] };
   const credOf = id => creditos.find(c => c.id === id);
   const pagosDe = c => pagos.filter(p => p.creditoId === c.id && (p.fecha || '') >= (c.corte || '') && !rechazado(p, val));
   const ajusteDe = nombre => drive.ajustes.filter(a => mismoNombre(a.nombre, nombre)).reduce((s, a) => s + a.monto, 0);
@@ -118,6 +128,8 @@ export function planificar({ drive, creditos, pagos, validaciones, hoy, configDr
     const c = creditos.find(c => (c.origen || '') !== 'Vegas' && ((b.placa && placaN(c.placa) === b.placa) || mismoNombre(c.cliente, b.nombre)));
     if (c) { bloqueDe[c.id] = b; continue; }
     if (b.saldo <= 1) continue;
+    const parecido = creditos.find(c => (c.origen || '') !== 'Vegas' && pareceMismo(c.cliente, b.nombre));
+    if (parecido) { plan.avisos.push(`${titulo(b.nombre)} está en contabilidad y se parece a ${parecido.cliente} (${parecido.id}) en la plataforma: no se cargó como crédito nuevo, revisar`); continue; }
     const venta = b.movs.find(m => /VENTA/i.test(m.desc) && m.cargo > 0);
     const ini = b.movs.filter(m => /INICIAL/i.test(m.desc)).reduce((s, m) => s + m.abono, 0);
     const id = 'L' + String(sigL++).padStart(2, '0');
@@ -195,7 +207,10 @@ export function planificar({ drive, creditos, pagos, validaciones, hoy, configDr
   // Emparejar con la plataforma
   for (const d of driveP) {
     const cands = pagosDe(d.c).filter(p => !usados.has(p.id) && Math.abs(dias(p.fecha, d.fecha)) <= 7);
-    const par = cands.filter(p => Math.abs((+p.monto || 0) - d.monto) <= 5).sort((a, b) => Math.abs(dias(a.fecha, d.fecha)) - Math.abs(dias(b.fecha, d.fecha)))[0];
+    let par = cands.filter(p => Math.abs((+p.monto || 0) - d.monto) <= 5).sort((a, b) => Math.abs(dias(a.fecha, d.fecha)) - Math.abs(dias(b.fecha, d.fecha)))[0];
+    // El bloque de Llévatelo solo trae la parte de capital: si no hubo movimiento en CAJA Y BANCO, un pago ya registrado
+    // en la plataforma por igual o más monto a menos de 3 días es el mismo pago
+    if (!par && d.sumaBloque != null && !d.cajaMov) par = cands.filter(p => enDrive(p, val) && (+p.monto || 0) >= d.monto - 5 && Math.abs(dias(p.fecha, d.fecha)) <= 3)[0];
     if (par) {
       usados.add(par.id);
       if (enDrive(par, val)) continue;
@@ -224,7 +239,8 @@ export function planificar({ drive, creditos, pagos, validaciones, hoy, configDr
     if ((c.origen || '') === 'Vegas' || /^V\d+$/.test(c.id)) { const b = drive.vg.find(b => (b.placa && placaN(c.placa) === b.placa) || mismoNombre(b.nombre, c.cliente)); if (b) deudaD = r2(b.saldo); }
     else { const b = bloqueDe[c.id]; if (b) deudaD = r2(b.saldo + ajusteDe(c.cliente)); }
     if (deudaD == null) continue;
-    if (Math.abs(deudaP - deudaD) > 5) plan.incongruencias.push({ id: c.id, cliente: c.cliente, campo: 'Deuda', plataforma: deudaP, drive: deudaD, nota: 'No se corrigió: revisar' });
+    // Informativo: el bloque contable lleva el capital y la plataforma descuenta los pagos completos, así que suelen diferir
+    if (Math.abs(deudaP - deudaD) > 5) plan.saldos.push({ id: c.id, cliente: c.cliente, plataforma: deudaP, drive: deudaD, dif: r2(deudaD - deudaP) });
     const b = (c.origen || '') === 'Vegas' ? drive.vg.find(b => mismoNombre(b.nombre, c.cliente)) : bloqueDe[c.id];
     if (b && b.placa && c.placa && placaN(c.placa) !== b.placa) plan.incongruencias.push({ id: c.id, cliente: c.cliente, campo: 'Placa', plataforma: c.placa, drive: b.placa, nota: 'No se corrigió: revisar' });
   }
@@ -258,7 +274,7 @@ export function planificar({ drive, creditos, pagos, validaciones, hoy, configDr
   plan.resumen = {
     creditosNuevos: plan.creditosNuevos.length, pagosNuevos: plan.pagosNuevos.length, marcar: plan.marcar.length,
     cuentas: plan.cuentas.filter(x => x.cuenta).length, sinCuenta: plan.cuentas.filter(x => !x.cuenta).length,
-    pendientes: plan.pendientes.length, incongruencias: plan.incongruencias.length, avisos: plan.avisos.length,
+    pendientes: plan.pendientes.length, incongruencias: plan.incongruencias.length, saldos: plan.saldos.length, avisos: plan.avisos.length,
     ultimaRevisionClaude: configDrive ? { en: configDrive.en || '', estado: configDrive.estado || '', pendientes: (configDrive.pendientes || []).length } : null
   };
   return plan;

@@ -118,7 +118,7 @@ async function main() {
     pagosNuevos: lim(plan.pagosNuevos.map(p => ({ pagoId: p.pagoId, id: p.id, cliente: p.cliente, monto: p.monto, fecha: p.fecha, detalle: p.detalle.slice(0, 300), cuenta: p.doc.cuenta || '', nota: p.doc.nota }))),
     marcar: lim(plan.marcar.map(m => ({ pagoId: m.pagoId, id: m.id, cliente: m.cliente, monto: m.monto, montoReportado: m.montoReportado, fecha: m.fecha, drive: m.drive }))),
     cuentas: lim(plan.cuentas.map(k => ({ pagoId: k.pagoId, id: k.id, cliente: k.cliente, monto: k.monto, fecha: k.fecha, cuenta: k.cuenta || '' })), 100),
-    pendientes: lim(plan.pendientes), incongruencias: lim(plan.incongruencias), avisos: lim(plan.avisos.map(String)),
+    pendientes: lim(plan.pendientes), incongruencias: lim(plan.incongruencias), saldos: lim(plan.saldos), avisos: lim(plan.avisos.map(String)),
     revisados: lim(plan.revisados, 80)
   }, { merge: false });
 
