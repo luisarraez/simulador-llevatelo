@@ -198,6 +198,7 @@ VT.SOPORTE_CIVIL = [['acta_matrimonio', 'Acta de matrimonio'], ['acta_divorcio',
 VT.secciones = c => { if (!nat(c)) return []; const p = comp(c), r = p.ref || {}, f = c.exp.fiador || {}, out = [];
   const S = (id, t, ok, docs, extra) => out.push(Object.assign({id, t, ok: !!ok, docs: (docs || []).filter(x => VT.DOC[x] && VT.DOC[x].aplica(c))}, extra || {}));
   S('basicos', 'Datos básicos', ['nombres', 'apellidos', 'cedula', 'nacimiento', 'email', 'telefono', 'ciudad'].every(k => lleno(p[k])) && +p.ingreso > 0 && +p.egreso > 0 && +p.egreso <= +p.ingreso);
+  S('financiamiento', 'Financiamiento solicitado', finOk(c), [], {dep: VT.capacidad(p) == null || !(+p.egreso > 0), depTxt: 'Primero completa los datos básicos con los ingresos y egresos del cliente: de ahí sale cuánto puede pagar al mes.'});
   S('identidad', 'Documentos de identidad', ld(c, 'CED_COMP'), ['CED_COMP']);
   S('ingreso', 'Tipo de ingreso', lleno(p.tipoIngreso));
   S('validacion', 'Validación de ingresos', ld(c, 'CERT_ING') && ld(c, 'EDO_CTA') && (p.tipoIngreso === 'otro' ? ld(c, 'SOP_ING') : p.tipoIngreso === 'empleado' ? (!VT.DOC.CONST_TRAB.aplica(c) || ld(c, 'CONST_TRAB')) : lleno(p.descIngreso)), ['CERT_ING', 'EDO_CTA', 'SOP_ING', 'CONST_TRAB'], {dep: !lleno(p.tipoIngreso)});
@@ -210,6 +211,10 @@ VT.secciones = c => { if (!nat(c)) return []; const p = comp(c), r = p.ref || {}
   S('planillas', 'Planillas requeridas', ld(c, 'DECL_JURADA') && ld(c, 'DECL_DOLARES'), ['DECL_JURADA', 'DECL_DOLARES']);
   if (VT.requiereFiador(c)) S('fiador', 'Fiador', ['nombre', 'cedula', 'telefono', 'email'].every(k => lleno(f[k])) && VT.reqs(c, d => d.grupo === 'fiador').every(d => ld(c, d.tipo)), VT.reqs(c, d => d.grupo === 'fiador').map(d => d.tipo));
   return out; };
+/* el financiamiento que pide el cliente, armado con la calculadora (con o sin vehículo en la plataforma) */
+const finOk = c => { const f = c.exp.financiamiento || {}; if (!(+f.precio > 0 && +f.plazo > 0 && +f.cuota > 0)) return false;
+  if (!nat(c)) return true; const cap = VT.capacidad(comp(c)); return cap != null && +f.cuota <= cap + 0.004; };
+VT.finOk = finOk;
 const compMin = c => { const p = comp(c); return nat(c) ? !!(p.nombres && p.apellidos && p.cedula && p.email && p.telefono) : !!(p.razonSocial && p.rif && p.email && p.telefono && (p.rep || {}).nombre); };
 /* la tabla oficial la confirma el concesionario con el cliente */
 /* aprobación final: la da el concesionario (portal de aliados) o el cliente (su portal), sobre la versión vigente de la tabla; cualquiera de las dos basta y tiene el mismo efecto */
@@ -248,6 +253,7 @@ const def = (code, o) => { T[code] = Object.assign({code, aplica: () => true, de
    Mientras falte algo, a las áreas de Llévatelo (Crédito) no se les pide nada ni se les escribe. */
 const faltaRegistro = c => { const f = [];
   if (!compMin(c)) f.push(F('Datos mínimos del cliente', 'ALIADO'));
+  if (!nat(c) && !finOk(c)) f.push(F('Financiamiento solicitado (calculadora)', 'ALIADO'));
   VT.secciones(c).forEach(x => { if (!x.ok && !x.docs.length) f.push(F('Solicitud: ' + x.t, 'ALIADO')); });
   VT.reqs(c, d => d.credito).forEach(d => { if (!VT.docCargado(c, d.tipo)) f.push(F(d.nombre, 'ALIADO')); });
   return f; };

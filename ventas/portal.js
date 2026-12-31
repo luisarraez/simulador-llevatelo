@@ -88,7 +88,7 @@ function onPop() { if (!S) return; S.sec = secInicial(); S.form = null; pintar()
 function nuevaSolicitud(intento = 0) { if (S.sec !== 'solicitudes') ir('solicitudes');
   const b = document.querySelector('#ptvt [data-vtnew]'); if (b) { b.click(); return; }
   if (intento < 20) setTimeout(() => nuevaSolicitud(intento + 1), 250); }
-function ir(sec, push = true) { if (S.asesor && (sec === 'balance' || sec === 'equipo')) sec = 'panel'; S.sec = sec; S.form = null; document.body.classList.remove('pt-menu'); if (push) history.pushState(null, '', '#' + sec); pintar(); const m = document.getElementById('ptmain'); m && m.focus({preventScroll: true}); window.scrollTo(0, 0); }
+function ir(sec, push = true) { if (S.asesor && (sec === 'balance' || sec === 'equipo')) sec = 'panel'; if (sec !== 'calculadora' && window.LLV_CALC) LLV_CALC.salir(); S.sec = sec; S.form = null; document.body.classList.remove('pt-menu'); if (push) history.pushState(null, '', '#' + sec); pintar(); const m = document.getElementById('ptmain'); m && m.focus({preventScroll: true}); window.scrollTo(0, 0); }
 PT.ir = ir;
 
 /* ---------- datos derivados ---------- */
