@@ -323,7 +323,7 @@ service cloud.firestore {
           || (vtaAli(vtaExp(id)) && (n in ['envio', 'liqacuse', 'aceptacion'] || (n in ['valaseg', 'segsol', 'gpsorden', 'finval'] && request.resource.data.estado == 'ANULADO')
               // el concesionario confirma la inicial que recibió él (si se paga a Llévatelo, la confirma Administración)
               || (n == 'inicial' && vtaExp(id).get('receptorInicial', 'ALIADO') != 'LLEVATELO' && request.resource.data.estado == 'CONFIRMADA')))
-          || (vtaCli(vtaExp(id)) && n == 'aceptacion')
+          || (vtaCli(vtaExp(id)) && n == 'aprobcli')
           || (n == 'gpsorden' && vtaGrantDe(id) && vtaG().rol == 'TRACKER' && resource != null
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fechaPropuesta', 'fechaPropuestaEn']));
       }

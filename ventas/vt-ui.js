@@ -167,7 +167,7 @@ function vistaExps() {
 }
 
 /* ---------- expediente ---------- */
-const FASES_ORDEN = ['B', 'C', 'D', 'E', 'H'];
+const ETAPA_TXT = ['Datos del cliente, solicitud y recaudos que carga el concesionario', 'Activación y KYC del cliente y decisión de Crédito', 'Seguros y tabla definitiva; aprobación final del concesionario y del cliente', 'Inicial, documentos de la venta, contrato, GPS, notaría, firma y entrega', 'El crédito pasa a la cartera activa'];
 function vistaExp() {
   if (S.errExp) return `<div class="vtempty"><b>No se pudo abrir el expediente</b>${esc(S.errExp)}</div>`;
   const c = S.c; if (!c) return '<div class="vtload">Abriendo expediente…</div>';
@@ -176,9 +176,10 @@ function vistaExp() {
     : [['sol', 'Solicitud de crédito'], ['resumen', 'Qué falta'], ['tareas', 'Tareas'], ['docs', 'Documentos'], ['datos', 'Datos']];
   if (esAse() && !tabs.some(x => x[0] === S.tabE)) S.tabE = 'proc';
   if (S.modo === 'interno') tabs.push(['hist', 'Historial'], ['com', 'Avisos']);
-  const fases = FASES_ORDEN.map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.')); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f, n: ts.length, ok}; });
+  const fases = VT.ETAPAS.map(([nom, en], i) => { const ts = Object.values(Rr).filter(t => en(t) && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.') && !t.opcional); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f: i, nom, n: ts.length, ok}; });
+  const rech = est === 'RECHAZADA' || est === 'CANCELADA';
   // Etapa actual: la primera fase con tareas pendientes
-  const cur = (fases.find(x => x.n && x.ok < x.n) || {}).f;
+  const cur = rech ? -1 : (fases.find(x => x.n && x.ok < x.n) || {}).f;
   const fecha = e.creado ? ' · Creada el ' + dmy(String(e.creado).slice(0, 10)) : '';
   const veh = (e.veh || {}).marca ? nombreVeh(e) : 'Vehículo por asignar';
   const volver = S.modo === 'aliado' ? 'Mis solicitudes' : 'Expedientes';
@@ -186,7 +187,7 @@ function vistaExp() {
     <div class="vthead"><div class="vtht"><span class="vtcid">Expediente ${esc(c.id)}</span><h2>${esc(nombreCli(e))}</h2><p>${esc(veh)}${S.modo !== 'aliado' ? ' · ' + esc((e.org || {}).nombre || '') : ''}${esc(fecha)}</p></div>
     <div class="vthe"><div class="vtest"><span>Estado</span>${chip(est, VT.ESTADOS[est])}</div>${S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN')) && est !== 'CANCELADA' && !VT.dec(c, 'entrega') ? '<button class="vtb o sm" data-vtcancel>Cancelar venta</button>' : ''}</div></div>
     <ol class="vtstep" aria-label="Etapas del proceso">${fases.map((x, i) => { const done = x.n && x.ok === x.n, now = x.f === cur;
-      return `<li class="${done ? 'done' : now ? 'cur' : ''}"${now ? ' aria-current="step"' : ''}><span class="vtsn" aria-hidden="true">${done ? '✓' : i + 1}</span><div><b>${esc(VT.FASES[x.f])}</b><small>${done ? 'Completada' : x.n ? x.ok + ' de ' + x.n + ' tareas' : 'Sin tareas'}</small><i style="--p:${x.n ? Math.round(x.ok / x.n * 100) : 0}%"></i></div></li>`; }).join('')}</ol>
+      return `<li class="${done ? 'done' : now ? 'cur' : ''}"${now ? ' aria-current="step"' : ''}><span class="vtsn" aria-hidden="true">${done ? '✓' : i + 1}</span><div><b>${esc(x.nom)}</b><small>${done ? 'Completada' : rech ? '—' : x.n ? x.ok + ' de ' + x.n + ' tareas' : 'Sin tareas'}</small><i style="--p:${x.n ? Math.round(x.ok / x.n * 100) : 0}%"></i></div></li>`; }).join('')}</ol>
     ${c.parcial && S.modo === 'interno' ? nota('Parte del expediente no se pudo leer. Revisa que las reglas de seguridad estén publicadas.', 'warn') : ''}
     <div class="vttabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${S.tabE === k}" data-vttab="${k}">${t}</button>`).join('')}</div>`;
   let b = '';
@@ -228,7 +229,6 @@ function expResumen(c, Rr) {
   return h;
 }
 /* proceso del cliente, visto por el asesor: en qué va, qué le toca a él y qué sigue */
-const FASE_TXT = {B: 'Registro de la solicitud, requisitos y análisis de crédito', C: 'Administración cotiza los seguros y emite la tabla oficial; tú la confirmas con el cliente', D: 'Recibes la inicial, cargas la documentación de la venta y eliges cómo recibir el pago', E: 'Seguros y pólizas, Tu Gruero, contrato, notaría, GPS y kit de entrega', H: 'Firma en notaría, entrega del vehículo y paso a la cartera activa'};
 function expProceso(c, Rr) { const est = VT.estadoGeneral(c, Rr), quien = r => r === 'ALIADO' ? 'Tú' : r === 'CLIENTE' ? 'El cliente' : 'Equipo de Llévatelo';
   const ab = Object.values(Rr).filter(t => VT.ABIERTA(t.estado) && !tareaAdmin(t.code) && !t.code.startsWith('R.'));
   const mine = ab.filter(t => accionable(t)), otros = ab.filter(t => !mine.includes(t));
@@ -237,12 +237,12 @@ function expProceso(c, Rr) { const est = VT.estadoGeneral(c, Rr), quien = r => r
   h += `<section class="vtsec"><h3>Estado actual</h3><p>${chip(est, VT.ESTADOS[est])}</p></section>` + creditoBox(c) + cuentasBox(c);
   if (mine.length) h += `<section class="vtsec"><h3>Te toca a ti <span>${mine.length}</span></h3><ul class="vttl">${mine.map(filaTarea).join('')}</ul></section>`;
   if (otros.length) h += `<section class="vtsec"><h3>En este momento</h3><ul class="vttl">${otros.map(t => `<li><div class="vtrm"><b>${esc(t.nombre)}</b><small>${esc(quien(t.rol))}</small></div>${chip(t.estado)}</li>`).join('')}</ul></section>`;
-  const fs = FASES_ORDEN.map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.')); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f, ok, n: ts.length, abierta: ts.some(t => VT.ABIERTA(t.estado))}; });
+  const fs = VT.ETAPAS.map(([nom, en], i) => { const ts = Object.values(Rr).filter(t => en(t) && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.') && !t.opcional); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f: i, nom, ok, n: ts.length, abierta: ts.some(t => VT.ABIERTA(t.estado))}; });
   h += `<section class="vtsec"><h3>Etapas</h3><ul class="vttl">${fs.map(x => { const e = x.n && x.ok === x.n ? 'COMPLETADA' : x.abierta || x.ok ? 'EN_CURSO' : 'PENDIENTE';
-    return `<li><div class="vtrm"><b>${esc(VT.FASES[x.f])}</b><small>${esc(FASE_TXT[x.f] || '')}</small></div>${chip(e === 'EN_CURSO' ? 'PENDIENTE' : e, {COMPLETADA: 'Completada', EN_CURSO: 'En curso', PENDIENTE: 'Por venir'}[e])}</li>`; }).join('')}</ul></section>`;
+    return `<li><div class="vtrm"><b>${esc(x.nom)}</b><small>${esc(ETAPA_TXT[x.f] || '')}</small></div>${chip(e === 'EN_CURSO' ? 'PENDIENTE' : e, {COMPLETADA: 'Completada', EN_CURSO: 'En curso', PENDIENTE: 'Por venir'}[e])}</li>`; }).join('')}</ul></section>`;
   const t = VT.tablaVigente(c); if (t) h += `<section class="vtsec"><h3>Condiciones del crédito</h3>${tablaHtml(t)}</section>`;
   return h; }
-function expTareas(c, Rr) { return FASES_ORDEN.map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA'); if (!ts.length) return ''; return `<section class="vtsec"><h3>${esc(VT.FASES[f])}</h3><ul class="vttl">${ts.map(filaTarea).join('')}</ul></section>`; }).join(''); }
+function expTareas(c, Rr) { return VT.ETAPAS.map(([nom, en]) => { const ts = Object.values(Rr).filter(t => (en(t) || (t.code.startsWith('R.') && en(Object.assign({}, t, {code: ''})))) && t.estado !== 'NO_APLICA'); if (!ts.length) return ''; return `<section class="vtsec"><h3>${esc(nom)}</h3><ul class="vttl">${ts.map(filaTarea).join('')}</ul></section>`; }).join(''); }
 const tablaHtml = t => `<dl class="vtdl"><div><dt>Monto financiado</dt><dd>${money(t.monto)}</dd></div><div><dt>Inicial</dt><dd>${money(t.inicial)}</dd></div><div><dt>Plazo</dt><dd>${esc(VT.plazoTxt(t.plazo))}</dd></div>${t.tasa != null ? `<div><dt>Tasa anual</dt><dd>${esc(t.tasa)} %</dd></div>` : ''}<div><dt>Cuota mensual</dt><dd>${money(t.cuota)}</dd></div>${t.vida != null ? `<div><dt>Seguro de vida (año)</dt><dd>${money(t.vida)}</dd></div><div><dt>Seguro del vehículo (año)</dt><dd>${money(t.vehiculo)}</dd></div>` : `<div><dt>Seguros (año)</dt><dd>${money(t.seguro)}</dd></div>`}${t.primera ? `<div><dt>Primera cuota</dt><dd>${esc(dmy(t.primera))}</dd></div>` : ''}${t.gpsAnos ? `<div><dt>GPS</dt><dd>${esc(t.gpsAnos)} años</dd></div>` : ''}</dl>${t.nota ? nota(esc(t.nota)) : ''}`;
 const CRED_TXT = {APROBADO: 'Aprobado', APROBADO_COND: 'Aprobado con condiciones', OBSERVADO: 'Se solicita más documentación', RECHAZADO: 'Rechazado'};
 /* resultado del análisis de crédito: con la aprobación se ven explícitos el monto y el plazo */
@@ -414,7 +414,8 @@ const ACC = {
   B03: {btn: 'Cargar', form: (c, t) => formSubir(t.doc), run: (c, o, f, t) => VT.subirDoc(c.id, t.doc, f.arch, {nota: o.nota})},
   R: {btn: 'Revisar', roles: t => [VT.DOC[t.doc].rev], form: (c, t) => formRevisar(c, t.doc), run: (c, o, f, t) => VT.revisarDoc(c.id, t.doc, o.res === 'ok', o.obs)},
   C05: {btn: 'Cargar seguros', t: 'Seguros definitivos y tabla oficial', form: c => formTabla(c), run: (c, o, f) => publicarTabla(c, o, f), ok: 'Publicar tabla oficial'},
-  C06: {btn: 'Confirmar tabla', t: 'Tabla de amortización oficial', form: c => formAceptar(c), run: (c, o) => aceptarTabla(c, o), ok: 'Confirmar'},
+  C06: {btn: 'Aprobación final', t: 'Aprobación final', form: c => formAceptar(c), run: (c, o) => aceptarTabla(c, o), ok: 'Enviar aprobación'},
+  C06C: {btn: 'Aprobación final', t: 'Aprobación final de tu crédito', form: c => formAprobCli(c), run: (c, o) => aprobarCli(c, o), ok: 'Enviar'},
   D01: {btn: 'Registrar', t: 'Pago de la inicial', form: c => formInicialPago(c), run: (c, o, f) => pagoInicial(c, o, f), ok: 'Confirmar'},
   D01V: {btn: 'Confirmar', t: 'Confirmar la inicial', form: c => formConfInicial(c), run: (c, o, f) => confInicial(c, o, f)},
   D02: {btn: 'Completar', t: 'Documentación de la venta', form: c => formVenta(c), run: (c, o) => guardarVenta(c, o)},
@@ -546,8 +547,17 @@ async function publicarTabla(c, o, f) { const prev = (c.tablas || []).filter(t =
 /* el concesionario confirma la tabla oficial con el cliente (evita discrepancias de plazo) */
 function formAceptar(c) { const t = VT.tablaVigente(c); if (!t) return nota('Todavía no hay tabla oficial.');
   const cur = ((c.docs.TABLA_DEF || {}).versiones || []).slice(-1)[0];
-  return nota('Revisa la tabla con el cliente: monto, inicial, plazo y cuota. Si están de acuerdo, confírmala para recibir la inicial.') + tablaHtml(t) + (cur ? `<p class="vtfiles">${cur.archivos.map((a, i) => `<button type="button" class="vtlink" data-vtdl="TABLA_DEF" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>`).join('')}</p>` : '')
-    + grid(fld('res', 'Respuesta', {t: 'sel', op: [['ACEPTADA', 'El cliente vio la tabla y está de acuerdo'], ['RECHAZADA', 'El cliente no está de acuerdo']]})) + fld('motivo', 'Si no está de acuerdo, explica por qué', {t: 'area'}); }
+  return nota('Revisa con el cliente las condiciones definitivas: monto, inicial, plazo y cuota. Con tu aprobación final la solicitud pasa al trámite para la firma.') + tablaHtml(t) + (cur ? `<p class="vtfiles">${cur.archivos.map((a, i) => `<button type="button" class="vtlink" data-vtdl="TABLA_DEF" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>`).join('')}</p>` : '')
+    + grid(fld('res', 'Respuesta', {t: 'sel', op: [['ACEPTADA', 'Apruebo: el cliente vio las condiciones y está de acuerdo'], ['RECHAZADA', 'No apruebo: el cliente no está de acuerdo']]})) + fld('motivo', 'Si no está de acuerdo, explica por qué', {t: 'area'}); }
+/* aprobación final del cliente, en su portal */
+function formAprobCli(c) { const t = VT.tablaVigente(c); if (!t) return nota('Todavía no hay tabla definitiva.');
+  const cur = ((c.docs.TABLA_DEF || {}).versiones || []).slice(-1)[0];
+  return nota('Tu crédito fue aprobado. Revisa las condiciones definitivas: monto, inicial, plazo y cuota. Si estás de acuerdo, da tu aprobación final para seguir con el trámite para la firma.') + tablaHtml(t)
+    + (cur ? `<p class="vtfiles">${cur.archivos.map((a, i) => `<button type="button" class="vtlink" data-vtdl="TABLA_DEF" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>`).join('')}</p>` : '')
+    + grid(fld('res', 'Tu respuesta', {t: 'sel', op: [['ACEPTADA', 'Apruebo las condiciones'], ['RECHAZADA', 'No estoy de acuerdo']]})) + fld('motivo', 'Si no estás de acuerdo, cuéntanos por qué', {t: 'area'}); }
+async function aprobarCli(c, o) { const t = VT.tablaVigente(c);
+  if (o.res === 'RECHAZADA' && !o.motivo) throw new Error('Cuéntanos por qué no estás de acuerdo.');
+  await VT.decidir(c.id, 'aprobcli', {version: t.version, estado: o.res, motivo: o.motivo || '', por: S.actor.email, ua: navigator.userAgent.slice(0, 200)}, 'APROBACION_FINAL_' + o.res + '_POR_CLIENTE', 'Versión ' + t.version + (o.motivo ? ' · ' + o.motivo : '')); return VT.sincronizar(c.id); }
 async function aceptarTabla(c, o) { const t = VT.tablaVigente(c);
   if (o.res === 'RECHAZADA' && !o.motivo) throw new Error('Explica el motivo.');
   await VT.decidir(c.id, 'aceptacion', {version: t.version, estado: o.res, motivo: o.motivo || '', confirmadoPor: S.actor.email, ua: navigator.userAgent.slice(0, 200)}, 'TABLA_' + o.res + '_POR_CONCESIONARIO', 'Versión ' + t.version + (o.motivo ? ' · ' + o.motivo : '')); return VT.sincronizar(c.id); }

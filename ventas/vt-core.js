@@ -215,6 +215,8 @@ VT.secciones = c => { if (!nat(c)) return []; const p = comp(c), r = p.ref || {}
 const compMin = c => { const p = comp(c); return nat(c) ? !!(p.nombres && p.apellidos && p.cedula && p.email && p.telefono) : !!(p.razonSocial && p.rif && p.email && p.telefono && (p.rep || {}).nombre); };
 /* la tabla oficial la confirma el concesionario con el cliente */
 const aceptada = c => { const t = tablaVigente(c), a = dec(c, 'aceptacion'); return !!(t && a && a.version === t.version && a.estado === 'ACEPTADA'); };
+/* aprobación final del cliente (en su portal), sobre la misma versión de la tabla */
+const aprobCli = c => { const t = tablaVigente(c), a = dec(c, 'aprobcli'); return !!(t && a && a.version === t.version && a.estado === 'ACEPTADA'); };
 const config = c => Object.assign({}, VT.CONFIG_DEF, c.config || {});
 const segListo = c => (dec(c, 'polizas') || {}).estado === 'LISTO';
 const gpsOk = c => (dec(c, 'gps') || {}).instalado === true;
@@ -235,7 +237,7 @@ VT.faltanVenta = c => { const f = [];
   if (!(c.exp.metodoPago && c.exp.metodoPago.cuenta)) f.push(F('Cuenta aprobada para recibir el pago del vehículo', 'ALIADO'));
   return f; };
 const ventaLista = c => inicialOk(c) && !VT.faltanVenta(c).length;
-Object.assign(VT, {aprobado, conVeh, inicialOk, ubicOk, compMin, aceptada, segListo, gpsOk, firmaOk, liqReg, kitOk, ventaLista, entregaOk});
+Object.assign(VT, {aprobado, conVeh, inicialOk, ubicOk, compMin, aceptada, aprobCli, segListo, gpsOk, firmaOk, liqReg, kitOk, ventaLista, entregaOk});
 
 /* ---------- catálogo de tareas del expediente (proceso acordado con Luis Neves, 29/12/2026) ----------
    Cada tarea: rol, fase, nombre, aplica(c), deps(c) → lista de faltantes [{t, r}], est(c) → 'COMPLETADA'|'OBSERVADA'|'EN_REVISION'|null */
@@ -287,10 +289,13 @@ def('B08', {fase: 'B', rol: 'CREDITO', nombre: 'Análisis y decisión de crédit
 /* C · Seguros y tabla oficial: Administración cotiza los seguros y carga los montos definitivos */
 def('C05', {fase: 'C', rol: 'ADMIN', nombre: 'Cotizar los seguros y cargar los montos definitivos en la tabla',
   deps: c => [!aprobado(c) && F('Crédito aprobado', 'CREDITO'), !conVeh(c) && F('Vehículo vinculado', 'ALIADO')].filter(Boolean),
-  est: c => { const t = tablaVigente(c), a = dec(c, 'aceptacion'); if (!t) return null; if (a && a.estado === 'RECHAZADA' && a.version === t.version) return 'OBSERVADA'; return 'COMPLETADA'; }});
-def('C06', {fase: 'C', rol: 'ALIADO', nombre: 'Confirmar la tabla de amortización con el cliente',
+  est: c => { const t = tablaVigente(c); if (!t) return null; if (['aceptacion', 'aprobcli'].some(n => { const a = dec(c, n); return a && a.estado === 'RECHAZADA' && a.version === t.version; })) return 'OBSERVADA'; return 'COMPLETADA'; }});
+def('C06', {fase: 'C', rol: 'ALIADO', nombre: 'Aprobación final',
   deps: c => tablaVigente(c) ? [] : [F('Tabla oficial con los seguros definitivos', 'ADMIN')],
   est: c => aceptada(c) ? 'COMPLETADA' : null});
+def('C06C', {fase: 'C', rol: 'CLIENTE', nombre: 'Aprobación final',
+  deps: c => tablaVigente(c) ? [] : [F('Tabla oficial con los seguros definitivos', 'ADMIN')],
+  est: c => { const t = tablaVigente(c), a = dec(c, 'aprobcli'); if (aprobCli(c)) return 'COMPLETADA'; return t && a && a.version === t.version && a.estado === 'RECHAZADA' ? 'OBSERVADA' : null; }});
 
 /* D · Inicial y documentación de la venta */
 const origenFalta = c => { const o = (c.exp.inicial || {}).origen; if (o === 'por_definir' || !o) return [F('Origen del pago de la inicial', 'ALIADO')]; if (o === 'tercero' && (dec(c, 'tercero') || {}).estado !== 'VALIDADO') return [F('Validación del tercero pagador', 'CREDITO')]; return []; };
@@ -318,7 +323,7 @@ def('F04', {fase: 'E', rol: 'ALIADO', nombre: 'Confirmar que recibiste el pago d
   est: c => { const x = dec(c, 'liqacuse') || {}; return x.estado === 'RECIBIDO' ? 'COMPLETADA' : x.estado === 'DISCREPANCIA' ? 'OBSERVADA' : null; }});
 def('G02', {fase: 'E', rol: 'LEGAL', nombre: 'Elaborar el contrato y cargarlo', deps: trasVenta,
   est: c => (legal(c).contrato || {}).estado === 'LISTO' && VT.docCargado(c, 'CONTRATO') ? 'COMPLETADA' : null});
-def('G06', {fase: 'E', rol: 'LEGAL', nombre: 'Coordinar la notaría y cargar fecha, hora y firmante', deps: trasVenta,
+def('G06', {fase: 'E', rol: 'LEGAL', nombre: 'Coordinar la notaría y cargar fecha, hora y firmante', deps: c => (trasVenta(c) || []).concat(aprobCli(c) ? [] : [F('Aprobación final del cliente', 'CLIENTE')]),
   est: c => { const ci = legal(c).cita || {}; return ci.fecha && ci.hora && (ci.firmante || {}).nombre ? 'COMPLETADA' : null; }});
 def('E06', {fase: 'E', rol: 'OPERACIONES', nombre: 'Instalar el GPS', deps: trasVenta,
   est: c => gpsOk(c) ? 'COMPLETADA' : (dec(c, 'gps') || {}).incidencia ? 'OBSERVADA' : null});
@@ -404,11 +409,17 @@ VT.estadoGeneral = (c, R) => {
   return 'BORRADOR_REGISTRO';
 };
 VT.ESTADOS = {BORRADOR_REGISTRO: 'Borrador', PENDIENTE_DE_ACTIVACION_O_RECAUDOS: 'Recaudos y activación', EN_CREDITO: 'En análisis de crédito', OBSERVADA: 'Crédito pidió más documentación', RECHAZADA: 'Rechazada',
-  APROBADA_SIN_VEHICULO: 'Aprobada sin vehículo', EN_COTIZACION: 'Aprobada · Administración cotiza los seguros', PENDIENTE_ACEPTACION: 'Tabla oficial: confirmar con el cliente',
-  PENDIENTE_INICIAL: 'Pendiente de la inicial', INICIAL_CONFIRMADA_PREPARACION: 'Inicial recibida · documentos de la venta', EN_LEGAL: 'Administración, Legal y Operaciones', FIRMA_PROGRAMADA: 'Lista para la firma y entrega',
+  APROBADA_SIN_VEHICULO: 'Aprobada sin vehículo', EN_COTIZACION: 'Aprobada · Administración cotiza los seguros', PENDIENTE_ACEPTACION: 'Aprobación final pendiente',
+  PENDIENTE_INICIAL: 'Pendiente de la inicial', INICIAL_CONFIRMADA_PREPARACION: 'Inicial recibida · documentos de la venta', EN_LEGAL: 'Trámite para firma', FIRMA_PROGRAMADA: 'Lista para la firma y entrega',
   PENDIENTE_LIBERACION_DE_ENTREGA: 'Firma y entrega en confirmación', ENTREGADA: 'Entregada', ENTREGADA_CON_EVIDENCIA_PENDIENTE: 'Entregada', CERRADA_TRASPASO_A_COBRANZA: 'En cartera activa (Cobranza)', CANCELADA: 'Cancelada'};
-VT.KANBAN = [['Registro', ['BORRADOR_REGISTRO', 'PENDIENTE_DE_ACTIVACION_O_RECAUDOS']], ['Crédito', ['EN_CREDITO', 'OBSERVADA', 'APROBADA_SIN_VEHICULO']], ['Seguros, tabla e inicial', ['EN_COTIZACION', 'PENDIENTE_ACEPTACION', 'PENDIENTE_INICIAL', 'INICIAL_CONFIRMADA_PREPARACION']],
-  ['Administración, Legal y Operaciones', ['EN_LEGAL', 'FIRMA_PROGRAMADA']], ['Firma y entrega', ['PENDIENTE_LIBERACION_DE_ENTREGA', 'ENTREGADA_CON_EVIDENCIA_PENDIENTE', 'ENTREGADA']], ['Cerradas', ['CERRADA_TRASPASO_A_COBRANZA', 'RECHAZADA', 'CANCELADA']]];
+/* tablero (lo que ve el concesionario y el equipo): registro → análisis → crédito aprobado (aprobación final) → trámite para firma → cerradas / rechazadas */
+VT.KANBAN = [['Registro', ['BORRADOR_REGISTRO', 'PENDIENTE_DE_ACTIVACION_O_RECAUDOS']], ['Análisis de crédito', ['EN_CREDITO', 'OBSERVADA']],
+  ['Crédito aprobado', ['APROBADA_SIN_VEHICULO', 'EN_COTIZACION', 'PENDIENTE_ACEPTACION']],
+  ['Trámite para firma', ['PENDIENTE_INICIAL', 'INICIAL_CONFIRMADA_PREPARACION', 'EN_LEGAL', 'FIRMA_PROGRAMADA', 'PENDIENTE_LIBERACION_DE_ENTREGA', 'ENTREGADA_CON_EVIDENCIA_PENDIENTE', 'ENTREGADA']],
+  ['Cerradas', ['CERRADA_TRASPASO_A_COBRANZA']], ['Rechazadas', ['RECHAZADA', 'CANCELADA']]];
+/* las mismas etapas en el expediente: qué tareas pertenecen a cada una */
+VT.ETAPAS = [['Registro', t => t.fase === 'B' && !['B02', 'B05V', 'B08'].includes(t.code)], ['Análisis de crédito', t => ['B02', 'B05V', 'B08'].includes(t.code)],
+  ['Crédito aprobado', t => t.fase === 'C'], ['Trámite para firma', t => ['D', 'E'].includes(t.fase) || (t.fase === 'H' && t.code !== 'H05')], ['Cerrada', t => t.code === 'H05']];
 
 /* resumen compacto que se guarda en el expediente (para listados, "Mis tareas" y el portal del aliado) */
 VT.resumen = c => { const R = VT.evaluar(c), est = VT.estadoGeneral(c, R), t = {}, ab = {};
@@ -527,6 +538,7 @@ const plant = {
   SEGUROS_COTIZACION: (c, t, url) => ({asunto: '[Llévatelo] Cotización de vehículo y vida - ' + c.id, cuerpo: 'Solicitamos cotización formal del seguro del vehículo y del seguro de vida (beneficiario: Llévatelo). El paquete autorizado (datos, valor asegurable, ubicación y contacto) está disponible en el enlace seguro:\n\n' + url + '\n\nPor ese mismo enlace puedes cargar las cotizaciones.'}),
   SEGUROS_CONTRATAR: (c, t, url) => ({asunto: '[Llévatelo] Inicial confirmada: proceder con la contratación - ' + c.id, cuerpo: 'La inicial está confirmada. Procede con la contratación y emisión conforme a las cotizaciones. Carga la constancia de contratación y luego las pólizas en:\n\n' + url}),
   TRACKER_ORDEN_GPS: (c, t, url) => ({asunto: '[Llévatelo] Solicitud de instalación GPS - ' + c.id, cuerpo: 'Solicitud de instalación de GPS. Vehículo, años de servicio, ubicación y contacto en el enlace seguro (incluye el certificado de origen si es 0 km):\n\n' + url + '\n\nPor ese enlace puedes proponer la fecha de instalación.'}),
+  CLIENTE_APROBACION_FINAL: (c, t, url) => ({asunto: '[Llévatelo] Tu crédito fue aprobado: revisa y da tu aprobación final - ' + c.id, cuerpo: 'Tu crédito con Llévatelo fue aprobado y ya está la tabla definitiva con la cuota, el plazo y la inicial.\n\nRevísala y da tu aprobación final para seguir con el trámite para la firma:\n' + url + '\n\nSi algo no te cuadra, puedes indicarlo en el mismo lugar y tu concesionario te contactará.'}),
   CLIENTE_INVITACION: (c, t, url) => { const a = c.exp.acceso || {}, org = (c.exp.org || {}).nombre || 'Tu concesionario';
     const como = a.estado === 'CREADO' ? 'Entra con tu correo y, como clave, tu número de cédula (solo los números). Al entrar te pediremos crear una clave nueva y personal.'
       : 'Entra con tu correo y tu clave de Llévatelo. Si no la recuerdas, usa «¿Olvidaste tu clave?» en la misma página.';
@@ -613,7 +625,7 @@ VT.sincronizar = async id => {
     const ciclos = Object.assign({}, (c2.exp.resumen || {}).ciclos || {});
     const nuevas = Object.values(VT.evaluar(c2)).filter(x => VT.ABIERTA(x.estado) && !(prev[x.code] && VT.ABIERTA(prev[x.code].e) && prev[x.code].r === x.rol) && x.rol !== 'SISTEMA');
     for (const x of nuevas) { ciclos[x.code] = (ciclos[x.code] || 0) + 1;
-      const pl = x.code === 'B08' ? 'CREDITO_NUEVA_SOLICITUD' : x.code === 'C06' ? 'TABLA_DISPONIBLE' : x.code === 'E02' ? 'ADMIN_SEGUROS' : x.code === 'B04' ? 'CLIENTE_INVITACION' : 'TAREA';
+      const pl = x.code === 'B08' ? 'CREDITO_NUEVA_SOLICITUD' : x.code === 'C06' ? 'TABLA_DISPONIBLE' : x.code === 'E02' ? 'ADMIN_SEGUROS' : x.code === 'B04' ? 'CLIENTE_INVITACION' : x.code === 'C06C' ? 'CLIENTE_APROBACION_FINAL' : 'TAREA';
       if (x.externo && x.rol !== x.revisor) continue; /* a los proveedores les llega la orden con su enlace */
       if (x.code.startsWith('B03.') && prev[x.code]) { /* reapertura por observación: avisar */ }
       else if (x.code.startsWith('B03.')) continue; /* los recaudos iniciales no generan un correo por documento */
