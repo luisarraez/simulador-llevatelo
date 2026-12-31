@@ -39,6 +39,11 @@ const casos = [
   F('cumplimiento externo sigue igual', true, { email: 'jaregon5@gmail.com', email_verified: true }, perf(['cumplimiento']), 'cyc_analisis/a'),
   F('cumplimiento externo NO ve alquiler', false, { email: 'jaregon5@gmail.com', email_verified: true }, perf(['cumplimiento']), 'alq_ord/a'),
   F('administración lee cartera', true, gab, perf(['admin']), 'cyc_creditos/a'), F('administración lee alquiler', true, gab, perf(['admin']), 'alq_ord/a'),
+  F('superadmin concilia', true, luis, perf([], { superadmin: true }), 'alq_ord/a', 'update', { estado: 'cerrada', cobros: { x: 1 } }, { estado: 'cerrada', cobros: {} }),
+  F('administración NO toca una reserva', false, gab, perf(['admin']), 'alq_ord/a', 'update', { estado: 'activa', tarifa: 1, cambios: [] }, { estado: 'reservada', tarifa: 1, cambios: [] }),
+  F('superadmin con módulo Alquiler corrige tarifa', true, luis, perf([], { superadmin: true }), 'alq_ord/a', 'update', { estado: 'reservada', tarifa: 8000, cambios: [{ tipo: 'tarifa', tarifa0: 9000, tarifa: 8000, motivo: 'Monto errado', por: luis.email }] }, { estado: 'reservada', tarifa: 9000, cambios: [] }),
+  F('externo registra la entrega', true, ext, A, 'alq_ord/a', 'update', { estado: 'activa', tarifa: 9000, entrega: 'x', cobros: {} }, { estado: 'reservada', tarifa: 9000, cobros: {} }),
+  F('externo NO reabre una orden cerrada', false, ext, A, 'alq_ord/a', 'update', { estado: 'activa', tarifa: 9000 }, { estado: 'cerrada', tarifa: 9000 }),
   F('administración concilia', true, gab, perf(['admin']), 'alq_ord/a', 'update', { estado: 'activa', cobros: { x: 1 } }, { estado: 'activa', cobros: {} })
 ];
 const r = await fetch(`https://firebaserules.googleapis.com/v1/projects/${P}:test`, { method: 'POST', headers: H, body: JSON.stringify({ source: { files: [{ name: 'firestore.rules', content: fs.readFileSync(new URL('firestore.rules', raiz), 'utf8') }] }, testSuite: { testCases: casos.map(c => c.t) } }) });

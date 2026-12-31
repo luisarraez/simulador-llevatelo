@@ -450,6 +450,18 @@ service cloud.firestore {
       return a.estado == 'reservada' && n.estado == 'reservada' && n.tarifa is int && n.tarifa > 0 && n.cambios.size() == i + 1 && (i == 0 || n.cambios[0:i] == a.cambios)
         && c.tipo == 'tarifa' && c.tarifa0 == a.tarifa && c.tarifa == n.tarifa && c.motivo is string && c.motivo.size() >= 5 && c.por == email();
     }
+    function alqCambio(n, a, k) {
+      // Administración solo concilia
+      return (k.hasOnly(['cobros', 'en']) && a.estado in ['activa', 'cerrada'] && cycMod('admin'))
+        // Fechas de un alquiler ya realizado: las completa Alquiler, una sola vez
+        || (k.hasOnly(['ini', 'fin', 'fechasPend', 'cambios', 'en']) && a.get('fechasPend', false) == true && n.fechasPend == false && n.cambios.size() == a.cambios.size() + 1 && alq())
+        // Alquiler ya realizado antes de cargarse, y descuentos: solo un superadministrador
+        || (k.hasAny(['hist', 'ajustes']) && k.hasOnly(['estado', 'hist', 'fechasPend', 'dias', 'tarifa', 'hecho', 'ajustes', 'cambios', 'en']) && a.estado in ['reservada', 'activa', 'cerrada']
+          && n.estado in [a.estado, 'cerrada'] && n.tarifa is int && n.tarifa > 0 && cycSuper())
+        // Alquiler no toca los cobros ni las condiciones pactadas (salvo la tarifa, con motivo, antes de la entrega), y una orden cerrada o no concretada queda fija
+        || (a.estado in ['reservada', 'activa'] && !k.hasAny(['n', 'veh', 'snap', 'com', 'aliado', 'creado', 'por', 'cobros', 'hist', 'fechasPend', 'dias', 'ajustes', 'hecho'])
+          && (!('tarifa' in k) || alqTarifa(n, a)) && alq());
+    }
     match /alq_config/{k} {
       allow read: if alqVe();
       // flota y partidas: las escribe el servidor (IAM) o quien ve Finanzas, siempre desde contabilidad; contador: correlativo de órdenes
@@ -466,14 +478,8 @@ service cloud.firestore {
       allow read: if alqVe();
       allow create: if alq() && request.resource.data.por == email() && request.resource.data.estado == 'reservada' && request.resource.data.cobros.size() == 0 && !request.resource.data.keys().hasAny(['hist', 'fechasPend', 'dias', 'ajustes', 'hecho'])
         && request.resource.data.tarifa is int && request.resource.data.tarifa > 0 && request.resource.data.com is int && request.resource.data.com >= 0 && request.resource.data.com <= 10000;
-      // Alquiler no toca los cobros ni las condiciones pactadas (salvo la tarifa, con motivo, antes de la entrega), y una orden cerrada o no concretada queda fija. Administración solo concilia.
-      allow update: if (alq() && resource.data.estado in ['reservada', 'activa'] && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['n', 'veh', 'snap', 'com', 'aliado', 'creado', 'por', 'cobros', 'hist', 'fechasPend', 'dias', 'ajustes', 'hecho']) && (request.resource.data.tarifa == resource.data.tarifa || alqTarifa(request.resource.data, resource.data)))
-        // Alquiler ya realizado antes de cargarse, y descuentos: solo un superadministrador. Las fechas que falten las completa Alquiler, una sola vez.
-        || (cycSuper() && resource.data.estado in ['reservada', 'activa', 'cerrada'] && request.resource.data.estado in [resource.data.estado, 'cerrada'] && request.resource.data.tarifa is int && request.resource.data.tarifa > 0
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'hist', 'fechasPend', 'dias', 'tarifa', 'hecho', 'ajustes', 'cambios', 'en']))
-        || (alq() && resource.data.get('fechasPend', false) == true && request.resource.data.fechasPend == false && request.resource.data.cambios.size() == resource.data.cambios.size() + 1
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ini', 'fin', 'fechasPend', 'cambios', 'en']))
-        || (cycMod('admin') && resource.data.estado in ['activa', 'cerrada'] && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cobros', 'en']));
+      // Cada caso revisa primero qué cambia y al final quién lo hace (las reglas tienen un tope de 1000 evaluaciones).
+      allow update: if alqCambio(request.resource.data, resource.data, request.resource.data.diff(resource.data).affectedKeys());
       allow delete: if false;
     }
     // Conciliación: id = partida contable, para que cada partida se use una sola vez
