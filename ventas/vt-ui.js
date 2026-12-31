@@ -322,7 +322,7 @@ function expSolicitud(c, Rr) { const e = c.exp;
   /* recaudos que no forman parte del formulario pero sí del expediente (seguros y otros) */
   const usados = new Set(secs.flatMap(x => x.docs)); const otros = VT.reqs(c, d => (d.grupo === 'comprador') && !usados.has(d.tipo) && !['CED_COMP'].includes(d.tipo));
   if (otros.length) h += `<section class="vtscard"><header><span class="vtsn">+</span><h3>Otros recaudos del expediente</h3>${puedeSol(c) ? '<button class="vtb o sm" data-vtsol="islr">ISLR</button>' : ''}</header><p class="vtmut">Los piden Seguros y Legal más adelante; puedes cargarlos desde ya.</p><ul class="vttl vtdocs">${otros.map(d => docMini(c, d.tipo)).join('')}</ul></section>`;
-  h += `<section class="vtscard"><header><span class="vtsn">${kyc.estado === 'COMPLETADO' ? ico.ok : '·'}</span><h3>Verificación de identidad</h3>${chip(kyc.estado === 'COMPLETADO' ? 'COMPLETADA' : kyc.estado === 'FALLIDO' ? 'OBSERVADA' : 'PENDIENTE', kyc.estado === 'COMPLETADO' ? 'Verificada' : kyc.estado === 'FALLIDO' ? 'No aprobada' : 'Pendiente')}</header><p class="vtmut">${S.modo === 'cliente' ? 'La verificación biométrica y del teléfono la haces tú desde tu cuenta de Llévatelo.' : 'La verificación biométrica y del teléfono la hace el cliente desde su cuenta de Llévatelo; Crédito registra el resultado.'}</p></section>`;
+  h += cardBio(c);
   const b7 = Rr.B07;
   if (env) h += nota('Solicitud enviada a evaluación el ' + esc(fh(env.en)) + '.', 'ok');
   else if (b7 && accionable(b7)) h += `<div class="vtfoot"><button class="vtb" data-vtacc="B07">Enviar a revisión</button></div>`;
@@ -372,6 +372,21 @@ async function guardarSol(c, id, o) { const p = Object.assign({}, c.exp.comprado
 async function crearAcceso(c) { const p = c.exp.comprador || {}; if (!p.email || !p.cedula) throw new Error('Faltan el correo y la cédula del cliente.');
   const a = await VT.accesoCliente(p.email, p.cedula); const d = {acceso: a}; if (a.uid) d.clienteUid = a.uid;
   await VT.actualizarExp(c.id, d, 'Acceso del cliente: ' + a.estado); }
+/* verificación biométrica (Didit): paso del registro. El cliente la hace en su portal; si el concesionario monta la solicitud, le manda el link */
+const linkBio = c => (VT.config.urlBase || location.origin) + '/cliente/?exp=' + encodeURIComponent(c.id);
+function cardBio(c) { const b = (c.exp.comprador || {}).biometria || {}, ok = b.estado === 'VERIFICADA';
+  const txt = ok ? `Identidad verificada el ${esc(fh(b.en))}${b.simulado ? ' (verificación simulada mientras se conecta Didit)' : ''}.`
+    : S.modo === 'cliente' ? 'Verifica tu identidad con una selfie y la foto de tu cédula. Toma un par de minutos y se hace desde el teléfono.'
+    : S.modo === 'aliado' ? 'El cliente verifica su identidad con una selfie y la foto de su cédula (Didit). Mándale el link: lo abre en su teléfono, entra con su correo y su cédula y hace la verificación.'
+    : 'La hace el cliente desde su portal o con el link que le manda el concesionario.';
+  const btn = ok ? '' : S.modo === 'cliente' ? '<button class="vtb sm" data-vtacc="B01B">Verificar mi identidad</button>' : S.modo === 'aliado' ? '<button class="vtb o sm" data-vtbiolink>Copiar link para el cliente</button>' : '';
+  return `<section class="vtscard${ok ? ' ok' : ''}"><header><span class="vtsn">${ok ? ico.ok : '·'}</span><h3>Verificación de identidad (biometría)</h3>${chip(ok ? 'COMPLETADA' : 'PENDIENTE', ok ? 'Verificada' : 'Pendiente')}${btn}</header><p class="vtmut">${txt}</p></section>`; }
+function formBio(c) { return nota('Aquí se abrirá la verificación de Didit: te pedirá una selfie y una foto de tu cédula. <b>Por ahora es una simulación</b>: la conexión con Didit está en desarrollo.', 'warn')
+  + fld('ok', 'Hice la verificación (selfie y foto de la cédula)', {t: 'chk', req: true}); }
+async function guardarBio(c, o) { if (!o.ok) throw new Error('Marca la casilla para continuar.');
+  await VT.actualizarExp(c.id, {comprador: Object.assign({}, c.exp.comprador || {}, {biometria: {estado: 'VERIFICADA', proveedor: 'Didit', simulado: true, en: nowIso(), por: S.actor.email || ''}})}, 'Verificación biométrica (simulada)'); }
+function textoBio(c) { const p = c.exp.comprador || {};
+  return `Hola ${p.nombres || ''}, para seguir con tu solicitud de financiamiento con Llévatelo necesitamos verificar tu identidad: una selfie y la foto de tu cédula, desde tu teléfono. Entra aquí con tu correo y pulsa «Verificar mi identidad»: ${linkBio(c)}`; }
 function textoAcceso(c) { const a = c.exp.acceso || {}, p = c.exp.comprador || {}, url = (VT.config.urlBase || location.origin) + '/cliente/';
   return `Hola ${p.nombres || ''}, ${(c.exp.org || {}).nombre || 'tu concesionario'} adelantó tu solicitud de crédito con Llévatelo. Entra en ${url} con tu correo ${p.email || ''}` + (a.estado === 'CREADO' ? ' y, como clave, tu número de cédula (solo los números). Al entrar te pedirá crear una clave nueva.' : ' y tu clave de Llévatelo.') + ' Allí ves todo lo cargado y sigues tu proceso.'; }
 
@@ -413,8 +428,9 @@ async function registrarPago(id, concepto, o, files, tipoDoc, estado) {
 }
 const ACC = {
   B01: {btn: 'Completar', form: c => formCliente(c), run: (c, o) => guardarCliente(c, o)},
-  B02: {btn: 'Registrar', t: 'Activación de cuenta y KYC', form: c => nota('La conexión con la plataforma de clientes (KYC) está pendiente. Registra aquí el resultado informado por esa plataforma.') + grid(fld('estado', 'Resultado', {t: 'sel', op: [['COMPLETADO', 'KYC completado'], ['FALLIDO', 'No se completó']], req: true}), fld('ref', 'Referencia o usuario en la plataforma')) + fld('nota', 'Observación', {t: 'area'}),
-    run: (c, o) => VT.decidir(c.id, 'kyc', {estado: o.estado, ref: o.ref, nota: o.nota}, 'KYC_' + o.estado, o.nota)},
+  B02: {btn: 'Registrar veredicto', t: 'Análisis de cumplimiento (compliance)', form: c => nota('Revisa al cliente en Agile Check y en las listas que correspondan, su identidad (verificación biométrica) y el origen de fondos. Si no es apto, la solicitud no pasa al análisis de crédito.') + grid(fld('estado', 'Veredicto', {t: 'sel', req: true, op: [['', 'Elegir…'], ['COMPLETADO', 'Apto'], ['FALLIDO', 'No apto']]}), fld('ref', 'Referencia de la consulta (Agile Check u otra)')) + fld('nota', 'Observación', {t: 'area'}),
+    run: (c, o) => { if (o.estado === 'FALLIDO' && !o.nota) throw new Error('Indica por qué no es apto.'); return VT.decidir(c.id, 'kyc', {estado: o.estado, ref: o.ref, nota: o.nota, por: S.actor.email}, 'COMPLIANCE_' + (o.estado === 'COMPLETADO' ? 'APTO' : 'NO_APTO'), o.nota); }},
+  B01B: {btn: 'Verificar mi identidad', t: 'Verificar mi identidad', form: c => formBio(c), run: (c, o) => guardarBio(c, o), ok: 'Listo, ya me verifiqué'},
   B04: {btn: 'Firmar', t: 'Declaraciones juradas', form: c => formDecl(c), run: (c, o) => firmarDecl(c, o), ok: 'Firmar'},
   B05: {btn: 'Elegir cuenta', t: 'Cuenta donde Llévatelo te pagará el saldo del vehículo', form: c => formCuenta(c), run: (c, o) => guardarCuenta(c, o)},
   R01: {btn: 'Registrar', t: 'Revisión mecánica del vehículo', form: c => formRev(c, 'REV_MEC', 'revmec', 'Informe de la revisión mecánica'), run: (c, o, f) => guardarRev(c, o, f, 'REV_MEC', 'revmec', 'REVISION_MECANICA'), ok: 'Guardar'},
@@ -791,6 +807,7 @@ document.addEventListener('click', async e => {
   if (d.vtsol) { const id = d.vtsol, t = {basicos: 'Datos básicos', ingreso: 'Tipo de ingreso', rif: 'RIF y dirección', civil: 'Estado civil', dependientes: 'Dependientes', referencia: 'Referencia personal', fiador: 'Fiador', islr: 'Declaración de ISLR'}[id];
     modal(t, formSol(c, id), async o => { await guardarSol(c, id, o); await trasAccion(c.id); }); return; }
   if (d.vtacceso !== undefined) { b.disabled = true; b.textContent = 'Creando…'; try { await crearAcceso(c); await trasAccion(c.id); toast('Acceso del cliente listo.'); } catch (x) { toast(x.message); b.disabled = false; b.textContent = 'Crear acceso'; } return; }
+  if (d.vtbiolink !== undefined) { const t = textoBio(c); try { await navigator.clipboard.writeText(t); toast('Link copiado. Pégalo en WhatsApp o en un correo para el cliente.'); } catch (x) { modal('Link para el cliente', `<p class="vtn">${esc(t)}</p>`, null); } return; }
   if (d.vtcopiar !== undefined) { const t = textoAcceso(c); try { await navigator.clipboard.writeText(t); toast('Mensaje copiado. Pégalo en WhatsApp o en un correo.'); } catch (x) { modal('Mensaje para el cliente', `<p class="vtn">${esc(t)}</p>`, null); } return; }
   if (d.vtedit) { const k = d.vtedit; if (k === 'ini') S.metodos = await metodosOrg(c.exp.orgId);
     const F = {cli: ['Datos del comprador', () => formCliente(c), o => guardarCliente(c, o)], ini: ['Cuenta donde Llévatelo paga el saldo del vehículo', () => formCuenta(c), o => guardarCuenta(c, o)], veh: ['Vehículo', () => formVehiculo(c), o => vincularVeh(c, o)], ubi: ['Ubicación y firma', () => formUbic(c), o => guardarUbic(c, o)], vend: ['Vendedor', () => formVend(c), o => guardarVend(c, o)]}[k];
