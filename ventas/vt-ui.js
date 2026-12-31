@@ -381,10 +381,15 @@ function cardBio(c) { const b = (c.exp.comprador || {}).biometria || {}, ok = b.
     : 'La hace el cliente desde su portal o con el link que le manda el concesionario.';
   const btn = ok ? '' : S.modo === 'cliente' ? '<button class="vtb sm" data-vtacc="B01B">Verificar mi identidad</button>' : S.modo === 'aliado' ? '<button class="vtb o sm" data-vtbiolink>Copiar link para el cliente</button>' : '';
   return `<section class="vtscard${ok ? ' ok' : ''}"><header><span class="vtsn">${ok ? ico.ok : '·'}</span><h3>Verificación de identidad (biometría)</h3>${chip(ok ? 'COMPLETADA' : 'PENDIENTE', ok ? 'Verificada' : 'Pendiente')}${btn}</header><p class="vtmut">${txt}</p></section>`; }
+/* lo que Rafael ve de Didit en el compliance: identidad y revisión AML (sanciones, PEP, prensa negativa) */
+function bioResumen(c) { const b = (c.exp.comprador || {}).biometria || {};
+  if (!b.estado) return nota('El cliente todavía no hizo la verificación biométrica.', 'warn');
+  const aml = {SIN_COINCIDENCIAS: 'Sin coincidencias', COINCIDENCIA: 'Con coincidencias: revisar en Didit'}[b.aml] || 'Sin resultado';
+  return `<dl class="vtdl"><div><dt>Identidad (Didit)</dt><dd>${b.estado === 'VERIFICADA' ? 'Verificada' : 'No verificada'} · ${esc(fh(b.en))}${b.simulado ? ' · simulado' : ''}</dd></div><div><dt>Revisión AML (Didit)</dt><dd>${esc(aml)}${b.simulado ? ' · simulado' : ''}</dd></div></dl>`; }
 function formBio(c) { return nota('Aquí se abrirá la verificación de Didit: te pedirá una selfie y una foto de tu cédula. <b>Por ahora es una simulación</b>: la conexión con Didit está en desarrollo.', 'warn')
   + fld('ok', 'Hice la verificación (selfie y foto de la cédula)', {t: 'chk', req: true}); }
 async function guardarBio(c, o) { if (!o.ok) throw new Error('Marca la casilla para continuar.');
-  await VT.actualizarExp(c.id, {comprador: Object.assign({}, c.exp.comprador || {}, {biometria: {estado: 'VERIFICADA', proveedor: 'Didit', simulado: true, en: nowIso(), por: S.actor.email || ''}})}, 'Verificación biométrica (simulada)'); }
+  await VT.actualizarExp(c.id, {comprador: Object.assign({}, c.exp.comprador || {}, {biometria: {estado: 'VERIFICADA', proveedor: 'Didit', aml: 'SIN_COINCIDENCIAS', simulado: true, en: nowIso(), por: S.actor.email || ''}})}, 'Verificación biométrica (simulada)'); }
 function textoBio(c) { const p = c.exp.comprador || {};
   return `Hola ${p.nombres || ''}, para seguir con tu solicitud de financiamiento con Llévatelo necesitamos verificar tu identidad: una selfie y la foto de tu cédula, desde tu teléfono. Entra aquí con tu correo y pulsa «Verificar mi identidad»: ${linkBio(c)}`; }
 function textoAcceso(c) { const a = c.exp.acceso || {}, p = c.exp.comprador || {}, url = (VT.config.urlBase || location.origin) + '/cliente/';
@@ -428,7 +433,7 @@ async function registrarPago(id, concepto, o, files, tipoDoc, estado) {
 }
 const ACC = {
   B01: {btn: 'Completar', form: c => formCliente(c), run: (c, o) => guardarCliente(c, o)},
-  B02: {btn: 'Registrar veredicto', t: 'Análisis de cumplimiento (compliance)', form: c => nota('Revisa al cliente en Agile Check y en las listas que correspondan, su identidad (verificación biométrica) y el origen de fondos. Si no es apto, la solicitud no pasa al análisis de crédito.') + grid(fld('estado', 'Veredicto', {t: 'sel', req: true, op: [['', 'Elegir…'], ['COMPLETADO', 'Apto'], ['FALLIDO', 'No apto']]}), fld('ref', 'Referencia de la consulta (Agile Check u otra)')) + fld('nota', 'Observación', {t: 'area'}),
+  B02: {btn: 'Registrar veredicto', t: 'Análisis de cumplimiento (compliance)', form: c => nota('Revisa al cliente en Agile Check y en las listas que correspondan, su identidad (verificación biométrica) y el origen de fondos. Si no es apto, la solicitud no pasa al análisis de crédito.') + bioResumen(c) + grid(fld('estado', 'Veredicto', {t: 'sel', req: true, op: [['', 'Elegir…'], ['COMPLETADO', 'Apto'], ['FALLIDO', 'No apto']]}), fld('ref', 'Referencia de la consulta (Agile Check u otra)')) + fld('nota', 'Observación', {t: 'area'}),
     run: (c, o) => { if (o.estado === 'FALLIDO' && !o.nota) throw new Error('Indica por qué no es apto.'); return VT.decidir(c.id, 'kyc', {estado: o.estado, ref: o.ref, nota: o.nota, por: S.actor.email}, 'COMPLIANCE_' + (o.estado === 'COMPLETADO' ? 'APTO' : 'NO_APTO'), o.nota); }},
   B01B: {btn: 'Verificar mi identidad', t: 'Verificar mi identidad', form: c => formBio(c), run: (c, o) => guardarBio(c, o), ok: 'Listo, ya me verifiqué'},
   B04: {btn: 'Firmar', t: 'Declaraciones juradas', form: c => formDecl(c), run: (c, o) => firmarDecl(c, o), ok: 'Firmar'},
