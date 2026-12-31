@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-cvDl/wT6XV0L0vgK7J7rBdf13k/jqZ9JOXOdZBRsRd4=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-h276OjMhJuZes1gWON5ynOv1dpJYAjcgUGqOWQNmqgc=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="llv-ver" content="20261229e">
 <title>Plataforma de Aliados Llévatelo</title>
@@ -19,6 +19,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.paper{-webkit-text-size-adjust:none;text-size-adjust:none}
 /* VOICE: claro y confiado, como la marca: movilidad, libertad, oportunidad.
    IDEA: la hoja de cotización que el asesor gira hacia el cliente: dos números grandes, cada uno con su desglose debajo.
    PICTURE: banda azul Llévatelo con cintas de camino y textura de puntos; debajo, la calculadora y los dos totales.
@@ -138,7 +140,7 @@ details.sup ul{margin:6px 0 0;padding-left:18px}
 .paper .t tr:nth-child(even) td{background:#f5f8ff}
 .paper .t td:last-child,.paper .t th:last-child{text-align:right}
 .paper .t tfoot td{font-weight:800;background:#dfe8ff;border:0}
-.paper .scroll{overflow:visible;container-type:inline-size}
+.paper .scroll{overflow-x:auto;container-type:inline-size}
 .paper .am{font-size:clamp(5px,calc((100cqi - 40px) / 50),11.5px);width:100%;min-width:0}
 .paper .am th{font-size:1em}
 .paper .am th,.paper .am td{padding-left:clamp(1px,.45cqi,4px)!important;padding-right:clamp(1px,.45cqi,4px)!important}
@@ -151,7 +153,7 @@ details.sup ul{margin:6px 0 0;padding-left:18px}
 footer{background:var(--navy);color:rgba(255,255,255,.8);text-align:center;padding:28px 16px;font-size:14px;margin-top:40px}
 footer b{color:var(--lime)}
 @media(max-width:940px){.calc{grid-template-columns:minmax(0,1fr)}.inputs{position:static}}
-@media(max-width:600px){.hero{padding-bottom:128px}.hero h1{margin-top:30px}.calc{margin-top:-90px}.plazos{grid-template-columns:repeat(4,minmax(0,1fr))}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.opt .row{grid-template-columns:minmax(0,1fr)}.rows{font-size:14px}.paper .t{font-size:13px}}
+@media(max-width:600px){.hero{padding-bottom:128px}.hero h1{margin-top:30px}.calc{margin-top:-90px}.plazos{grid-template-columns:repeat(4,minmax(0,1fr))}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.opt .row{grid-template-columns:minmax(0,1fr)}.rows{font-size:14px}.paper .t:not(.am){font-size:13px}}
 @media(prefers-reduced-motion:no-preference){.flash{animation:fl .45s ease}@keyframes fl{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:none}}}
 
 /* acceso, back office y propuestas */
@@ -998,7 +1000,7 @@ const U = {user: null, admin: false, dealer: null, view: null, dealers: {}, prop
 let auth = null, db = null, TS = null;
 const fechaHora = v => { const d = v && v.toDate ? v.toDate() : (v ? new Date(v) : null); return d && !isNaN(d) ? ddmmyyyy(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : ''; };
 const tsNum = v => v && v.toMillis ? v.toMillis() : (v ? new Date(v).getTime() : 0);
-const show = id => { for (const v of ['v-loading', 'v-auth', 'v-company', 'v-wait', 'v-rol', 'v-sim', 'v-ventas', 'v-mis', 'v-bo-dealers', 'v-bo-props', 'v-bo-admins']) $(v).hidden = v !== id; };
+const show = id => { for (const v of ['v-loading', 'v-auth', 'v-company', 'v-wait', 'v-rol', 'v-sim', 'v-ventas', 'v-mis', 'v-bo-dealers', 'v-bo-props', 'v-bo-admins']) { const e = $(v); if (e) e.hidden = v !== id; } };
 const msg = (id, t, ok) => { const el = $(id); el.textContent = t || ''; el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : ''); };
 const errText = e => { const c = (e && e.code) || '';
   return ({'auth/invalid-email': 'El correo no es válido.', 'auth/user-not-found': 'Correo o contraseña incorrectos.', 'auth/wrong-password': 'Correo o contraseña incorrectos.', 'auth/invalid-credential': 'Correo o contraseña incorrectos.',
