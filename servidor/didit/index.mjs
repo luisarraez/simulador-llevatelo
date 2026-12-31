@@ -14,8 +14,8 @@ initializeApp();
 
 export const diditEstados = onSchedule({
   schedule: 'every 30 minutes', timeZone: 'America/Caracas', region: 'us-central1',
-  secrets: [DIDIT_API_KEY], memory: '256MiB', timeoutSeconds: 300, maxInstances: 1, retryCount: 0
-}, async () => { await sincronizar(DIDIT_API_KEY.value(), getFirestore()); });
+  secrets: [DIDIT_API_KEY, DIDIT_WEBHOOK_SECRET], memory: '256MiB', timeoutSeconds: 300, maxInstances: 1, retryCount: 0
+}, async () => { await sincronizar(DIDIT_API_KEY.value(), getFirestore(), { otra: DIDIT_WEBHOOK_SECRET.value() }); });
 
 /* aviso de Didit: se verifica la firma con la clave del destino (DIDIT_WEBHOOK_SECRET) y se aplica al instante */
 export const diditWebhook = onRequest({ region: 'us-central1', secrets: [DIDIT_WEBHOOK_SECRET], memory: '256MiB', timeoutSeconds: 30, maxInstances: 5, invoker: 'public' }, async (req, res) => {

@@ -24,14 +24,14 @@ const mismoNombre = (a, b) => { const x = norm(a).split(' ').filter(w => w.lengt
 
 /* las claves nuevas de Didit empiezan con sk_live_ seguido de 43 caracteres; si al copiarla quedó sin el prefijo, se le agrega */
 export const normalizarClave = key => { const k = String(key || '').trim(); return /^[A-Za-z0-9_-]{43}$/.test(k) && !/^sk_(live|test)_/.test(k) ? 'sk_live_' + k : k; };
-export async function leerSesiones(key, { fetchImpl = fetch, dias = 120, max = 2000 } = {}) {
+export async function leerSesiones(key, opts = {}) { const { fetchImpl = fetch, dias = 120, max = 2000 } = opts;
   key = normalizarClave(key);
   const desde = new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10);
   let url = `https://verification.didit.me/v3/sessions/?session_kind=user&limit=100&date_from=${desde}`; const out = [];
   while (url && out.length < max) {
     const r = await fetchImpl(url, { headers: { 'x-api-key': String(key).trim(), accept: 'application/json' } });
     if (!r.ok) { const k = String(key).trim(); /* diagnóstico sin exponer la clave: solo el prefijo público y el largo */
-      throw new Error('Didit respondió HTTP ' + r.status + ' (clave ' + (k.startsWith('sk_live_') ? 'sk_live_' : k.startsWith('sk_test_') ? 'sk_test_' : 'sin prefijo') + ', ' + k.length + ' caracteres)'); }
+      throw new Error('Didit respondió HTTP ' + r.status + ' (clave ' + (k.startsWith('sk_live_') ? 'sk_live_' : k.startsWith('sk_test_') ? 'sk_test_' : 'sin prefijo') + ', ' + k.length + ' caracteres, termina en ' + k.slice(-4) + (opts.otra && String(opts.otra).trim() === k.replace(/^sk_live_/, '') ? ', es igual a la clave del webhook' : '') + ')'); }
     const j = await r.json(); (j.results || []).forEach(x => out.push(x)); url = j.next || null;
   }
   return out;
