@@ -182,8 +182,8 @@ const credito = c => dec(c, 'credito') || {};
 /* Crédito puede aprobar, aprobar con condiciones, pedir más documentación (observar) o rechazar */
 VT.APROBADOS = ['APROBADO', 'APROBADO_COND'];
 const aprobado = c => VT.APROBADOS.includes(credito(c).estado);
-/* el vehículo queda definido por el financiamiento armado en la calculadora (o, si se vinculó, por el del inventario) */
-const conVeh = c => !!((c.exp.vehId && (c.exp.veh || {}).condicion) || (+(c.exp.financiamiento || {}).precio > 0 && (c.exp.financiamiento || {}).cond));
+/* vehículo vinculado del inventario (se vincula o se carga con el crédito aprobado) */
+const conVeh = c => !!(c.exp.vehId && (c.exp.veh || {}).condicion);
 const inicialOk = c => (dec(c, 'inicial') || {}).estado === 'CONFIRMADA';
 const usado = c => cond(c) === 'USADO';
 /* la ubicación (dirección y Google Maps) es la del concesionario, registrada en su cuenta maestra; en la venta solo va quién recibe al instalador del GPS */
@@ -233,7 +233,7 @@ const tugrueroOk = c => ((dec(c, 'servicios') || {}).tugruero || {}).estado === 
 const entregaOk = c => !!dec(c, 'entrega');
 /* documentación de la venta que carga el concesionario después de recibir la inicial */
 VT.faltanVenta = c => { const f = [];
-  if (!conVeh(c)) return [F('Financiamiento solicitado (calculadora)', 'ALIADO')];
+  if (!conVeh(c)) return [F('Vehículo vinculado', 'ALIADO')];
   VT.reqs(c, d => d.grupo === 'vehiculo' || d.grupo === 'vendedor').forEach(d => { if (!VT.docCargado(c, d.tipo)) f.push(F(d.nombre, 'ALIADO')); });
   const v = vend(c); if (!(v.nombre && v.email && v.telefono)) f.push(F('Correo y teléfono de quien sale en el título', 'ALIADO'));
   const u = c.exp.ubicacion || {}; if (!(c.exp.orgUbic || {}).maps) f.push(F('Ubicación de Google Maps en «Mi concesionario» (cuenta maestra)', 'ALIADO'));
@@ -289,9 +289,12 @@ def('B08', {fase: 'B', rol: 'CREDITO', nombre: 'Análisis y decisión de crédit
   est: c => { const k = credito(c); if (aprobado(c) || k.estado === 'RECHAZADO') return 'COMPLETADA';
     if (k.estado === 'OBSERVADO') return (k.obs || []).some(o => o.doc ? VT.docEstado(c, o.doc) === 'OBSERVADO' : !o.resuelta) ? 'OBSERVADA' : null; return null; }});
 
-/* C · Seguros y tabla oficial: Administración cotiza los seguros y carga los montos definitivos */
+/* C · Crédito aprobado: el concesionario vincula el vehículo (del inventario o lo carga); Administración cotiza los seguros y carga los montos definitivos */
+def('C04', {fase: 'C', rol: 'ALIADO', nombre: 'Vincular el vehículo: elegirlo del inventario o cargarlo',
+  deps: c => aprobado(c) ? [] : [F('Crédito aprobado', 'CREDITO')],
+  est: c => conVeh(c) ? 'COMPLETADA' : null});
 def('C05', {fase: 'C', rol: 'ADMIN', nombre: 'Cotizar los seguros y cargar los montos definitivos en la tabla',
-  deps: c => [!aprobado(c) && F('Crédito aprobado', 'CREDITO'), !conVeh(c) && F('Financiamiento solicitado (calculadora)', 'ALIADO')].filter(Boolean),
+  deps: c => [!aprobado(c) && F('Crédito aprobado', 'CREDITO'), !conVeh(c) && F('Vehículo vinculado', 'ALIADO')].filter(Boolean),
   est: c => { const t = tablaVigente(c); if (!t) return null; if (!aceptada(c) && ['aceptacion', 'aprobcli'].some(n => { const a = dec(c, n); return a && a.estado === 'RECHAZADA' && a.version === t.version; })) return 'OBSERVADA'; return 'COMPLETADA'; }});
 def('C06', {fase: 'C', rol: 'ALIADO', nombre: 'Aprobación final',
   deps: c => tablaVigente(c) ? [] : [F('Tabla oficial con los seguros definitivos', 'ADMIN')],
@@ -412,7 +415,7 @@ VT.estadoGeneral = (c, R) => {
   return 'BORRADOR_REGISTRO';
 };
 VT.ESTADOS = {BORRADOR_REGISTRO: 'Borrador', PENDIENTE_DE_ACTIVACION_O_RECAUDOS: 'Recaudos y activación', EN_ACTIVACION: 'Activación y KYC del cliente', EN_CREDITO: 'En análisis de crédito', OBSERVADA: 'Crédito pidió más documentación', RECHAZADA: 'Rechazada',
-  APROBADA_SIN_VEHICULO: 'Aprobada sin vehículo', EN_COTIZACION: 'Aprobada · Administración cotiza los seguros', PENDIENTE_ACEPTACION: 'Aprobación final pendiente',
+  APROBADA_SIN_VEHICULO: 'Aprobada · falta vincular el vehículo', EN_COTIZACION: 'Aprobada · Administración cotiza los seguros', PENDIENTE_ACEPTACION: 'Aprobación final pendiente',
   PENDIENTE_INICIAL: 'Pendiente de la inicial', INICIAL_CONFIRMADA_PREPARACION: 'Inicial recibida · documentos de la venta', EN_LEGAL: 'Trámite para firma', FIRMA_PROGRAMADA: 'Lista para la firma y entrega',
   PENDIENTE_LIBERACION_DE_ENTREGA: 'Firma y entrega en confirmación', ENTREGADA: 'Entregada', ENTREGADA_CON_EVIDENCIA_PENDIENTE: 'Entregada', CERRADA_TRASPASO_A_COBRANZA: 'En cartera activa (Cobranza)', CANCELADA: 'Cancelada'};
 /* tablero (lo que ve el concesionario y el equipo): registro → análisis → crédito aprobado (aprobación final) → trámite para firma → cerradas / rechazadas */

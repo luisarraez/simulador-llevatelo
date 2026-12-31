@@ -172,7 +172,7 @@ function vistaExps() {
 }
 
 /* ---------- expediente ---------- */
-const ETAPA_TXT = ['Datos del cliente, solicitud y recaudos que carga el concesionario', 'Activación y KYC, declaraciones del cliente, envío a Crédito y su decisión', 'Seguros y tabla definitiva; aprobación final del concesionario y del cliente', 'Inicial, documentos de la venta, contrato, GPS, notaría, firma y entrega', 'El crédito pasa a la cartera activa'];
+const ETAPA_TXT = ['Datos del cliente, solicitud y recaudos que carga el concesionario', 'Activación y KYC, declaraciones del cliente, envío a Crédito y su decisión', 'Vincular el vehículo, seguros y tabla definitiva; aprobación final del concesionario o del cliente', 'Inicial, documentos de la venta, contrato, GPS, notaría, firma y entrega', 'El crédito pasa a la cartera activa'];
 function vistaExp() {
   if (S.errExp) return `<div class="vtempty"><b>No se pudo abrir el expediente</b>${esc(S.errExp)}</div>`;
   const c = S.c; if (!c) return '<div class="vtload">Abriendo expediente…</div>';
@@ -417,7 +417,7 @@ const ACC = {
     run: (c, o) => VT.decidir(c.id, 'kyc', {estado: o.estado, ref: o.ref, nota: o.nota}, 'KYC_' + o.estado, o.nota)},
   B04: {btn: 'Firmar', t: 'Declaraciones juradas', form: c => formDecl(c), run: (c, o) => firmarDecl(c, o), ok: 'Firmar'},
   B05: {btn: 'Elegir cuenta', t: 'Cuenta donde Llévatelo te pagará el saldo del vehículo', form: c => formCuenta(c), run: (c, o) => guardarCuenta(c, o)},
-  B06: {btn: 'Vincular', form: c => formVehiculo(c), run: (c, o) => vincularVeh(c, o)},
+  C04: {btn: 'Vincular vehículo', t: 'Vincular el vehículo', form: c => formVinc(c), run: (c, o) => vincularVeh(c, o), ok: 'Vincular'},
   B06U: {btn: 'Completar', form: c => formUbic(c), run: (c, o) => guardarUbic(c, o)},
   B06V: {btn: 'Completar', form: c => formVend(c), run: (c, o) => guardarVend(c, o)},
   B07: {btn: 'Enviar', t: 'Enviar la solicitud a Crédito y Cobranza', ok: 'Enviar a evaluación', form: c => nota('Crédito y Cobranza recibirá el aviso para evaluar la solicitud con los recaudos cargados.') + fld('nota', 'Comentario para Crédito (opcional)', {t: 'area'}),
@@ -497,6 +497,10 @@ async function guardarCuenta(c, o) { const m = (S.metodos || []).find(x => x.id 
 function formVehiculo(c) { const disp = S.veh.filter(v => (!v.expId || (c && v.expId === c.id)) && ['PUBLICADO', 'APROBADO', 'EN_REVISION', 'RESERVADO'].includes(v.estado) && (S.modo !== 'interno' || !c || v.orgId === c.exp.orgId));
   if (!disp.length) return nota('No hay vehículos disponibles en tu flota. Carga uno en «Mi flota» y vuelve aquí.', 'warn');
   return fld('veh', 'Vehículo del inventario', {t: 'sel', req: true, v: c && c.exp.vehId, op: [['', 'Elegir…']].concat(disp.map(v => [v.id, [v.marca, v.modelo, v.anio, v.condicion === 'NUEVO' ? '0 km' : 'usado', v.placa || v.vin || ''].filter(Boolean).join(' · ') + ' · ' + money(v.precio, v.moneda)]))}); }
+/* con el crédito aprobado: elegir el vehículo del inventario o cargarlo (al guardarlo vuelve a la solicitud) */
+function formVinc(c) { const f = c.exp.financiamiento || {}, k = VT.dec(c, 'credito') || {};
+  return nota('Vincula el vehículo con el que se hará la venta. Sus datos (marca, modelo, serial, placa) los usan Seguros, Legal y el GPS.' + (f.precio ? ` En la solicitud se pidió: <b>${esc(f.vehiculo || 'vehículo por definir')}</b> por <b>${money(f.precio)}</b>.` : '') + (k.monto ? ` Crédito aprobó <b>${money(k.monto)}</b>.` : ''))
+    + formVehiculo(c) + `<p class="vtmut" style="margin-top:12px">¿No está en tu inventario? <button type="button" class="vtlink" data-vtcargaveh>Cargar el vehículo</button> y al guardarlo vuelves aquí para vincularlo.</p>`; }
 async function vincularVeh(c, o) { const v = S.veh.find(x => x.id === o.veh); if (!v) throw new Error('Elige un vehículo.');
   const prev = c.exp.vehId; const snap = {marca: v.marca, modelo: v.modelo, version: v.version || '', anio: v.anio, condicion: v.condicion, color: v.color || '', vin: v.vin || '', placa: v.placa || '', precio: v.precio, recibe: v.recibe != null ? v.recibe : null, moneda: v.moneda || 'USD'};
   const datos = {vehId: v.id, veh: snap}; if (!c.exp.vendedor || !c.exp.vendedor.nombre) datos.vendedor = v.vendedor || {}; if (!c.exp.ubicacion || !c.exp.ubicacion.direccion) datos.ubicacion = v.ubicacion || {};
@@ -768,6 +772,7 @@ document.addEventListener('click', async e => {
   if (d.vtdl) { const x = (S.c.docs[d.vtdl] || {}), cur = (x.versiones || []).slice(-1)[0]; if (!cur) return; try { await VT.descargar(c.id, d.vtdl, cur.archivos[+d.vti], cur.v); } catch (x2) { toast(x2.message); } return; }
   if (d.vtdlr) { const r = S.resp.find(x => x.id === d.vtdlr); if (!r) return; try { await VT.descargar(c.id, r.tipo, r.archivos[+d.vti], 'proveedor'); } catch (x2) { toast(x2.message); } return; }
   if (d.vtvers) { const x = c.docs[d.vtvers] || {}; modal('Versiones · ' + VT.DOC[d.vtvers].nombre, `<ol class="vthist">${(x.versiones || []).slice().reverse().map(v => `<li><time>${esc(fh(v.en))}</time><b>Versión ${v.v}</b><span>${v.archivos.map(a => esc(a.nombre)).join(', ')}</span><small>${esc(v.por)}</small></li>`).join('')}</ol>`, null); return; }
+  if (d.vtcargaveh !== undefined) { cerrar(); if (window.PT && PT.nuevoVeh) PT.nuevoVeh(c.id); return; }
   if (d.vtcalc !== undefined) { const e = c.exp, p = e.comprador || {}, v = e.veh || {};
     window.LLV_CALC.abrir({id: c.id, cliente: e.tipo === 'juridica' ? p.razonSocial || '' : [p.nombres, p.apellidos].filter(Boolean).join(' '), fin: e.financiamiento || null,
       vehiculo: e.vehId ? [v.marca, v.modelo, v.anio].filter(Boolean).join(' ') : '', precio: e.vehId ? v.precio : null, km: v.km || '', cap: e.tipo === 'juridica' ? null : VT.capacidad(p)}); return; }

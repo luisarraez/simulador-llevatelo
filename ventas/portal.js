@@ -90,6 +90,8 @@ function nuevaSolicitud(intento = 0) { if (S.sec !== 'solicitudes') ir('solicitu
   if (intento < 20) setTimeout(() => nuevaSolicitud(intento + 1), 250); }
 function ir(sec, push = true) { if (S.asesor && (sec === 'balance' || sec === 'equipo')) sec = 'panel'; if (sec !== 'calculadora' && window.LLV_CALC) LLV_CALC.salir(); S.sec = sec; S.form = null; document.body.classList.remove('pt-menu'); if (push) history.pushState(null, '', '#' + sec); pintar(); const m = document.getElementById('ptmain'); m && m.focus({preventScroll: true}); window.scrollTo(0, 0); }
 PT.ir = ir;
+/* «Cargar vehículo» desde una solicitud: al guardar, vuelve a la solicitud */
+PT.nuevoVeh = expId => { S.volverExp = expId || null; S.sec = 'flota'; S.form = nuevoForm(); history.pushState(null, '', '#flota/nuevo'); pintar(); window.scrollTo(0, 0); };
 
 /* ---------- datos derivados ---------- */
 const liq = e => (e.resumen || {}).liq || null;
@@ -286,7 +288,10 @@ async function guardarVeh(enviar) {
     await ref.set(fin, {merge: true});
     if (enviar || (v.id && v.estado !== 'BORRADOR')) await db.collection('vta_outbox').add({exp: '', orgId: S.uid, vehId: id, plantilla: 'VEHICULO_REVISION', rol: 'MERCADEO', clave: 'VEH_' + id, para: [], asunto: '[Llévatelo] Vehículo por aprobar: ' + [v.marca, v.modelo, v.anio].join(' ') + ' · ' + (S.dealer.nombre || ''), cuerpo: (S.dealer.nombre || 'Un concesionario') + ' envió a aprobación ' + [v.marca, v.modelo, v.version, v.anio].filter(Boolean).join(' ') + ' por ' + money(pr.web) + ' (precio web).\n\nRevisa fotos, documentos y precio en el Centro de Gestión. El compromiso es responder en máximo 24 horas.\n\nhttps://aliadosllevatelo.com/centro-gestion/', estado: 'PENDIENTE', intentos: 0, error: '', creado: nowIso(), creadoPor: S.email}).catch(() => {});
     Object.values(F.nuevas).forEach(x => URL.revokeObjectURL(x.url));
-    S.form = null; aviso(enviar ? 'Vehículo enviado a la lista de aprobación (máximo 24 h).' : 'Borrador guardado.'); S.tab = enviar ? 'EN_REVISION' : 'BORRADOR'; history.replaceState(null, '', '#flota'); pintar();
+    S.form = null; aviso(enviar ? 'Vehículo enviado a la lista de aprobación (máximo 24 h).' : 'Borrador guardado.'); S.tab = enviar ? 'EN_REVISION' : 'BORRADOR';
+    /* si se cargó desde una solicitud, se vuelve a ella para vincularlo */
+    if (S.volverExp) { S.volverExp = null; ir('solicitudes'); return; }
+    history.replaceState(null, '', '#flota'); pintar();
   } catch (e) { console.error(e); btns.forEach(b => b.disabled = false); err(e.code === 'permission-denied' ? 'No tienes permiso para guardar este vehículo.' : (e.message || 'No se pudo guardar.')); }
 }
 async function retirar(id) { const v = S.veh.find(x => x.id === id); if (!v) return;
