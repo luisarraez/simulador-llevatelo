@@ -133,8 +133,10 @@ const tareasAbiertas = e => Object.entries((e.resumen || {}).tareas || {}).filte
 const esAse = () => S.modo === 'aliado' && !!(S.actor && S.actor.asesor);
 const ADMIN_ALI = ['B05', 'D01', 'D02', 'F04'], DOCS_ADMIN = ['COMP_INICIAL', 'COMP_LIQ'];
 const tareaAdmin = code => ADMIN_ALI.includes(code) || DOCS_ADMIN.some(d => code === 'B03.' + d);
+/* Un solo criterio para «Mis tareas» y para el contador de cada tarjeta */
+const esTareaMia = t => !(esAse() && tareaAdmin(t.code)) && (S.modo === 'aliado' ? t.r === 'ALIADO' : S.modo === 'cliente' ? t.r === 'CLIENTE' : esMio(t.r) && t.r !== 'ALIADO' && t.r !== 'CLIENTE');
 const mias = () => { const out = [];
-  S.lista.forEach(e => { if ((e.resumen || {}).estado === 'CANCELADA') return; tareasAbiertas(e).forEach(t => { if (esAse() && tareaAdmin(t.code)) return; if (S.modo === 'aliado' ? t.r === 'ALIADO' : S.modo === 'cliente' ? t.r === 'CLIENTE' : esMio(t.r) && t.r !== 'ALIADO' && t.r !== 'CLIENTE') out.push({e, t}); }); });
+  S.lista.forEach(e => { if ((e.resumen || {}).estado === 'CANCELADA') return; tareasAbiertas(e).forEach(t => { if (esTareaMia(t)) out.push({e, t}); }); });
   if (S.modo === 'interno' && (esMio('MERCADEO'))) S.veh.filter(v => v.estado === 'EN_REVISION').forEach(v => out.push({v, t: {code: 'A02', r: 'MERCADEO', n: 'Revisar publicación del vehículo', e: 'EN_REVISION'}}));
   return out; };
 const contarMias = () => mias().length;
@@ -157,7 +159,7 @@ function vistaExps() {
     ${S.modo === 'interno' && orgs.length > 1 ? `<select id="vtforg" aria-label="Concesionario"><option value="">Todos los concesionarios</option>${orgs.map(([k, n]) => `<option value="${esc(k)}"${S.fOrg === k ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
     ${S.modo !== 'cliente' ? `<div class="vtseg" role="radiogroup" aria-label="Vista"><button role="radio" aria-checked="${S.kan}" data-vtkan="1">Tablero</button><button role="radio" aria-checked="${!S.kan}" data-vtkan="0">Lista</button></div>` : ''}</div>`;
   if (!S.lista.length) return head + `<div class="vtempty"><b>${S.modo === 'cliente' ? 'No tienes solicitudes registradas' : S.modo === 'aliado' ? 'Todavía no hay solicitudes' : 'Todavía no hay ventas'}</b>${S.modo === 'aliado' ? 'Pulsa «Nueva solicitud» para registrar a tu primer cliente.' : S.modo === 'cliente' ? 'Si tu concesionario ya registró tu solicitud, revisa que entraste con el mismo correo que les diste.' : 'Los expedientes aparecerán cuando los concesionarios registren ventas.'}</div>`;
-  const card = e => { const r = e.resumen || {}, ab = tareasAbiertas(e), mine = ab.filter(t => S.modo === 'aliado' ? t.r === 'ALIADO' : S.modo === 'cliente' ? t.r === 'CLIENTE' : esMio(t.r));
+  const card = e => { const r = e.resumen || {}, ab = tareasAbiertas(e), mine = (r.estado === 'CANCELADA') ? [] : ab.filter(esTareaMia);
     return `<button class="vtcard${mine.length ? ' mine' : ''}" data-vtexp="${esc(e.id)}"><span class="vtcid">${esc(e.id)}</span><b>${esc(nombreCli(e))}</b><span>${esc(nombreVeh(e))}</span>${S.modo === 'interno' ? `<span class="vtmut">${esc((e.org || {}).nombre || '')}</span>` : ''}
       <span class="vtcf">${chip(r.estado || 'BORRADOR_REGISTRO', VT.ESTADOS[r.estado] || 'Borrador')}${mine.length ? `<span class="vtmine">${mine.length} ${mine.length === 1 ? 'tarea tuya' : 'tareas tuyas'}</span>` : ab.length ? `<span class="vtmut">${ab.length} abiertas</span>` : ''}</span></button>`; };
   if (S.kan && S.modo !== 'cliente') return head + `<div class="vtkan">${VT.KANBAN.map(([t, ests]) => { const c = xs.filter(e => ests.includes((e.resumen || {}).estado || 'BORRADOR_REGISTRO')); return `<section class="vtcol"><h3>${esc(t)} <span>${c.length}</span></h3>${c.map(card).join('') || '<p class="vtmut">—</p>'}</section>`; }).join('')}</div>`;
