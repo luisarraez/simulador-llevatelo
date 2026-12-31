@@ -84,7 +84,8 @@
 .vthe{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
 .vtest{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .vtest>span{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--vm)}
-.vtstep{list-style:none;padding:0;margin:0 0 20px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;counter-reset:s}
+.vtstep{list-style:none;padding:0;margin:0 0 20px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;counter-reset:s}
+.vtstep li.na{opacity:.55;background:#fafbfc}
 .vtstep li{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid var(--vl);border-radius:14px;padding:12px;min-width:0}
 .vtstep li>div{min-width:0;flex:1}
 .vtstep b{display:block;font-size:13px;line-height:1.3;color:var(--vn)}
@@ -156,7 +157,7 @@ body.vtlock{overflow:hidden}
 .vtt{position:fixed;left:50%;bottom:22px;transform:translate(-50%,30px);opacity:0;background:var(--vn);color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;z-index:9500;transition:.2s;pointer-events:none}
 .vtt.on{opacity:1;transform:translate(-50%,0)}
 @media (min-width:760px){.vtm{align-items:center}.vtmb{border-radius:20px}}
-@media (max-width:1100px){.vtstep{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(190px,1fr);overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}.vtstep li{scroll-snap-align:start}}
+@media (max-width:1280px){.vtstep{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(190px,1fr);overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}.vtstep li{scroll-snap-align:start}}
 @media (max-width:760px){.vtht h2{font-size:20px}.vthe{justify-content:flex-start}.vthist>li{grid-template-columns:1fr}.vthist time{grid-row:auto}.vtnav .vtb{margin-left:0}}
 @media (prefers-reduced-motion:reduce){.vtt{transition:none}}
 /* páginas públicas (cliente, proveedor y catálogo) */

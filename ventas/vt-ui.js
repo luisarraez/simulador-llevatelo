@@ -172,7 +172,7 @@ function vistaExps() {
 }
 
 /* ---------- expediente ---------- */
-const ETAPA_TXT = ['Datos del cliente, solicitud y recaudos que carga el concesionario', 'Activación y KYC, declaraciones del cliente, envío a Crédito y su decisión', 'Vincular el vehículo, seguros y tabla definitiva; aprobación final del concesionario o del cliente', 'Inicial, documentos de la venta, contrato, GPS, notaría, firma y entrega', 'El crédito pasa a la cartera activa'];
+const ETAPA_TXT = ['Datos del cliente, solicitud y recaudos que carga el concesionario', 'Activación y KYC, declaraciones del cliente, envío a Crédito y su decisión', 'Vincular el vehículo, seguros y tabla definitiva; aprobación final del concesionario o del cliente', 'Solo usados: revisión mecánica y del INTT', 'Inicial, documentos de la venta, contrato, GPS, notaría, firma y entrega', 'El crédito pasa a la cartera activa'];
 function vistaExp() {
   if (S.errExp) return `<div class="vtempty"><b>No se pudo abrir el expediente</b>${esc(S.errExp)}</div>`;
   const c = S.c; if (!c) return '<div class="vtload">Abriendo expediente…</div>';
@@ -181,7 +181,7 @@ function vistaExp() {
     : [['sol', 'Solicitud de crédito'], ['resumen', 'Qué falta'], ['tareas', 'Tareas'], ['docs', 'Documentos'], ['datos', 'Datos']];
   if (esAse() && !tabs.some(x => x[0] === S.tabE)) S.tabE = 'proc';
   if (S.modo === 'interno') tabs.push(['hist', 'Historial'], ['com', 'Avisos']);
-  const fases = VT.ETAPAS.map(([nom, en], i) => { const ts = Object.values(Rr).filter(t => en(t) && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.') && !t.opcional); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f: i, nom, n: ts.length, ok}; });
+  const fases = VT.ETAPAS.map(([nom, en, ap], i) => { if (ap && !ap(c)) return {f: i, nom, n: 0, ok: 0, na: true}; const ts = Object.values(Rr).filter(t => en(t) && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.') && !t.opcional); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f: i, nom, n: ts.length, ok}; });
   const rech = est === 'RECHAZADA' || est === 'CANCELADA';
   // Etapa actual: la primera fase con tareas pendientes
   const cur = rech ? -1 : (fases.find(x => x.n && x.ok < x.n) || {}).f;
@@ -192,7 +192,7 @@ function vistaExp() {
     <div class="vthead"><div class="vtht"><span class="vtcid">Expediente ${esc(c.id)}</span><h2>${esc(nombreCli(e))}</h2><p>${esc(veh)}${S.modo !== 'aliado' ? ' · ' + esc((e.org || {}).nombre || '') : ''}${esc(fecha)}</p></div>
     <div class="vthe"><div class="vtest"><span>Estado</span>${chip(est, VT.ESTADOS[est])}</div>${S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN')) && est !== 'CANCELADA' && !VT.dec(c, 'entrega') ? '<button class="vtb o sm" data-vtcancel>Cancelar venta</button>' : ''}</div></div>
     <ol class="vtstep" aria-label="Etapas del proceso">${fases.map((x, i) => { const done = x.n && x.ok === x.n, now = x.f === cur;
-      return `<li class="${done ? 'done' : now ? 'cur' : ''}"${now ? ' aria-current="step"' : ''}><span class="vtsn" aria-hidden="true">${done ? '✓' : i + 1}</span><div><b>${esc(x.nom)}</b><small>${done ? 'Completada' : rech ? '—' : x.n ? x.ok + ' de ' + x.n + ' tareas' : 'Sin tareas'}</small><i style="--p:${x.n ? Math.round(x.ok / x.n * 100) : 0}%"></i></div></li>`; }).join('')}</ol>
+      return `<li class="${x.na ? 'na' : done ? 'done' : now ? 'cur' : ''}"${now ? ' aria-current="step"' : ''}><span class="vtsn" aria-hidden="true">${done ? '✓' : i + 1}</span><div><b>${esc(x.nom)}</b><small>${x.na ? 'No aplica (vehículo nuevo)' : done ? 'Completada' : rech ? '—' : x.n ? x.ok + ' de ' + x.n + ' tareas' : 'Sin tareas'}</small><i style="--p:${x.n ? Math.round(x.ok / x.n * 100) : 0}%"></i></div></li>`; }).join('')}</ol>
     ${c.parcial && S.modo === 'interno' ? nota('Parte del expediente no se pudo leer. Revisa que las reglas de seguridad estén publicadas.', 'warn') : ''}
     <div class="vttabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${S.tabE === k}" data-vttab="${k}">${t}</button>`).join('')}</div>`;
   let b = '';
@@ -242,8 +242,8 @@ function expProceso(c, Rr) { const est = VT.estadoGeneral(c, Rr), quien = r => r
   h += `<section class="vtsec"><h3>Estado actual</h3><p>${chip(est, VT.ESTADOS[est])}</p></section>` + creditoBox(c) + cuentasBox(c);
   if (mine.length) h += `<section class="vtsec"><h3>Te toca a ti <span>${mine.length}</span></h3><ul class="vttl">${mine.map(filaTarea).join('')}</ul></section>`;
   if (otros.length) h += `<section class="vtsec"><h3>En este momento</h3><ul class="vttl">${otros.map(t => `<li><div class="vtrm"><b>${esc(t.nombre)}</b><small>${esc(quien(t.rol))}</small></div>${chip(t.estado)}</li>`).join('')}</ul></section>`;
-  const fs = VT.ETAPAS.map(([nom, en], i) => { const ts = Object.values(Rr).filter(t => en(t) && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.') && !t.opcional); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f: i, nom, ok, n: ts.length, abierta: ts.some(t => VT.ABIERTA(t.estado))}; });
-  h += `<section class="vtsec"><h3>Etapas</h3><ul class="vttl">${fs.map(x => { const e = x.n && x.ok === x.n ? 'COMPLETADA' : x.abierta || x.ok ? 'EN_CURSO' : 'PENDIENTE';
+  const fs = VT.ETAPAS.map(([nom, en, ap], i) => { if (ap && !ap(c)) return null; const ts = Object.values(Rr).filter(t => en(t) && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.') && !t.opcional); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f: i, nom, ok, n: ts.length, abierta: ts.some(t => VT.ABIERTA(t.estado))}; });
+  h += `<section class="vtsec"><h3>Etapas</h3><ul class="vttl">${fs.filter(Boolean).map(x => { const e = x.n && x.ok === x.n ? 'COMPLETADA' : x.abierta || x.ok ? 'EN_CURSO' : 'PENDIENTE';
     return `<li><div class="vtrm"><b>${esc(x.nom)}</b><small>${esc(ETAPA_TXT[x.f] || '')}</small></div>${chip(e === 'EN_CURSO' ? 'PENDIENTE' : e, {COMPLETADA: 'Completada', EN_CURSO: 'En curso', PENDIENTE: 'Por venir'}[e])}</li>`; }).join('')}</ul></section>`;
   const t = VT.tablaVigente(c); if (t) h += `<section class="vtsec"><h3>Condiciones del crédito</h3>${tablaHtml(t)}</section>`;
   return h; }
@@ -417,6 +417,8 @@ const ACC = {
     run: (c, o) => VT.decidir(c.id, 'kyc', {estado: o.estado, ref: o.ref, nota: o.nota}, 'KYC_' + o.estado, o.nota)},
   B04: {btn: 'Firmar', t: 'Declaraciones juradas', form: c => formDecl(c), run: (c, o) => firmarDecl(c, o), ok: 'Firmar'},
   B05: {btn: 'Elegir cuenta', t: 'Cuenta donde Llévatelo te pagará el saldo del vehículo', form: c => formCuenta(c), run: (c, o) => guardarCuenta(c, o)},
+  R01: {btn: 'Registrar', t: 'Revisión mecánica del vehículo', form: c => formRev(c, 'REV_MEC', 'revmec', 'Informe de la revisión mecánica'), run: (c, o, f) => guardarRev(c, o, f, 'REV_MEC', 'revmec', 'REVISION_MECANICA'), ok: 'Guardar'},
+  R02: {btn: 'Registrar', t: 'Revisión del INTT', form: c => formRev(c, 'INTT', 'revintt', 'Constancia de la revisión del INTT'), run: (c, o, f) => guardarRev(c, o, f, 'INTT', 'revintt', 'REVISION_INTT'), ok: 'Guardar'},
   C04: {btn: 'Vincular vehículo', t: 'Vincular el vehículo', form: c => formVinc(c), run: (c, o) => vincularVeh(c, o), ok: 'Vincular'},
   B06U: {btn: 'Completar', form: c => formUbic(c), run: (c, o) => guardarUbic(c, o)},
   B06V: {btn: 'Completar', form: c => formVend(c), run: (c, o) => guardarVend(c, o)},
@@ -497,6 +499,16 @@ async function guardarCuenta(c, o) { const m = (S.metodos || []).find(x => x.id 
 function formVehiculo(c) { const disp = S.veh.filter(v => (!v.expId || (c && v.expId === c.id)) && ['PUBLICADO', 'APROBADO', 'EN_REVISION', 'RESERVADO'].includes(v.estado) && (S.modo !== 'interno' || !c || v.orgId === c.exp.orgId));
   if (!disp.length) return nota('No hay vehículos disponibles en tu flota. Carga uno en «Mi flota» y vuelve aquí.', 'warn');
   return fld('veh', 'Vehículo del inventario', {t: 'sel', req: true, v: c && c.exp.vehId, op: [['', 'Elegir…']].concat(disp.map(v => [v.id, [v.marca, v.modelo, v.anio, v.condicion === 'NUEVO' ? '0 km' : 'usado', v.placa || v.vin || ''].filter(Boolean).join(' · ') + ' · ' + money(v.precio, v.moneda)]))}); }
+/* revisión mecánica e INTT (solo usados): resultado e informe; sin las dos aprobadas no se pasa al trámite para firma */
+function formRev(c, tipo, n, lbl) { const v = c.exp.veh || {}, d = VT.dec(c, n) || {};
+  return nota(`Vehículo: <b>${esc([v.marca, v.modelo, v.anio].filter(Boolean).join(' ') || 'por vincular')}</b>${v.placa ? ' · placa ' + esc(v.placa) : ''}${v.vin ? ' · serial ' + esc(v.vin) : ''}. Solo aplica a vehículos usados; sin esta revisión aprobada la venta no pasa al trámite para firma.`)
+    + (d.estado === 'OBSERVADA' ? nota('Última revisión con observaciones: ' + esc(d.obs || ''), 'warn') : '')
+    + grid(fld('res', 'Resultado', {t: 'sel', req: true, op: [['', 'Elegir…'], ['APROBADA', 'Aprobada'], ['OBSERVADA', 'Con observaciones (no aprobada)']]}), fld('fecha', 'Fecha de la revisión', {t: 'date', req: true, v: hoyVE()}))
+    + fld('obs', 'Observaciones', {t: 'area'}) + fileReq('arch', lbl); }
+async function guardarRev(c, o, f, tipo, n, ev) { if (o.res === 'OBSERVADA' && !o.obs) throw new Error('Indica las observaciones.');
+  await VT.subirDoc(c.id, tipo, f.arch, {nota: o.obs || ''});
+  await VT.decidir(c.id, n, {estado: o.res, fecha: o.fecha, obs: o.obs || '', por: S.actor.email}, ev + '_' + o.res, (o.obs ? o.obs + ' · ' : '') + 'Fecha ' + dmy(o.fecha));
+  return VT.sincronizar(c.id); }
 /* con el crédito aprobado: elegir el vehículo del inventario o cargarlo (al guardarlo vuelve a la solicitud) */
 function formVinc(c) { const f = c.exp.financiamiento || {}, k = VT.dec(c, 'credito') || {};
   return nota('Vincula el vehículo con el que se hará la venta. Sus datos (marca, modelo, serial, placa) los usan Seguros, Legal y el GPS.' + (f.precio ? ` En la solicitud se pidió: <b>${esc(f.vehiculo || 'vehículo por definir')}</b> por <b>${money(f.precio)}</b>.` : '') + (k.monto ? ` Crédito aprobó <b>${money(k.monto)}</b>.` : ''))

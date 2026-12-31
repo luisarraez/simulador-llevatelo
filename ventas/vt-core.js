@@ -98,7 +98,8 @@ VT.DOCS = [
   D('POL_VIDA', 'Póliza de vida emitida', {parte: 'SEGURO', grupo: 'proceso', aplica: () => false, vis: ['ALIADO']}),
   D('TARJETA_GRUERO', 'Tarjeta de Tu Gruero', {parte: 'SEGURO', grupo: 'proceso', aplica: () => false, vis: ['ALIADO']}),
   D('COMP_GPS', 'Comprobante de pago del GPS', {parte: 'PAGO', grupo: 'proceso', aplica: () => false, vis: []}),
-  D('INTT', 'Revisión de tránsito (INTT)', {parte: 'VEHICULO', grupo: 'proceso', rev: 'LEGAL', aplica: () => false, vis: ['ALIADO']}),
+  D('INTT', 'Revisión de tránsito (INTT)', {parte: 'VEHICULO', grupo: 'proceso', aplica: () => false, vis: ['ALIADO']}),
+  D('REV_MEC', 'Informe de revisión mecánica', {parte: 'VEHICULO', grupo: 'proceso', aplica: () => false, vis: ['ALIADO']}),
   D('COMP_LIQ', 'Comprobante de liquidación al concesionario', {parte: 'PAGO', grupo: 'proceso', aplica: () => false, vis: ['ALIADO']}),
   D('CONTRATO', 'Contrato y anexos', {parte: 'LEGAL', grupo: 'proceso', aplica: () => false, vis: []}),
   D('CONTRATO_FIRMADO', 'Documento de compraventa notariado y firmado', {parte: 'LEGAL', grupo: 'proceso', aplica: () => false, vis: ['ALIADO']}),
@@ -139,7 +140,7 @@ VT.PENDIENTES_DEF = [
   ['FINANZAS', 'Propósito y obligatoriedad de la «tabla de amortización del GPS»'],
   ['OPERACIONES', 'Tu Gruero: quién contrata y paga, cuándo se activa y cómo se confirma (0 km no aplica)', 'Administración contrata Tu Gruero y carga la tarjeta en la plataforma para que el concesionario vea el código (solo usados).'],
   ['ADMIN', 'Pago del GPS: responsable, importe, autorización y momento', 'Operaciones manda a instalar el GPS y entrega el kit, en paralelo con Administración y Legal.'],
-  ['OPERACIONES', 'Revisión INTT: responsable, documentos, momento y validación (usados con traspaso)'],
+  ['OPERACIONES', 'Revisión INTT: responsable, documentos, momento y validación (usados con traspaso)', 'Solo usados: Operaciones registra la revisión mecánica y la del INTT, con su informe, después de vincular el vehículo. Sin las dos aprobadas no se pasa al trámite para firma.'],
   ['LEGAL', 'Copia del cheque que respalda la operación de usados: emisor, momento y casos'],
   ['COMERCIAL', 'Seguros: formularios adicionales, documentos por tipo de seguro y orden de contratación/pago', 'Al confirmarse la inicial, Administración paga los seguros (para la emisión y el videoperitaje) y carga las pólizas en la plataforma.'],
   ['LEGAL', 'Mecanismo y textos de firma digital de las declaraciones; carta de no declaración de ISLR'],
@@ -184,6 +185,11 @@ VT.APROBADOS = ['APROBADO', 'APROBADO_COND'];
 const aprobado = c => VT.APROBADOS.includes(credito(c).estado);
 /* vehículo vinculado del inventario (se vincula o se carga con el crédito aprobado) */
 const conVeh = c => !!(c.exp.vehId && (c.exp.veh || {}).condicion);
+/* usado o nuevo: el vehículo vinculado manda; si no hay, el tipo elegido en la calculadora (usado, nuevo con traspaso, nuevo con certificado en blanco) */
+const esUsado = c => { const v = c.exp.veh || {}; if (c.exp.vehId && v.condicion) return v.condicion === 'USADO'; return (c.exp.financiamiento || {}).cond === 'usado'; };
+/* solo usados: revisión mecánica e INTT aprobadas antes del trámite para firma */
+const revAprob = (c, n) => (dec(c, n) || {}).estado === 'APROBADA';
+const revOk = c => !esUsado(c) || (revAprob(c, 'revmec') && revAprob(c, 'revintt'));
 const inicialOk = c => (dec(c, 'inicial') || {}).estado === 'CONFIRMADA';
 const usado = c => cond(c) === 'USADO';
 /* la ubicación (dirección y Google Maps) es la del concesionario, registrada en su cuenta maestra; en la venta solo va quién recibe al instalador del GPS */
@@ -242,7 +248,7 @@ VT.faltanVenta = c => { const f = [];
   if (!(c.exp.metodoPago && c.exp.metodoPago.cuenta)) f.push(F('Cuenta donde Llévatelo te pagará el saldo del vehículo', 'ALIADO'));
   return f; };
 const ventaLista = c => inicialOk(c) && !VT.faltanVenta(c).length;
-Object.assign(VT, {aprobado, conVeh, inicialOk, ubicOk, compMin, aceptada, aprobCli, segListo, gpsOk, firmaOk, liqReg, kitOk, ventaLista, entregaOk});
+Object.assign(VT, {esUsado, revOk, aprobado, conVeh, inicialOk, ubicOk, compMin, aceptada, aprobCli, segListo, gpsOk, firmaOk, liqReg, kitOk, ventaLista, entregaOk});
 
 /* ---------- catálogo de tareas del expediente (proceso acordado con Luis Neves, 29/12/2026) ----------
    Cada tarea: rol, fase, nombre, aplica(c), deps(c) → lista de faltantes [{t, r}], est(c) → 'COMPLETADA'|'OBSERVADA'|'EN_REVISION'|null */
@@ -273,7 +279,7 @@ def('B04', {fase: 'B', rol: 'CLIENTE', nombre: 'Firmar declaraciones juradas',
 def('B05', {fase: 'B', rol: 'ALIADO', nombre: 'Elegir la cuenta donde Llévatelo te pagará el saldo del vehículo',
   est: c => c.exp.metodoPago && c.exp.metodoPago.cuenta ? 'COMPLETADA' : null});
 /* datos y documentos del vehículo: se piden en el trámite para firma, después de la aprobación final */
-const trasAprobFinal = c => aceptada(c) ? [] : [F('Aprobación final del concesionario o del cliente', 'ALIADO')];
+const trasAprobFinal = c => [!aceptada(c) && F('Aprobación final del concesionario o del cliente', 'ALIADO'), !revOk(c) && F('Revisión mecánica e INTT aprobadas', 'OPERACIONES')].filter(Boolean);
 def('B06U', {fase: 'D', rol: 'ALIADO', nombre: 'Persona que recibe al instalador del GPS y ciudad de firma', aplica: c => conVeh(c), deps: trasAprobFinal,
   est: c => ubicOk(c) ? 'COMPLETADA' : null});
 def('B06V', {fase: 'D', rol: 'ALIADO', nombre: 'Datos de quien sale en el título (correo y teléfono)', aplica: c => conVeh(c), deps: trasAprobFinal,
@@ -303,9 +309,15 @@ def('C06C', {fase: 'C', rol: 'CLIENTE', nombre: 'Aprobación final',
   deps: c => tablaVigente(c) ? [] : [F('Tabla oficial con los seguros definitivos', 'ADMIN')],
   est: c => { const t = tablaVigente(c), a = dec(c, 'aprobcli'); if (aceptada(c)) return 'COMPLETADA'; return t && a && a.version === t.version && a.estado === 'RECHAZADA' ? 'OBSERVADA' : null; }});
 
+/* R · Revisión del vehículo (solo usados): revisión mecánica y del INTT; sin ellas no se pasa al trámite para firma */
+const revEst = n => c => { const d = dec(c, n) || {}; return d.estado === 'APROBADA' ? 'COMPLETADA' : d.estado === 'OBSERVADA' ? 'OBSERVADA' : null; };
+const revDeps = c => conVeh(c) ? [] : [F('Vehículo vinculado', 'ALIADO')];
+def('R01', {fase: 'R', rol: 'OPERACIONES', nombre: 'Revisión mecánica del vehículo (usado)', aplica: c => esUsado(c), deps: revDeps, est: revEst('revmec')});
+def('R02', {fase: 'R', rol: 'OPERACIONES', nombre: 'Revisión del INTT (usado)', aplica: c => esUsado(c), deps: revDeps, est: revEst('revintt')});
+
 /* D · Inicial y documentación de la venta */
 def('D01', {fase: 'D', rol: 'ALIADO', nombre: c => receptor(c) === 'LLEVATELO' ? 'Pagar la inicial a Llévatelo y reportar el pago' : 'Confirmar que recibiste el pago de la inicial',
-  deps: c => [!tablaVigente(c) && F('Tabla oficial', 'ADMIN'), tablaVigente(c) && !aceptada(c) && F('Aprobación final del concesionario o del cliente', 'ALIADO')].filter(Boolean),
+  deps: c => [!tablaVigente(c) && F('Tabla oficial', 'ADMIN'), tablaVigente(c) && !aceptada(c) && F('Aprobación final del concesionario o del cliente', 'ALIADO'), !revOk(c) && F('Revisión mecánica e INTT aprobadas', 'OPERACIONES')].filter(Boolean),
   est: c => inicialOk(c) ? 'COMPLETADA' : receptor(c) === 'LLEVATELO' && pagosDe(c, 'INICIAL').some(p => p.estado === 'REPORTADO') ? 'COMPLETADA' : pagosDe(c, 'INICIAL').some(p => p.estado === 'OBSERVADO') ? 'OBSERVADA' : null});
 def('D01V', {fase: 'D', rol: 'ADMIN', nombre: 'Confirmar la inicial recibida en la cuenta de Llévatelo', aplica: c => receptor(c) === 'LLEVATELO',
   deps: c => pagosDe(c, 'INICIAL').some(p => p.estado === 'REPORTADO' || p.estado === 'VALIDADO') ? [] : [F('Pago de la inicial reportado', 'ALIADO')],
@@ -357,15 +369,15 @@ def('H05', {fase: 'H', rol: 'SISTEMA', nombre: 'El crédito pasa a la cartera ac
   deps: c => [!firmaOk(c) && F('Documento notariado y venta confirmada', 'LEGAL'), !entregaOk(c) && F('Entrega reconfirmada', 'OPERACIONES')].filter(Boolean),
   est: c => dec(c, 'cobranza') ? 'COMPLETADA' : null});
 VT.TAREAS = T;
-VT.FASES = {B: 'Registro y crédito', C: 'Seguros y tabla oficial', D: 'Inicial y documentos de la venta', E: 'Administración, Legal y Operaciones', H: 'Firma, entrega y cartera'};
+VT.FASES = {B: 'Registro y crédito', C: 'Seguros y tabla oficial', R: 'Revisión del vehículo (usados)', D: 'Inicial y documentos de la venta', E: 'Administración, Legal y Operaciones', H: 'Firma, entrega y cartera'};
 
 /* tareas dinámicas por documento: carga (aliado/cliente) y revisión (área que valida) */
 const tareasDoc = c => { const out = [];
   VT.reqs(c, d => d.grupo !== 'proceso').forEach(d => {
     const e = VT.docEstado(c, d.tipo);
     const fase = d.grupo === 'vehiculo' || d.grupo === 'vendedor' ? 'D' : 'B';
-    const espera = fase === 'D' && e === 'FALTANTE' && !aceptada(c);
-    out.push({code: 'B03.' + d.tipo, fase, rol: 'ALIADO', nombre: 'Cargar: ' + d.nombre, doc: d.tipo, solicita: d.solicita, faltan: espera ? [F('Aprobación final del concesionario o del cliente', 'ALIADO')] : [],
+    const espera = fase === 'D' && e === 'FALTANTE' && (!aceptada(c) || !revOk(c));
+    out.push({code: 'B03.' + d.tipo, fase, rol: 'ALIADO', nombre: 'Cargar: ' + d.nombre, doc: d.tipo, solicita: d.solicita, faltan: espera ? trasAprobFinal(c) : [],
       estado: espera ? 'BLOQUEADA' : e === 'FALTANTE' ? 'PENDIENTE' : e === 'OBSERVADO' ? 'OBSERVADA' : 'COMPLETADA', motivo: e === 'OBSERVADO' ? ((c.docs[d.tipo] || {}).obs || '') : ''});
     /* las revisiones de Crédito ocurren dentro de B08; las demás áreas tienen su tarea de revisión */
     if (d.rev && d.rev !== 'CREDITO' && e !== 'FALTANTE')
@@ -407,7 +419,7 @@ VT.estadoGeneral = (c, R) => {
   if (ventaLista(c)) return 'EN_LEGAL';
   if (inicialOk(c)) return 'INICIAL_CONFIRMADA_PREPARACION';
   if (k.estado === 'RECHAZADO') return 'RECHAZADA';
-  if (tablaVigente(c)) return aceptada(c) ? 'PENDIENTE_INICIAL' : 'PENDIENTE_ACEPTACION';
+  if (tablaVigente(c)) return aceptada(c) ? (revOk(c) ? 'PENDIENTE_INICIAL' : 'EN_REVISION_VEHICULO') : 'PENDIENTE_ACEPTACION';
   if (aprobado(c)) return conVeh(c) ? 'EN_COTIZACION' : 'APROBADA_SIN_VEHICULO';
   if (k.estado === 'OBSERVADO') return 'OBSERVADA';
   if (dec(c, 'envio')) return 'EN_CREDITO';
@@ -415,18 +427,19 @@ VT.estadoGeneral = (c, R) => {
   return 'BORRADOR_REGISTRO';
 };
 VT.ESTADOS = {BORRADOR_REGISTRO: 'Borrador', PENDIENTE_DE_ACTIVACION_O_RECAUDOS: 'Recaudos y activación', EN_ACTIVACION: 'Activación y KYC del cliente', EN_CREDITO: 'En análisis de crédito', OBSERVADA: 'Crédito pidió más documentación', RECHAZADA: 'Rechazada',
-  APROBADA_SIN_VEHICULO: 'Aprobada · falta vincular el vehículo', EN_COTIZACION: 'Aprobada · Administración cotiza los seguros', PENDIENTE_ACEPTACION: 'Aprobación final pendiente',
+  APROBADA_SIN_VEHICULO: 'Aprobada · falta vincular el vehículo', EN_COTIZACION: 'Aprobada · Administración cotiza los seguros', PENDIENTE_ACEPTACION: 'Aprobación final pendiente', EN_REVISION_VEHICULO: 'Revisión mecánica e INTT',
   PENDIENTE_INICIAL: 'Pendiente de la inicial', INICIAL_CONFIRMADA_PREPARACION: 'Inicial recibida · documentos de la venta', EN_LEGAL: 'Trámite para firma', FIRMA_PROGRAMADA: 'Lista para la firma y entrega',
   PENDIENTE_LIBERACION_DE_ENTREGA: 'Firma y entrega en confirmación', ENTREGADA: 'Entregada', ENTREGADA_CON_EVIDENCIA_PENDIENTE: 'Entregada', CERRADA_TRASPASO_A_COBRANZA: 'En cartera activa (Cobranza)', CANCELADA: 'Cancelada'};
 /* tablero (lo que ve el concesionario y el equipo): registro → análisis → crédito aprobado (aprobación final) → trámite para firma → cerradas / rechazadas */
 VT.KANBAN = [['Registro', ['BORRADOR_REGISTRO', 'PENDIENTE_DE_ACTIVACION_O_RECAUDOS']], ['Análisis de crédito', ['EN_ACTIVACION', 'EN_CREDITO', 'OBSERVADA']],
   ['Crédito aprobado', ['APROBADA_SIN_VEHICULO', 'EN_COTIZACION', 'PENDIENTE_ACEPTACION']],
+  ['Revisión del vehículo', ['EN_REVISION_VEHICULO']],
   ['Trámite para firma', ['PENDIENTE_INICIAL', 'INICIAL_CONFIRMADA_PREPARACION', 'EN_LEGAL', 'FIRMA_PROGRAMADA', 'PENDIENTE_LIBERACION_DE_ENTREGA', 'ENTREGADA_CON_EVIDENCIA_PENDIENTE', 'ENTREGADA']],
   ['Cerradas', ['CERRADA_TRASPASO_A_COBRANZA']], ['Rechazadas', ['RECHAZADA', 'CANCELADA']]];
 /* las mismas etapas en el expediente: qué tareas pertenecen a cada una */
 const ANALISIS = ['B02', 'B04', 'B07', 'B08'];
 VT.ETAPAS = [['Registro', t => t.fase === 'B' && !ANALISIS.includes(t.code)], ['Análisis de crédito', t => ANALISIS.includes(t.code)],
-  ['Crédito aprobado', t => t.fase === 'C'], ['Trámite para firma', t => ['D', 'E'].includes(t.fase) || (t.fase === 'H' && t.code !== 'H05')], ['Cerrada', t => t.code === 'H05']];
+  ['Crédito aprobado', t => t.fase === 'C'], ['Revisión del vehículo', t => t.fase === 'R', c => esUsado(c)], ['Trámite para firma', t => ['D', 'E'].includes(t.fase) || (t.fase === 'H' && t.code !== 'H05')], ['Cerrada', t => t.code === 'H05']];
 
 /* resumen compacto que se guarda en el expediente (para listados, "Mis tareas" y el portal del aliado) */
 VT.resumen = c => { const R = VT.evaluar(c), est = VT.estadoGeneral(c, R), t = {}, ab = {};
