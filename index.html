@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-h276OjMhJuZes1gWON5ynOv1dpJYAjcgUGqOWQNmqgc=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-m5JQYS6dYL4ka4JAtxDEKs2WLojlf8mZWwmbX1fnnW0=' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://www.google.com https://www.recaptcha.net https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-src https://www.google.com https://www.recaptcha.net https://llevatelo-aliados.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta name="llv-ver" content="20261231f">
+<meta name="llv-ver" content="20261231g">
 <title>Plataforma de Aliados Llévatelo</title>
 <link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icono-32.png?v=2"><link rel="icon" type="image/png" sizes="192x192" href="/icono-192.png?v=2"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-title" content="Aliados Llévatelo"><meta name="theme-color" content="#0047FF">
@@ -14,7 +14,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-<script src="ventas/vt-core.js?v=10" defer></script><script src="ventas/vt-ui.js?v=14" defer></script><script src="ventas/portal.js?v=10" defer></script>
+<script src="ventas/vt-core.js?v=10" defer></script><script src="ventas/vt-ui.js?v=15" defer></script><script src="ventas/portal.js?v=10" defer></script>
 <link rel="stylesheet" href="ventas/vt.css?v=3"><link rel="stylesheet" href="ventas/portal.css?v=6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -992,7 +992,10 @@ const SUPER = 'luis@llevatelo.com.ve';
 /* Si el navegador muestra una versión vieja de la página (caché), se recarga una vez con la nueva */
 async function chkVer(){ try { const mine = (document.querySelector('meta[name=llv-ver]') || {}).content || '';
   const h = await (await fetch('/?_=' + Date.now(), {cache: 'no-store'})).text(); const v = (h.match(/<meta name="llv-ver" content="([^"]+)"/) || [])[1];
-  if (!v || v === mine) return; if (sessionStorage.getItem('llv-up') === v) return; sessionStorage.setItem('llv-up', v); location.replace('/?v=' + v); } catch(e) {} }
+  if (!v || v === mine) return; if (sessionStorage.getItem('llv-up') === v) return;
+  /* no interrumpir: si hay un formulario abierto, se actualiza al cerrarlo */
+  if (document.querySelector('#vtmodal.on, #pt form:focus-within')) { clearTimeout(chkVer.t); chkVer.t = setTimeout(chkVer, 15000); return; }
+  sessionStorage.setItem('llv-up', v); location.replace('/?v=' + v + location.hash); } catch(e) {} }
 chkVer(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') chkVer(); });
 const PEST = {enviada: 'Enviada', en_evaluacion: 'En evaluación', aprobada: 'Aprobada', rechazada: 'Rechazada', desistida: 'Desistida'};
 const DEST = {pendiente: 'Por aprobar', aprobado: 'Aprobado', rechazado: 'Rechazado', suspendido: 'Suspendido'};
@@ -1162,16 +1165,22 @@ function entrarComo(id, ase){
   const d = U.dealers[id]; if (!d || !window.PT) return msg('rolMsg', 'Elige un concesionario.');
   const a = ase && U.dealers[ase] && U.dealers[ase].orgId === id ? U.dealers[ase] : null;
   if (id === U.user.uid && !a && U.own){ entrarPropio(); return; }
-  try { sessionStorage.setItem('llv-ver-como', id); sessionStorage.setItem('llv-ver-como-u', a ? ase : ''); } catch(e) {}
-  PT.montar({user: {uid: a ? ase : id, email: (a ? a.email : d.email) || ''}, dealer: d, org: id, rol: a ? 'asesor' : 'titular', yo: a ? ase : id, miNombre: (a ? a.contacto : d.contacto) || '', firebase, go, admin: U.user.email, salir: () => { PT.desmontar(); go('v-rol'); }});
+  try { sessionStorage.setItem('llv-ver-como', id); sessionStorage.setItem('llv-ver-como-u', a ? ase : ''); sessionStorage.setItem('llv-en-portal', '1'); } catch(e) {}
+  PT.montar({user: {uid: a ? ase : id, email: (a ? a.email : d.email) || ''}, dealer: d, org: id, rol: a ? 'asesor' : 'titular', yo: a ? ase : id, miNombre: (a ? a.contacto : d.contacto) || '', firebase, go, admin: U.user.email, salir: () => { try { sessionStorage.removeItem('llv-en-portal'); } catch(e) {} PT.desmontar(); go('v-rol'); }});
 }
+/* tras una recarga (actualización o recarga manual) se vuelve a entrar como la misma cuenta, sin pasar por «¿Cómo quieres entrar?» */
+function volverAlPortal(){ if (volverAlPortal.hecho) return;
+  let id = '', ase = ''; try { if (sessionStorage.getItem('llv-en-portal') !== '1') return; id = sessionStorage.getItem('llv-ver-como') || ''; ase = sessionStorage.getItem('llv-ver-como-u') || ''; } catch(e) { return; }
+  if (!id || !U.dealers[id] || U.view !== 'v-rol') return;
+  volverAlPortal.hecho = true;
+  const ir = (n = 0) => { if (window.PT) entrarComo(id, ase); else if (n < 40) setTimeout(() => ir(n + 1), 250); }; ir(); }
 $('rolDealer').addEventListener('change', renderRolUser);
 $('rolDealerBtn').addEventListener('click', () => { msg('rolMsg'); entrarComo($('rolDealer').value, $('rolUser').value); });
 function startAdmin(){
   /* Personal de Llévatelo: solo necesita la lista de concesionarios para «Entrar como». La administración está en el Centro de Gestión. */
   U.dealersEst = 'cargando'; U.dealersErr = '';
   const escuchar = (intento) => { let un = null;
-    un = db.collection('dealers').onSnapshot(s => { const m = {}; for (const x of s.docs) m[x.id] = x.data(); U.dealers = m; U.dealersEst = 'ok'; U.dealersErr = ''; if (U.view === 'v-rol') renderRol(); },
+    un = db.collection('dealers').onSnapshot(s => { const m = {}; for (const x of s.docs) m[x.id] = x.data(); U.dealers = m; U.dealersEst = 'ok'; U.dealersErr = ''; if (U.view === 'v-rol') renderRol(); volverAlPortal(); },
       err => { console.error('Lista de concesionarios:', err); U.dealersEst = 'error'; U.dealersErr = errText(err); if (U.view === 'v-rol') renderRol();
         /* reintenta: un fallo pasajero (conexión o verificación del navegador) no debe dejar la lista vacía */
         if (intento < 4) setTimeout(() => { if (U.user) { U.dealersEst = 'cargando'; escuchar(intento + 1); } }, 1500 * (intento + 1)); });

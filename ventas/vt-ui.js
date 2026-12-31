@@ -85,12 +85,17 @@ U.montar = async (el, o) => {
     if (S.actor.super || (S.actor.roles || []).some(r => r === 'ADMIN' || r === 'COMERCIAL' || r === 'ALIADOS')) unsubs.push(db.collection('dealers').onSnapshot(s => { S.dealers = s.docs.map(d => Object.assign({id: d.id}, d.data())); if (S.vista === 'ali' || S.vista === 'tareas') pintar(); }, () => { S.dealers = []; }));
     db.collection('vta_config').doc('pendientes').onSnapshot(s => { S.pend = s.exists ? s.data() : {}; if (S.vista === 'pend') pintar(); }, () => {}); }
   const p = new URLSearchParams(location.search).get('exp'); if (p) { S.exp = p; S.vista = 'exp'; }
+  else { const r = recuerdo(); if (r && r.exp) { S.exp = r.exp; S.vista = 'exp'; if (r.tab) S.tabE = r.tab; } }
   pintar();
 };
+/* si la página se recarga (actualización o recarga manual), se vuelve al mismo expediente y pestaña en esta pestaña del navegador */
+const recKey = () => 'vt-abierto:' + (S.modo || '') + ':' + ((S.actor || {}).uid || (S.actor || {}).email || '');
+function recuerdo() { try { return JSON.parse(sessionStorage.getItem(recKey()) || 'null'); } catch (e) { return null; } }
+function recordarExp() { try { if (S.vista === 'exp' && S.exp) sessionStorage.setItem(recKey(), JSON.stringify({exp: S.exp, tab: S.tabE})); else sessionStorage.removeItem(recKey()); } catch (e) {} }
 U.desmontar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; };
-U.ir = v => { S.vista = v; S.exp = null; S.c = null; pintar(); };
+U.ir = v => { S.vista = v; S.exp = null; S.c = null; recordarExp(); pintar(); };
 
-async function abrirExp(id) { S.exp = id; S.vista = 'exp'; S.c = null; S.hist = null; S.com = null; S.resp = []; pintar();
+async function abrirExp(id) { S.exp = id; S.vista = 'exp'; S.c = null; S.hist = null; S.com = null; S.resp = []; recordarExp(); pintar();
   try { S.c = await VT.cargar(id); S.R = VT.evaluar(S.c);
     if (S.modo === 'interno') { VT.expRef(id).collection('resp').get().then(s => { S.resp = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => {}); }
   } catch (e) { S.errExp = e.message; } pintar(); }
@@ -736,7 +741,7 @@ document.addEventListener('click', async e => {
   if (d.vtv) { U.ir(d.vtv); return; }
   if (d.vtkan) { S.kan = d.vtkan === '1'; pintar(); return; }
   if (d.vtexp) { S.tabE = S.modo === 'interno' && !d.vttask ? 'resumen' : S.modo === 'interno' ? 'resumen' : 'sol'; abrirExp(d.vtexp); return; }
-  if (d.vttab) { S.tabE = d.vttab; pintar(); return; }
+  if (d.vttab) { S.tabE = d.vttab; recordarExp(); pintar(); return; }
   if (d.vtnew !== undefined) { modal(S.modo === 'aliado' ? 'Nueva solicitud' : 'Nueva venta', formNueva(), o => crearNueva(o), {ok: S.modo === 'aliado' ? 'Crear solicitud' : 'Crear expediente'}); return; }
   if (d.vtveh !== undefined) { verVeh(d.vtveh); return; }
   if (d.vtinv) { S.tabInv = d.vtinv; pintar(); return; }
