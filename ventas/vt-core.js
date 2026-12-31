@@ -243,11 +243,20 @@ const F = (t, r) => ({t, r});
 const T = {};
 const def = (code, o) => { T[code] = Object.assign({code, aplica: () => true, deps: () => [], est: () => null}, o); };
 
+/* Lo que le falta al concesionario para terminar el registro: datos, secciones de la solicitud y recaudos de crédito.
+   Mientras falte algo, a las áreas de Llévatelo (Crédito) no se les pide nada ni se les escribe. */
+const faltaRegistro = c => { const f = [];
+  if (!compMin(c)) f.push(F('Datos mínimos del cliente', 'ALIADO'));
+  VT.secciones(c).forEach(x => { if (!x.ok && !x.docs.length) f.push(F('Solicitud: ' + x.t, 'ALIADO')); });
+  VT.reqs(c, d => d.credito).forEach(d => { if (!VT.docCargado(c, d.tipo)) f.push(F(d.nombre, 'ALIADO')); });
+  return f; };
+VT.faltaRegistro = faltaRegistro;
+
 /* B · Registro de la solicitud y análisis de crédito */
 def('B01', {fase: 'B', rol: 'ALIADO', nombre: 'Cargar información del cliente', est: c => compMin(c) ? 'COMPLETADA' : null,
   deps: () => []});
 def('B02', {fase: 'B', rol: 'CREDITO', nombre: 'Activación de cuenta y KYC del cliente', integracion: 'Plataforma de clientes (KYC): pendiente de conectar. Se registra el resultado informado.',
-  deps: c => compMin(c) ? [] : [F('Datos mínimos del cliente', 'ALIADO')],
+  deps: c => faltaRegistro(c),
   est: c => { const k = dec(c, 'kyc') || {}; return k.estado === 'COMPLETADO' ? 'COMPLETADA' : k.estado === 'FALLIDO' ? 'OBSERVADA' : null; }});
 def('B04', {fase: 'B', rol: 'CLIENTE', nombre: 'Firmar declaraciones juradas',
   deps: c => compMin(c) ? [] : [F('Datos mínimos del cliente', 'ALIADO')],
@@ -256,7 +265,7 @@ def('B05', {fase: 'B', rol: 'ALIADO', nombre: 'Definir desde qué cuenta se paga
   aplica: c => (c.exp.inicial || {}).origen !== 'titular',
   est: c => { const o = (c.exp.inicial || {}).origen; if (o === 'titular') return 'COMPLETADA'; if (o === 'tercero') { const t = dec(c, 'tercero') || {}; return t.estado === 'VALIDADO' ? 'COMPLETADA' : t.estado === 'RECHAZADO' ? 'OBSERVADA' : null; } return null; }});
 def('B05V', {fase: 'B', rol: 'CREDITO', nombre: 'Validar al tercero pagador', aplica: c => (c.exp.inicial || {}).origen === 'tercero',
-  deps: c => VT.reqs(c, d => d.grupo === 'tercero').filter(d => !VT.docCargado(c, d.tipo)).map(d => F(d.nombre, 'ALIADO')).concat((c.exp.tercero || {}).nombre ? [] : [F('Datos del tercero pagador', 'ALIADO')]),
+  deps: c => faltaRegistro(c).concat(VT.reqs(c, d => d.grupo === 'tercero').filter(d => !VT.docCargado(c, d.tipo)).map(d => F(d.nombre, 'ALIADO'))).concat((c.exp.tercero || {}).nombre ? [] : [F('Datos del tercero pagador', 'ALIADO')]),
   est: c => { const t = dec(c, 'tercero') || {}; return t.estado === 'VALIDADO' ? 'COMPLETADA' : t.estado === 'RECHAZADO' ? 'OBSERVADA' : null; }});
 def('B06', {fase: 'B', rol: 'ALIADO', nombre: 'Vincular vehículo del inventario', opcional: true,
   est: c => conVeh(c) ? 'COMPLETADA' : null});
@@ -265,10 +274,7 @@ def('B06U', {fase: 'D', rol: 'ALIADO', nombre: 'Persona que recibe al instalador
 def('B06V', {fase: 'D', rol: 'ALIADO', nombre: 'Datos de quien sale en el título (correo y teléfono)', aplica: c => conVeh(c),
   est: c => { const v = vend(c); return v.tipo && v.nombre && v.email && v.telefono ? 'COMPLETADA' : null; }});
 def('B07', {fase: 'B', rol: 'ALIADO', nombre: 'Enviar la solicitud a análisis de crédito',
-  deps: c => { const cf = config(c), f = [];
-    if (!compMin(c)) f.push(F('Datos mínimos del cliente', 'ALIADO'));
-    VT.secciones(c).forEach(x => { if (!x.ok && !x.docs.length) f.push(F('Solicitud: ' + x.t, 'ALIADO')); });
-    VT.reqs(c, d => d.credito).forEach(d => { if (!VT.docCargado(c, d.tipo)) f.push(F(d.nombre, 'ALIADO')); });
+  deps: c => { const cf = config(c), f = faltaRegistro(c);
     if (cf.envioCredito.requiereKyc && (dec(c, 'kyc') || {}).estado !== 'COMPLETADO') f.push(F('Activación y KYC del cliente', 'CREDITO'));
     if (cf.envioCredito.requiereDeclaraciones && !VT.DECL.every(x => firmaDecl(c, x.id))) f.push(F('Declaraciones juradas firmadas', 'CLIENTE'));
     return f; },
