@@ -733,7 +733,7 @@ function decidir(r){
   if(r.score>=400)return ['condicional','50% de inicial, máximo 24 meses y fiador'];
   return ['rechazado','Puntaje menor a 400'];
 }
-const anList=()=>S.an.filter(a=>a.id!=='_sync');
+const anList=()=>S.an.filter(a=>!String(a.id).startsWith('_'));
 const anGet=id=>S.an.find(x=>x.id===id);
 function waNum(t){let d=String(t||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('0'))d='58'+d.slice(1);else if(d.length===10&&d.startsWith('4'))d='58'+d;return d}
 function acredMsg(a,link){const n=String(a.nombre||'').trim().split(/\s+/)[0]||'';return `Hola${n?' '+n:''}, te saluda el equipo de Llévatelo. Tus documentos fueron aprobados. El siguiente paso de tu solicitud es una evaluación de perfil con Acredita, que toma pocos minutos. Hazla desde este enlace: ${link||'[enlace de Acredita]'}\n\nCualquier duda nos escribes por aquí.`}
@@ -789,11 +789,21 @@ function anCard(a,cu){
     ${c&&c.nota?`<div class="meta" style="margin-top:4px">Nota de cumplimiento: ${esc(c.nota)}</div>`:''}</div></div>
    ${cu?'':`<div><span class="lbl">Capacidad mensual</span>${cap==null?'<span class="meta">Sin datos</span>':`<div class="acap">${esc(usd(cap))}</div><div style="margin-top:4px">${nc?'<span class="tag t-v">Menos de US$300</span>':'<span class="tag t-ok">Califica</span>'}</div>`}
     <div class="meta" style="margin-top:6px">Ingreso ${a.ingresos!=null&&a.ingresos!==''?esc(usd(a.ingresos)):'—'} · gastos ${a.gastos!=null&&a.gastos!==''?esc(usd(a.gastos)):'—'}</div></div>`}
-   <div><span class="lbl">Estado</span>${badge}${by}${next?`<div class="next">${next}</div>`:''}</div>
+   <div><span class="lbl">Estado</span>${badge}${by}${next?`<div class="next">${next}</div>`:''}<div style="margin-top:8px"><span class="lbl">Identidad (Didit)</span>${a.didit?didTag(a.didit)+`<div class="meta">${esc(dmy(localDay(a.didit.fecha)))}${a.didit.alertas&&a.didit.alertas.length?' · '+esc(a.didit.alertas[0]):''}${a.didit.amlCoincidencias?' · AML: '+esc(a.didit.amlCoincidencias)+' coincidencia(s)':''}</div>`:'<span class="meta">Sin verificación encontrada</span>'}</div></div>
    <div class="act">${act}</div>
    ${al.length||a.resumenIA?`<div class="alrt">${al.length?`<ul aria-label="Alertas">${al.map(x=>`<li class="${alertHi(x)?'hi':''}"><i aria-hidden="true"></i><span><span class="vh">${alertHi(x)?'Alerta importante: ':'Revisar: '}</span>${esc(x)}</span></li>`).join('')}</ul>`:'<span class="meta" style="flex:1">Sin alertas</span>'}${a.resumenIA?`<button class="ia" data-ia="${id}">${IC.ia}Ver análisis IA</button>`:''}</div>`:''}
   </li>`;
 }
+/* ===== Verificación de identidad (Didit): estados leídos por API cada 30 minutos ===== */
+const DID=[['aprobada','Aprobadas','t-ok'],['en_curso','En curso','t-b'],['en_revision','En revisión','t-p'],['sin_iniciar','Sin iniciar','t-n'],['abandonada','Abandonadas o vencidas','t-n'],['rechazada','Rechazadas','t-v'],['doc_vencido','Documento vencido','t-v']];
+const didTag=d=>{const x=DID.find(y=>y[0]===d.estado)||[d.estado,d.estadoTxt||'—','t-n'];return `<span class="tag ${x[2]}">${esc(d.estadoTxt||x[1])}</span>`};
+function didPanel(){const r=S.an.find(a=>a.id==='_didit');
+  if(!r)return `<section class="card" style="margin:0 0 14px;padding:14px 16px"><b>Verificación de identidad (Didit)</b><p class="meta" style="margin:4px 0 0">Pendiente de conectar: los estados se leerán de Didit por API cada 30 minutos.</p></section>`;
+  const pe=r.porEstado||{},sel=S.didf||'',ses=(r.sesiones||[]).filter(x=>!sel||x.estado===sel);
+  const chips=DID.filter(([k])=>pe[k]||k===sel).map(([k,l,c])=>`<button class="chip" data-didf="${k}" aria-pressed="${sel===k}">${l} <span class="c">${pe[k]||0}</span></button>`).join('');
+  return `<section class="card" style="margin:0 0 14px;padding:14px 16px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><b>Verificación de identidad (Didit) · últimos 30 días</b><span class="meta">${r.total30||0} verificaciones · actualizado ${esc(dmy(localDay(r.actualizado)))} ${esc(localTime(r.actualizado))}</span></div>
+   <div class="chips" role="group" aria-label="Estados de la verificación" style="margin-top:10px;flex-wrap:wrap">${chips}${sel?'<button class="chip" data-didf="_" aria-pressed="false">Ver todas</button>':''}</div>
+   ${sel?`<ul class="meta" style="margin:10px 0 0;padding-left:18px">${ses.map(x=>`<li>${esc(x.nombre)} · ${esc(dmy(localDay(x.fecha)))}${x.numero?' · sesión '+esc(x.numero):''}${x.alerta?' · <b>'+esc(x.alerta)+'</b>':''}${x.aml?' · <b>AML: '+esc(x.aml)+' coincidencia(s)</b>':''}${x.solicitud?'':' · sin solicitud en el análisis'}</li>`).join('')||'<li>Ninguna</li>'}</ul>`:''}</section>`}
 function analisis(cu){
   const all=anList(),q=S.q.trim().toLowerCase(),F=cu?CU_F:AN_F,fk=cu?'cuf':'anf';
   const f=F.some(x=>x[0]===S[fk])?S[fk]:F[0][0];
@@ -811,7 +821,7 @@ function analisis(cu){
   const fx=F.find(x=>x[0]===f)||[];const fl=fx[2]||fx[1]||'';
   const body=list.length?`<ul class="anl" aria-label="${esc(fl)}">${list.map(a=>anCard(a,cu)).join('')}</ul>`
     :`<div class="empty"><b>${all.length?'No hay solicitudes aquí':'Sin solicitudes todavía'}</b>${all.length?(q?'Prueba con otra búsqueda.':'Cuando una solicitud llegue a esta etapa aparecerá aquí.'):'Aparecerán cuando se haga la primera revisión de dashmin.'}</div>`;
-  return head+how+nav+search+body;
+  return head+how+didPanel()+nav+search+body;
 }
 const hist=(a,estado,nota)=>[...(a.historial||[]),{estado,fecha:nowIso(),por:S.uid,...(nota?{nota}:{})}].slice(-50);
 function verIA(id){const a=anGet(id);if(!a)return;open('Análisis IA · '+esc(a.nombre||''),`<p class="meta" style="margin:-6px 0 12px">Base para el analista, hecha con los datos de dashmin${a.analisisIAEn?' el '+esc(dmy(localDay(a.analisisIAEn)))+' a las '+esc(localTime(a.analisisIAEn)):''}. No reemplaza la revisión de los documentos.</p>${(a.alertas||[]).length?`<h3 class="sec">Alertas</h3><ul style="margin:0 0 12px;padding-left:18px">${a.alertas.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<h3 class="sec">Resumen</h3><div style="white-space:pre-wrap;line-height:1.5">${esc(a.resumenIA||'')}</div>`,`<button class="btn" type="button" data-close>Cerrar</button>`)}
@@ -898,7 +908,7 @@ window.cycSyncAnalisis=async(lista,opt)=>{
   llvTouch();
   const completa=!opt||opt.completa!==false,now=nowIso(),col=fs.collection(PFX+'analisis');
   const t=(v,n)=>String(v??'').trim().slice(0,n),m=v=>{if(v==null||v==='')return null;const x=parseNum(v);return isFinite(x)?x:null};
-  const snap=await col.get(),cur={};snap.forEach(d=>{if(d.id!=='_sync')cur[d.id]=d.data()});
+  const snap=await col.get(),cur={};snap.forEach(d=>{if(!d.id.startsWith('_'))cur[d.id]=d.data()});
   const ops=[],ids=new Set();let nuevos=0,actualizados=0,fuera=0;
   for(const s of lista){const id=t(s.id||s.cedula,60).replace(/[^\w-]/g,'');if(!id||ids.has(id))continue;ids.add(id);
     const d={nombre:t(s.nombre,120),cedula:t(s.cedula,30),correo:t(s.correo,120),telefono:t(s.telefono,40),ciudad:t(s.ciudad,80),ingresos:m(s.ingresos),gastos:m(s.gastos),capacidadDashmin:m(s.capacidad),fechaSolicitud:t(s.fechaSolicitud,40),estadoDashmin:t(s.estadoDashmin||'Por aprobar',40),dashminId:t(s.dashminId||s.id,60),enDashmin:true,sincronizado:now};
@@ -1111,6 +1121,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.dsend){enviarDiario();return}
   if(t.dataset.ct){S.ct=t.dataset.ct;render();return}
   if(t.dataset.anf){S.anf=t.dataset.anf;render();return}
+  if(t.dataset.didf){S.didf=t.dataset.didf==='_'||S.didf===t.dataset.didf?'':t.dataset.didf;render();return}
   if(t.dataset.cuf){S.cuf=t.dataset.cuf;render();return}
   if(t.dataset.docok){formDocs(t.dataset.docok);return}
   if(t.dataset.ia){verIA(t.dataset.ia);return}
