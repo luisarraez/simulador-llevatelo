@@ -73,8 +73,6 @@ VT.DOCS = [
   D('RIF_EMP', 'RIF vigente de la empresa (formato nuevo)', {solicita: 'Crédito y Legal', rev: 'CREDITO', vence: true, aplica: jur, credito: true, legal: true, vis: ['ALIADO', 'CLIENTE']}),
   D('CED_REP', 'Cédula vigente del representante que firmará', {parte: 'REPRESENTANTE', solicita: 'Crédito y Legal', rev: 'CREDITO', vence: true, aplica: jur, credito: true, legal: true, vis: ['ALIADO', 'CLIENTE']}),
   D('PODER_REP', 'Poder de representación', {parte: 'REPRESENTANTE', solicita: 'Legal', rev: 'LEGAL', aplica: c => jur(c) && comp(c).conPoder === true, legal: true, vis: ['ALIADO', 'CLIENTE']}),
-  D('TER_CED', 'Cédula vigente del tercero pagador', {parte: 'TERCERO', grupo: 'tercero', solicita: 'Crédito', rev: 'CREDITO', vence: true, aplica: c => (c.exp.inicial || {}).origen === 'tercero', pendiente: 'Lista exacta de documentos del tercero pagador', vis: ['ALIADO']}),
-  D('TER_RIF', 'RIF vigente del tercero pagador', {parte: 'TERCERO', grupo: 'tercero', solicita: 'Crédito', rev: 'CREDITO', vence: true, aplica: c => (c.exp.inicial || {}).origen === 'tercero', vis: ['ALIADO']}),
   /* vehículo y vendedor */
   D('CERT_ORIGEN', 'Certificado de origen (0 km)', {parte: 'VEHICULO', grupo: 'vehiculo', solicita: 'Legal y Tracker', rev: 'LEGAL', aplica: c => cond(c) === 'NUEVO', legal: true}),
   D('FACTURA', 'Nota de entrega con el monto final (0 km)', {parte: 'VEHICULO', grupo: 'vehiculo', solicita: 'Administración y Legal', aplica: c => cond(c) === 'NUEVO', legal: true}),
@@ -147,7 +145,7 @@ VT.PENDIENTES_DEF = [
   ['LEGAL', 'Mecanismo y textos de firma digital de las declaraciones; carta de no declaración de ISLR'],
   ['LEGAL', 'Aceptación de la confirmación del GPS por el concesionario como evidencia', 'La instalación del GPS la confirma Operaciones.'],
   ['LEGAL', 'Existencia y definición del acta formal de entrega', 'Legal carga el documento notariado y Operaciones y Ventas reconfirma la entrega: con las dos confirmaciones la venta queda concretada.'],
-  ['CREDITO', 'Recaudos del comprador jurídico, representantes y KYC; validación del tercero pagador'],
+  ['CREDITO', 'Recaudos del comprador jurídico, representantes y KYC'],
   ['FINANZAS', 'Cálculo de la liquidación por convenio, impuestos, ajustes de notaría y momento del desembolso', 'Administración paga el vehículo al concesionario, al método de pago que tiene registrado en su cuenta maestra.'],
   ['MERCADEO', 'Requisitos mínimos de fotos y publicación; estándar de material y foto de entrega; consentimiento', 'Fotos y videos de la entrega: opcionales, los sube el concesionario y Mercadeo puede descargarlos.'],
   ['LEGAL', 'Checklist exacto y autoridad de la liberación de entrega', 'La firma y entrega es bajo supervisión de Legal, después de que Administración, Legal y Operaciones cierran sus tareas.'],
@@ -235,7 +233,7 @@ VT.faltanVenta = c => { const f = [];
   const u = c.exp.ubicacion || {}; if (!(c.exp.orgUbic || {}).maps) f.push(F('Ubicación de Google Maps en «Mi concesionario» (cuenta maestra)', 'ALIADO'));
   if (!(u.contacto && u.telefono)) f.push(F('Persona que recibe al instalador del GPS', 'ALIADO'));
   if (!c.exp.ciudadFirma) f.push(F('Ciudad de firma', 'ALIADO'));
-  if (!(c.exp.metodoPago && c.exp.metodoPago.cuenta)) f.push(F('Cuenta aprobada para recibir el pago del vehículo', 'ALIADO'));
+  if (!(c.exp.metodoPago && c.exp.metodoPago.cuenta)) f.push(F('Cuenta donde Llévatelo te pagará el saldo del vehículo', 'ALIADO'));
   return f; };
 const ventaLista = c => inicialOk(c) && !VT.faltanVenta(c).length;
 Object.assign(VT, {aprobado, conVeh, inicialOk, ubicOk, compMin, aceptada, aprobCli, segListo, gpsOk, firmaOk, liqReg, kitOk, ventaLista, entregaOk});
@@ -264,12 +262,9 @@ def('B02', {fase: 'B', rol: 'CREDITO', nombre: 'Activación de cuenta y KYC del 
 def('B04', {fase: 'B', rol: 'CLIENTE', nombre: 'Firmar declaraciones juradas',
   deps: c => compMin(c) ? [] : [F('Datos mínimos del cliente', 'ALIADO')],
   est: c => VT.DECL.every(x => firmaDecl(c, x.id)) ? 'COMPLETADA' : null});
-def('B05', {fase: 'B', rol: 'ALIADO', nombre: 'Definir desde qué cuenta se pagará la inicial',
-  aplica: c => (c.exp.inicial || {}).origen !== 'titular',
-  est: c => { const o = (c.exp.inicial || {}).origen; if (o === 'titular') return 'COMPLETADA'; if (o === 'tercero') { const t = dec(c, 'tercero') || {}; return t.estado === 'VALIDADO' ? 'COMPLETADA' : t.estado === 'RECHAZADO' ? 'OBSERVADA' : null; } return null; }});
-def('B05V', {fase: 'B', rol: 'CREDITO', nombre: 'Validar al tercero pagador', aplica: c => (c.exp.inicial || {}).origen === 'tercero',
-  deps: c => faltaRegistro(c).concat(VT.reqs(c, d => d.grupo === 'tercero').filter(d => !VT.docCargado(c, d.tipo)).map(d => F(d.nombre, 'ALIADO'))).concat((c.exp.tercero || {}).nombre ? [] : [F('Datos del tercero pagador', 'ALIADO')]),
-  est: c => { const t = dec(c, 'tercero') || {}; return t.estado === 'VALIDADO' ? 'COMPLETADA' : t.estado === 'RECHAZADO' ? 'OBSERVADA' : null; }});
+/* cuenta aprobada del concesionario donde Llévatelo le paga el saldo del vehículo (lo que no cubre la inicial, que recibe el concesionario) */
+def('B05', {fase: 'B', rol: 'ALIADO', nombre: 'Elegir la cuenta donde Llévatelo te pagará el saldo del vehículo',
+  est: c => c.exp.metodoPago && c.exp.metodoPago.cuenta ? 'COMPLETADA' : null});
 def('B06', {fase: 'B', rol: 'ALIADO', nombre: 'Vincular vehículo del inventario', opcional: true,
   est: c => conVeh(c) ? 'COMPLETADA' : null});
 def('B06U', {fase: 'D', rol: 'ALIADO', nombre: 'Persona que recibe al instalador del GPS y ciudad de firma', aplica: c => conVeh(c),
@@ -299,14 +294,13 @@ def('C06C', {fase: 'C', rol: 'CLIENTE', nombre: 'Aprobación final',
   est: c => { const t = tablaVigente(c), a = dec(c, 'aprobcli'); if (aceptada(c)) return 'COMPLETADA'; return t && a && a.version === t.version && a.estado === 'RECHAZADA' ? 'OBSERVADA' : null; }});
 
 /* D · Inicial y documentación de la venta */
-const origenFalta = c => { const o = (c.exp.inicial || {}).origen; if (o === 'por_definir' || !o) return [F('Origen del pago de la inicial', 'ALIADO')]; if (o === 'tercero' && (dec(c, 'tercero') || {}).estado !== 'VALIDADO') return [F('Validación del tercero pagador', 'CREDITO')]; return []; };
 def('D01', {fase: 'D', rol: 'ALIADO', nombre: c => receptor(c) === 'LLEVATELO' ? 'Pagar la inicial a Llévatelo y reportar el pago' : 'Confirmar que recibiste el pago de la inicial',
-  deps: c => [!tablaVigente(c) && F('Tabla oficial', 'ADMIN'), tablaVigente(c) && !aceptada(c) && F('Aprobación final del concesionario o del cliente', 'ALIADO')].filter(Boolean).concat(origenFalta(c)),
+  deps: c => [!tablaVigente(c) && F('Tabla oficial', 'ADMIN'), tablaVigente(c) && !aceptada(c) && F('Aprobación final del concesionario o del cliente', 'ALIADO')].filter(Boolean),
   est: c => inicialOk(c) ? 'COMPLETADA' : receptor(c) === 'LLEVATELO' && pagosDe(c, 'INICIAL').some(p => p.estado === 'REPORTADO') ? 'COMPLETADA' : pagosDe(c, 'INICIAL').some(p => p.estado === 'OBSERVADO') ? 'OBSERVADA' : null});
 def('D01V', {fase: 'D', rol: 'ADMIN', nombre: 'Confirmar la inicial recibida en la cuenta de Llévatelo', aplica: c => receptor(c) === 'LLEVATELO',
   deps: c => pagosDe(c, 'INICIAL').some(p => p.estado === 'REPORTADO' || p.estado === 'VALIDADO') ? [] : [F('Pago de la inicial reportado', 'ALIADO')],
   est: c => inicialOk(c) ? 'COMPLETADA' : null});
-def('D02', {fase: 'D', rol: 'ALIADO', nombre: 'Cargar la documentación de la venta y elegir la cuenta para recibir el pago',
+def('D02', {fase: 'D', rol: 'ALIADO', nombre: 'Cargar la documentación de la venta',
   deps: c => inicialOk(c) ? [] : [F('Inicial confirmada', receptor(c) === 'LLEVATELO' ? 'ADMIN' : 'ALIADO')],
   est: c => ventaLista(c) ? 'COMPLETADA' : null});
 
@@ -419,7 +413,7 @@ VT.KANBAN = [['Registro', ['BORRADOR_REGISTRO', 'PENDIENTE_DE_ACTIVACION_O_RECAU
   ['Trámite para firma', ['PENDIENTE_INICIAL', 'INICIAL_CONFIRMADA_PREPARACION', 'EN_LEGAL', 'FIRMA_PROGRAMADA', 'PENDIENTE_LIBERACION_DE_ENTREGA', 'ENTREGADA_CON_EVIDENCIA_PENDIENTE', 'ENTREGADA']],
   ['Cerradas', ['CERRADA_TRASPASO_A_COBRANZA']], ['Rechazadas', ['RECHAZADA', 'CANCELADA']]];
 /* las mismas etapas en el expediente: qué tareas pertenecen a cada una */
-const ANALISIS = ['B02', 'B04', 'B05V', 'B07', 'B08'];
+const ANALISIS = ['B02', 'B04', 'B07', 'B08'];
 VT.ETAPAS = [['Registro', t => t.fase === 'B' && !ANALISIS.includes(t.code)], ['Análisis de crédito', t => ANALISIS.includes(t.code)],
   ['Crédito aprobado', t => t.fase === 'C'], ['Trámite para firma', t => ['D', 'E'].includes(t.fase) || (t.fase === 'H' && t.code !== 'H05')], ['Cerrada', t => t.code === 'H05']];
 
