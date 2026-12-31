@@ -43,7 +43,11 @@ const correo = () => $('em').value.trim().toLowerCase();
 $('lf').addEventListener('submit', async e => { e.preventDefault(); const em = correo(), pw = $('pw').value;
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return msg('Revisa el correo.'); if (!pw) return msg('Escribe tu clave.');
   $('lb').disabled = true; msg('');
-  try { await auth.signInWithEmailAndPassword(em, pw.trim()); } catch (x) { msg(E(x)); } $('lb').disabled = false; });
+  // Primer ingreso: la clave es la cédula solo con números. Si la escribe con V-, puntos o espacios, se reintenta solo con los números
+  const sol = pw.replace(/\D/g, ''), pareceCed = /^[VvEeJj]?[\s.\-]*[\d.\s\-]+$/.test(pw.trim()) && sol.length >= 6 && sol !== pw.trim();
+  try { await auth.signInWithEmailAndPassword(em, pw.trim()); }
+  catch (x) { let ok = false; if (pareceCed) { try { await auth.signInWithEmailAndPassword(em, sol); ok = true; } catch (y) {} } if (!ok) msg(E(x)); }
+  $('lb').disabled = false; });
 $('olv').onclick = async () => { const em = correo(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return msg('Escribe tu correo y vuelve a pulsar «¿Olvidaste tu clave?».');
   try { await auth.sendPasswordResetEmail(em, {url: location.origin + location.pathname}); } catch (x) {}
   msg('Si ese correo tiene cuenta, te llegó un enlace para crear una clave nueva.', true); };
