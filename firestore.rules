@@ -444,6 +444,12 @@ service cloud.firestore {
     // Alquiler carga las órdenes; Administración las concilia con las partidas contables. La flota sale del balance general.
     function alq() { return cycAlguno(['alquiler']); }
     function alqVe() { return cycAlguno(['alquiler', 'admin', 'finanzas']); }
+    // La tarifa solo se corrige antes de la entrega, y siempre queda en el historial con su motivo y su autor.
+    function alqTarifa(n, a) {
+      let i = a.cambios.size(); let c = n.cambios[i];
+      return a.estado == 'reservada' && n.estado == 'reservada' && n.tarifa is int && n.tarifa > 0 && n.cambios.size() == i + 1 && (i == 0 || n.cambios[0:i] == a.cambios)
+        && c.tipo == 'tarifa' && c.tarifa0 == a.tarifa && c.tarifa == n.tarifa && c.motivo is string && c.motivo.size() >= 5 && c.por == email();
+    }
     match /alq_config/{k} {
       allow read: if alqVe();
       // flota y partidas: las escribe el servidor (IAM) o quien ve Finanzas, siempre desde contabilidad; contador: correlativo de órdenes
@@ -460,8 +466,8 @@ service cloud.firestore {
       allow read: if alqVe();
       allow create: if alq() && request.resource.data.por == email() && request.resource.data.estado == 'reservada' && request.resource.data.cobros.size() == 0
         && request.resource.data.tarifa is int && request.resource.data.tarifa > 0 && request.resource.data.com is int && request.resource.data.com >= 0 && request.resource.data.com <= 10000;
-      // Alquiler no toca los cobros ni las condiciones pactadas, y una orden cerrada o no concretada queda fija. Administración solo concilia.
-      allow update: if (alq() && resource.data.estado in ['reservada', 'activa'] && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['n', 'veh', 'snap', 'tarifa', 'com', 'aliado', 'creado', 'por', 'cobros']))
+      // Alquiler no toca los cobros ni las condiciones pactadas (salvo la tarifa, con motivo, antes de la entrega), y una orden cerrada o no concretada queda fija. Administración solo concilia.
+      allow update: if (alq() && resource.data.estado in ['reservada', 'activa'] && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['n', 'veh', 'snap', 'com', 'aliado', 'creado', 'por', 'cobros']) && (request.resource.data.tarifa == resource.data.tarifa || alqTarifa(request.resource.data, resource.data)))
         || (cycMod('admin') && resource.data.estado in ['activa', 'cerrada'] && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cobros', 'en']));
       allow delete: if false;
     }

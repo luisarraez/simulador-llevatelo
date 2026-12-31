@@ -14,6 +14,12 @@ const casos = [
   F('externo guarda ficha de carro', true, ext, A, 'alq_veh/a', 'update', { km: 1 }),
   ...['cyc_creditos/a', 'cyc_pagos/a', 'cyc_validaciones/a', 'cyc_gestiones/a', 'cyc_config/drive', 'cyc_tec/config', 'cyc_fin/principal', 'cyc_analisis/a', 'cyc_perfiles/luis@llevatelo.com.ve', 'cyc_scores/a', 'cyc_reportes/a', 'vta_exp/a', 'dealers/otro', 'propuestas/a'].map(r => F('externo NO lee ' + r, false, ext, A, r)),
   F('externo NO concilia', false, ext, A, 'alq_ord/a', 'update', { estado: 'activa', cobros: { x: 1 } }, { estado: 'activa', cobros: {} }),
+  ...[['con motivo SÍ', true, {}, {}], ['sin motivo NO', false, {}, { motivo: '' }], ['con el carro ya entregado NO', false, { estado: 'activa' }, {}], ['a nombre de otro NO', false, {}, { por: 'x@llevatelo.com.ve' }], ['con tarifa anterior falsa NO', false, {}, { tarifa0: 1 }]].map(([q, ok, o, c]) => {
+    const h = [{ tipo: 'cambio', motivo: 'Se extendió' }], v = { estado: 'reservada', tarifa: 9000, com: 1500, cobros: {}, cambios: h, ...o }; return F('externo corrige tarifa ' + q, ok, ext, A, 'alq_ord/a', 'update', { ...v, tarifa: 8000, cambios: h.concat([{ tipo: 'tarifa', tarifa0: 9000, tarifa: 8000, motivo: 'Monto errado', por: EXT, ...c }]) }, v); }),
+  F('externo corrige tarifa en orden sin cambios previos', true, ext, A, 'alq_ord/a', 'update', { estado: 'reservada', tarifa: 8000, cambios: [{ tipo: 'tarifa', tarifa0: 9000, tarifa: 8000, motivo: 'Monto errado', por: EXT }] }, { estado: 'reservada', tarifa: 9000, cambios: [] }),
+  F('externo cambia tarifa sin historial NO', false, ext, A, 'alq_ord/a', 'update', { estado: 'reservada', tarifa: 8000, cambios: [] }, { estado: 'reservada', tarifa: 9000, cambios: [] }),
+  F('externo borra historial NO', false, ext, A, 'alq_ord/a', 'update', { estado: 'reservada', tarifa: 8000, cambios: [{ tipo: 'x' }, { tipo: 'tarifa', tarifa0: 9000, tarifa: 8000, motivo: 'Monto errado', por: EXT }] }, { estado: 'reservada', tarifa: 9000, cambios: [{ tipo: 'cambio' }] }),
+  F('externo cambia fechas', true, ext, A, 'alq_ord/a', 'update', { estado: 'reservada', tarifa: 9000, fin: 'b', cambios: [{ tipo: 'cambio' }] }, { estado: 'reservada', tarifa: 9000, fin: 'a', cambios: [] }),
   F('externo sin verificar correo NO entra', false, { ...ext, email_verified: false }, A, 'alq_ord/a'),
   F('externo sin perfil NO entra', false, ext, null, 'alq_ord/a'),
   F('externo desactivado NO entra', false, ext, { ...A, activo: false }, 'alq_ord/a'),
