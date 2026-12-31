@@ -26,7 +26,7 @@ export async function leerSesiones(key, { fetchImpl = fetch, dias = 120, max = 2
   const desde = new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10);
   let url = `https://verification.didit.me/v3/sessions/?session_kind=user&limit=100&date_from=${desde}`; const out = [];
   while (url && out.length < max) {
-    const r = await fetchImpl(url, { headers: { 'x-api-key': key, accept: 'application/json' } });
+    const r = await fetchImpl(url, { headers: { 'x-api-key': String(key).trim(), accept: 'application/json' } });
     if (!r.ok) throw new Error('Didit respondió HTTP ' + r.status);
     const j = await r.json(); (j.results || []).forEach(x => out.push(x)); url = j.next || null;
   }
@@ -58,7 +58,7 @@ export function calcular(sesiones, solicitudes, ahora = new Date()) {
     const a = buscarSolicitud(s, solicitudes);
     if (a && !porSolicitud[a.id]) porSolicitud[a.id] = s;   /* la más reciente de cada cliente */
     if (String(s.fecha) >= limite) { cuenta[s.estado] = (cuenta[s.estado] || 0) + 1;
-      if (lista.length < 300) lista.push({ nombre: s.nombre || 'Sin nombre todavía', estado: s.estado, estadoTxt: s.estadoTxt, fecha: s.fecha, numero: s.numero, alerta: s.alertas[0] || '', aml: s.amlCoincidencias, solicitud: a ? a.id : '' }); }
+      if (lista.length < 300) lista.push({ sesion: s.sesion, nombre: s.nombre || 'Sin nombre todavía', estado: s.estado, estadoTxt: s.estadoTxt, fecha: s.fecha, numero: s.numero, alerta: s.alertas[0] || '', aml: s.amlCoincidencias, solicitud: a ? a.id : '' }); }
   }
   const limpio = s => { const o = {}; for (const k in s) if (!k.startsWith('_')) o[k] = s[k]; return o; };
   const campos = {}; for (const id in porSolicitud) campos[id] = limpio(porSolicitud[id]);
@@ -76,4 +76,38 @@ export async function sincronizar(key, db, opts = {}) {
   await db.collection('cyc_analisis').doc('_didit').set(resumen);
   console.log('Didit: ' + sesiones.length + ' sesiones leídas, ' + ids.length + ' solicitudes vinculadas, ' + resumen.total30 + ' en 30 días');
   return { sesiones: sesiones.length, vinculadas: ids.length };
+}
+
+/* ===== Webhook: Didit avisa cada cambio de estado al instante ===== */
+import { createHmac, timingSafeEqual } from 'node:crypto';
+/* verifica X-Signature (HMAC-SHA256 de los bytes crudos con la clave del destino) y que el aviso no tenga más de 5 minutos */
+export function firmaValida(raw, headers, secreto, ahora = Date.now()) {
+  const ts = +(headers['x-timestamp'] || 0); if (!ts || Math.abs(ahora / 1000 - ts) > 300) return false;
+  const esperado = createHmac('sha256', String(secreto).trim()).update(raw).digest('hex');
+  return [headers['x-signature'], headers['x-signature-previous']].filter(Boolean).some(f => { const a = Buffer.from(String(f)), b = Buffer.from(esperado); return a.length === b.length && timingSafeEqual(a, b); });
+}
+/* convierte el aviso de Didit en el mismo formato que la lectura por API */
+export function sesionDeWebhook(p) {
+  const d = p.decision || {}, idv = (d.id_verifications || [])[0] || d.id_verification || {}, aml = (d.aml_screenings || [])[0] || d.aml || {};
+  const nombre = idv.full_name || [idv.first_name, idv.last_name].filter(Boolean).join(' ') || '';
+  const warnings = [].concat(...['id_verifications', 'liveness_checks', 'face_matches', 'aml_screenings'].map(k => (d[k] || []).flatMap(x => x.warnings || [])));
+  return { session_id: p.session_id, session_number: d.session_number || null, status: p.status, full_name: nombre, created_at: d.created_at || new Date((+p.created_at || +p.timestamp || Date.now() / 1000) * 1000).toISOString(),
+    vendor_data: p.vendor_data || '', top_warnings: warnings.map(w => ({ short_description: w.short_description || w.description || w.risk || '' })),
+    additional_details: { aml: { total_hits: aml.total_hits != null ? aml.total_hits : null, screened_data: { document_number: idv.document_number || idv.personal_number || '' } } } };
+}
+/* aplica un aviso: actualiza la solicitud que coincide y la lista y el conteo de los últimos 30 días */
+export async function aplicarWebhook(p, db, ahora = new Date()) {
+  if (!p || !p.session_id || !p.status) return { ok: false, motivo: 'sin sesión' };
+  const x = resumirSesion(sesionDeWebhook(p));
+  const col = db.collection('cyc_analisis'), snap = await col.get(), sols = []; let res = null;
+  snap.forEach(d => { if (d.id === '_didit') res = d.data(); else if (!d.id.startsWith('_')) sols.push(Object.assign({ id: d.id }, d.data())); });
+  const a = buscarSolicitud(x, sols), limpio = {}; for (const k in x) if (!k.startsWith('_')) limpio[k] = x[k];
+  const previo = a && a.didit; if (a && !(previo && previo.sesion !== x.sesion && String(previo.fecha) > String(x.fecha))) await col.doc(a.id).update({ didit: limpio });
+  res = res || { sesiones: [] }; const ses = (res.sesiones || []).filter(s => s.sesion !== x.sesion && !(x.numero && s.numero === x.numero));
+  const anterior = (res.sesiones || []).find(s => s.sesion === x.sesion || (x.numero && s.numero === x.numero)) || {};
+  ses.unshift({ sesion: x.sesion, nombre: x.nombre || anterior.nombre || 'Sin nombre todavía', estado: x.estado, estadoTxt: x.estadoTxt, fecha: anterior.fecha || x.fecha, numero: x.numero || anterior.numero || null, alerta: x.alertas[0] || '', aml: x.amlCoincidencias, solicitud: a ? a.id : (anterior.solicitud || '') });
+  const limite = new Date(ahora.getTime() - 30 * 864e5).toISOString(), lista = ses.filter(s => String(s.fecha) >= limite).slice(0, 300), cuenta = {};
+  lista.forEach(s => { cuenta[s.estado] = (cuenta[s.estado] || 0) + 1; });
+  await col.doc('_didit').set({ actualizado: ahora.toISOString(), total30: lista.length, porEstado: cuenta, sesiones: lista, vinculadas: res.vinculadas || 0, ultimoAviso: { estado: x.estadoTxt, en: ahora.toISOString() } });
+  return { ok: true, solicitud: a ? a.id : '' };
 }

@@ -798,7 +798,7 @@ function anCard(a,cu){
 const DID=[['aprobada','Aprobadas','t-ok'],['en_curso','En curso','t-b'],['en_revision','En revisión','t-p'],['sin_iniciar','Sin iniciar','t-n'],['abandonada','Abandonadas o vencidas','t-n'],['rechazada','Rechazadas','t-v'],['doc_vencido','Documento vencido','t-v']];
 const didTag=d=>{const x=DID.find(y=>y[0]===d.estado)||[d.estado,d.estadoTxt||'—','t-n'];return `<span class="tag ${x[2]}">${esc(d.estadoTxt||x[1])}</span>`};
 function didPanel(){const r=S.an.find(a=>a.id==='_didit');
-  if(!r)return `<section class="card" style="margin:0 0 14px;padding:14px 16px"><b>Verificación de identidad (Didit)</b><p class="meta" style="margin:4px 0 0">Pendiente de conectar: los estados se leerán de Didit por API cada 30 minutos.</p></section>`;
+  if(!r)return `<section class="card" style="margin:0 0 14px;padding:14px 16px"><b>Verificación de identidad (Didit)</b><p class="meta" style="margin:4px 0 0">Pendiente de conectar: Didit avisará cada cambio de estado al instante.</p></section>`;
   const pe=r.porEstado||{},sel=S.didf||'',ses=(r.sesiones||[]).filter(x=>!sel||x.estado===sel);
   const chips=DID.filter(([k])=>pe[k]||k===sel).map(([k,l,c])=>`<button class="chip" data-didf="${k}" aria-pressed="${sel===k}">${l} <span class="c">${pe[k]||0}</span></button>`).join('');
   return `<section class="card" style="margin:0 0 14px;padding:14px 16px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><b>Verificación de identidad (Didit) · últimos 30 días</b><span class="meta">${r.total30||0} verificaciones · actualizado ${esc(dmy(localDay(r.actualizado)))} ${esc(localTime(r.actualizado))}</span></div>
