@@ -40,7 +40,9 @@ A.dias = (ini, fin) => { const d = Date.parse(fin) - Date.parse(ini); if (!isFin
 A.liq = (ini, fin, tarifa, com) => { if (!Number.isSafeInteger(tarifa) || tarifa <= 0) throw new Error('Indica la tarifa diaria.');
   if (!Number.isInteger(com) || com < 0 || com > 10000) throw new Error('La comisión debe estar entre 0 y 100 %.');
   const dias = A.dias(ini, fin), bruto = dias * tarifa, comision = Math.round(bruto * com / 10000); return {dias, bruto, comision, neto: bruto - comision}; };
-A.liqO = o => A.liq(o.ini, o.fin, o.tarifa, o.com);
+/* hist = alquiler que ya se realizó antes de cargarse: se cobra por los días ya facturados (o.dias), no por sus fechas. ajustes = descuentos acordados sobre el neto. */
+A.liqD = (dias, tarifa, com) => { if (!Number.isInteger(dias) || dias < 1 || dias > 366) throw new Error('Indica los días cobrados.'); return A.liq('2000-01-01T12:00:00Z', new Date(Date.parse('2000-01-01T12:00:00Z') + dias * DIA).toISOString(), tarifa, com); };
+A.liqO = o => { const l = o.hist ? A.liqD(o.dias, o.tarifa, o.com) : A.liq(o.ini, o.fin, o.tarifa, o.com); l.ajuste = (o.ajustes || []).reduce((s, x) => s + x.monto, 0); l.neto -= l.ajuste; return l; };
 A.centavos = s => { s = String(s == null ? '' : s).trim().replace(',', '.'); if (!/^\d+(\.\d{0,2})?$/.test(s)) return 0; const n = Math.round(+s * 100); return Number.isSafeInteger(n) ? n : 0; };
 A.cruza = (a, b, c, d) => Date.parse(a) < Date.parse(d) && Date.parse(b) > Date.parse(c);
 /* Órdenes que ocupan el vehículo en ese horario. Un alquiler en curso ocupa hasta que se confirme la devolución. */
@@ -109,6 +111,7 @@ A.alertas = (vehs, ords, ahora, extra) => { const t = Date.parse(ahora || new Da
   ords.filter(o => o.estado === 'activa').forEach(o => { const d = Math.ceil((Date.parse(o.fin) - t) / DIA); if (d <= 2) out.push({k: 'o' + o.id, t: Date.parse(o.fin) < t ? 'Devolución vencida' : A.hoy(o.fin) === A.hoy(ahora) ? 'Devolución para hoy' : 'Devolución próxima', d: 'Orden #' + o.n + ' · ' + (o.snap.placa || o.snap.nombre), f: o.fin, ord: o.id, c: Date.parse(o.fin) < t ? 'v' : 'p'}); });
   ords.filter(o => o.estado === 'reservada').forEach(o => { if (Date.parse(o.ini) < t) out.push({k: 'r' + o.id, t: 'Entrega sin registrar', d: 'Orden #' + o.n + ' · ' + (o.snap.placa || o.snap.nombre), f: o.ini, ord: o.id, c: 'p'});
     const v = V[o.veh]; if (v && !v.conta) out.push({k: 'b' + o.id, t: 'Vehículo reservado que ya no está en el balance', d: 'Orden #' + o.n + ' · ' + (o.snap.placa || o.snap.nombre), ord: o.id, c: 'v'}); });
+  ords.filter(o => o.fechasPend).forEach(o => out.push({k: 'h' + o.id, t: 'Faltan las fechas del alquiler', d: 'Orden #' + o.n + ' · ' + (o.snap.placa || o.snap.nombre), ord: o.id, c: 'p'}));
   (extra || []).forEach(x => out.push(x));
   vehs.forEach(v => { (v.nov || []).filter(n => !n.leida).forEach(n => out.push({k: n.id, t: 'Nuevos detalles en el vehículo', d: n.msg, veh: v.id, ord: n.ord, c: 'p'}));
     if (!v.conta || v.estado === 'transito' || v.estado === 'fuera') return; const usa = Object.keys(v.agenda || {}).length > 0; const malas = [];

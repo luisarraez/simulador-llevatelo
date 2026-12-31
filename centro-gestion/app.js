@@ -216,7 +216,7 @@ function alquilerMontar(){if(window.VTUI&&$('vtroot'))VTUI.desmontar();
   if(!window.ALQ){$('main').innerHTML='<div class="empty"><b>Alquiler no cargó</b>Recarga la página.</div>';return}
   const solo=S.role==='admin',pm={solo,operar:!solo&&(S.super||S.mods.includes('alquiler')),concilia:solo};
   if($('alqroot')){ALQ.modo(pm);return}
-  ALQ.montar($('main'),{firebase,email:S.uid,usd,toast,open,close,logo:'logo.png',vista:solo?'conciliacion':'',...pm})}
+  ALQ.montar($('main'),{firebase,email:S.uid,sup:!!S.super,usd,toast,open,close,logo:'logo.png',vista:solo?'conciliacion':'',...pm})}
 /* Administración: la pestaña se llama Conciliación y lleva el número de alquileres por conciliar */
 let concN=0,concUn=null;
 function concTab(){const ad=S.role==='admin',b=$('nconc');$('alqlb').textContent=ad?'Conciliación':'Alquiler';b.hidden=!ad||!concN;b.textContent=concN;b.setAttribute('aria-label',concN+' '+(concN===1?'alquiler':'alquileres')+' por conciliar');

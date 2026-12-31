@@ -464,10 +464,15 @@ service cloud.firestore {
     }
     match /alq_ord/{o} {
       allow read: if alqVe();
-      allow create: if alq() && request.resource.data.por == email() && request.resource.data.estado == 'reservada' && request.resource.data.cobros.size() == 0
+      allow create: if alq() && request.resource.data.por == email() && request.resource.data.estado == 'reservada' && request.resource.data.cobros.size() == 0 && !request.resource.data.keys().hasAny(['hist', 'fechasPend', 'dias', 'ajustes', 'hecho'])
         && request.resource.data.tarifa is int && request.resource.data.tarifa > 0 && request.resource.data.com is int && request.resource.data.com >= 0 && request.resource.data.com <= 10000;
       // Alquiler no toca los cobros ni las condiciones pactadas (salvo la tarifa, con motivo, antes de la entrega), y una orden cerrada o no concretada queda fija. Administración solo concilia.
-      allow update: if (alq() && resource.data.estado in ['reservada', 'activa'] && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['n', 'veh', 'snap', 'com', 'aliado', 'creado', 'por', 'cobros']) && (request.resource.data.tarifa == resource.data.tarifa || alqTarifa(request.resource.data, resource.data)))
+      allow update: if (alq() && resource.data.estado in ['reservada', 'activa'] && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['n', 'veh', 'snap', 'com', 'aliado', 'creado', 'por', 'cobros', 'hist', 'fechasPend', 'dias', 'ajustes', 'hecho']) && (request.resource.data.tarifa == resource.data.tarifa || alqTarifa(request.resource.data, resource.data)))
+        // Alquiler ya realizado antes de cargarse, y descuentos: solo un superadministrador. Las fechas que falten las completa Alquiler, una sola vez.
+        || (cycSuper() && resource.data.estado in ['reservada', 'activa', 'cerrada'] && request.resource.data.estado in [resource.data.estado, 'cerrada'] && request.resource.data.tarifa is int && request.resource.data.tarifa > 0
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'hist', 'fechasPend', 'dias', 'tarifa', 'hecho', 'ajustes', 'cambios', 'en']))
+        || (alq() && resource.data.get('fechasPend', false) == true && request.resource.data.fechasPend == false && request.resource.data.cambios.size() == resource.data.cambios.size() + 1
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ini', 'fin', 'fechasPend', 'cambios', 'en']))
         || (cycMod('admin') && resource.data.estado in ['activa', 'cerrada'] && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cobros', 'en']));
       allow delete: if false;
     }
