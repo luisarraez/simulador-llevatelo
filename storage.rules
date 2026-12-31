@@ -12,6 +12,9 @@ service firebase.storage {
     function perfil() { return fs(/cyc_perfiles/$(email())); }
     function mod(m) { return sup() || (dom() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && (perfil().superadmin == true || m in perfil().modulos))
       || (m == 'alquiler' && extAlq() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && 'alquiler' in perfil().modulos); }
+    function perfilAlq() { return firestore.get(/databases/(default)/documents/cyc_perfiles/$(email())).data; }
+    function alq(l) { return sup() || (dom() && perfilAlq().activo == true && (perfilAlq().superadmin == true || perfilAlq().modulos.hasAny(l)))
+      || (extAlq() && 'alquiler' in l && perfilAlq().activo == true && 'alquiler' in perfilAlq().modulos); }
     function interno() { return sup() || (dom() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && (perfil().superadmin == true || perfil().modulos.hasAny(['cobranza', 'credito', 'admin', 'finanzas', 'comercial', 'legal', 'mercadeo', 'operaciones', 'aliados']))); }
     function aliado() { return request.auth != null && existe(/dealers/$(request.auth.uid)) && fs(/dealers/$(request.auth.uid)).estado == 'aprobado'; }
     function exp(e) { return fs(/vta_exp/$(e)); }
@@ -57,8 +60,8 @@ service firebase.storage {
     }
     // Alquiler: fotos, videos y documentos. Privados; nadie los reemplaza ni los borra.
     match /alquiler/{tipo}/{rest=**} {
-      allow read: if mod('alquiler') || mod('admin');
-      allow create: if mod('alquiler') && (archivo() || archivoEntrega());
+      allow read: if alq(['alquiler', 'admin']);
+      allow create: if alq(['alquiler']) && (archivo() || archivoEntrega());
     }
     match /{all=**} { allow read, write: if false; }
   }

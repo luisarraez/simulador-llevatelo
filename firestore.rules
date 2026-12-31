@@ -453,8 +453,8 @@ service cloud.firestore {
     function alqCambio(n, a, k) {
       // Administración solo concilia
       return (k.hasOnly(['cobros', 'en']) && a.estado in ['activa', 'cerrada'] && cycMod('admin'))
-        // Fechas de un alquiler ya realizado: las completa Alquiler, una sola vez
-        || (k.hasOnly(['ini', 'fin', 'fechasPend', 'cambios', 'en']) && a.get('fechasPend', false) == true && n.fechasPend == false && n.cambios.size() == a.cambios.size() + 1 && alq())
+        // Fechas de un alquiler ya realizado: las completa o corrige Alquiler; cada corrección queda en el historial con su motivo
+        || (k.hasOnly(['ini', 'fin', 'fechasPend', 'cambios', 'en']) && a.get('hist', false) == true && (a.fechasPend == true || n.cambios[a.cambios.size()].motivo.size() >= 5) && n.fechasPend == false && n.cambios.size() == a.cambios.size() + 1 && alq())
         // Alquiler ya realizado antes de cargarse, y descuentos: solo un superadministrador
         || (k.hasAny(['hist', 'ajustes']) && k.hasOnly(['estado', 'hist', 'fechasPend', 'dias', 'tarifa', 'hecho', 'ajustes', 'cambios', 'en']) && a.estado in ['reservada', 'activa', 'cerrada']
           && n.estado in [a.estado, 'cerrada'] && n.tarifa is int && n.tarifa > 0 && cycSuper())
