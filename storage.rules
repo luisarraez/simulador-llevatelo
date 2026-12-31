@@ -6,9 +6,12 @@ service firebase.storage {
     function existe(p) { return firestore.exists(/databases/(default)/documents/$(p)); }
     function email() { return request.auth.token.email.lower(); }
     function dom() { return request.auth != null && request.auth.token.email is string && request.auth.token.email_verified == true && email().matches('^[^@]+@llevatelo[.]com[.]ve$'); }
+    // Correo externo autorizado solo para Alquiler
+    function extAlq() { return request.auth != null && request.auth.token.email is string && request.auth.token.email_verified == true && email() == 'samuelalejandrosapf@gmail.com'; }
     function sup() { return dom() && email() == 'luis@llevatelo.com.ve'; }
     function perfil() { return fs(/cyc_perfiles/$(email())); }
-    function mod(m) { return sup() || (dom() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && (perfil().superadmin == true || m in perfil().modulos)); }
+    function mod(m) { return sup() || (dom() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && (perfil().superadmin == true || m in perfil().modulos))
+      || (m == 'alquiler' && extAlq() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && 'alquiler' in perfil().modulos); }
     function interno() { return sup() || (dom() && existe(/cyc_perfiles/$(email())) && perfil().activo == true && (perfil().superadmin == true || perfil().modulos.hasAny(['cobranza', 'credito', 'admin', 'finanzas', 'comercial', 'legal', 'mercadeo', 'operaciones', 'aliados']))); }
     function aliado() { return request.auth != null && existe(/dealers/$(request.auth.uid)) && fs(/dealers/$(request.auth.uid)).estado == 'aprobado'; }
     function exp(e) { return fs(/vta_exp/$(e)); }
