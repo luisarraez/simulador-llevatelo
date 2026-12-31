@@ -214,9 +214,10 @@ VT.secciones = c => { if (!nat(c)) return []; const p = comp(c), r = p.ref || {}
   return out; };
 const compMin = c => { const p = comp(c); return nat(c) ? !!(p.nombres && p.apellidos && p.cedula && p.email && p.telefono) : !!(p.razonSocial && p.rif && p.email && p.telefono && (p.rep || {}).nombre); };
 /* la tabla oficial la confirma el concesionario con el cliente */
-const aceptada = c => { const t = tablaVigente(c), a = dec(c, 'aceptacion'); return !!(t && a && a.version === t.version && a.estado === 'ACEPTADA'); };
-/* aprobación final del cliente (en su portal), sobre la misma versión de la tabla */
-const aprobCli = c => { const t = tablaVigente(c), a = dec(c, 'aprobcli'); return !!(t && a && a.version === t.version && a.estado === 'ACEPTADA'); };
+/* aprobación final: la da el concesionario (portal de aliados) o el cliente (su portal), sobre la versión vigente de la tabla; cualquiera de las dos basta y tiene el mismo efecto */
+const aprobDe = (c, n) => { const t = tablaVigente(c), a = dec(c, n); return !!(t && a && a.version === t.version && a.estado === 'ACEPTADA'); };
+const aprobCli = c => aprobDe(c, 'aprobcli');
+const aceptada = c => aprobDe(c, 'aceptacion') || aprobCli(c);
 const config = c => Object.assign({}, VT.CONFIG_DEF, c.config || {});
 const segListo = c => (dec(c, 'polizas') || {}).estado === 'LISTO';
 const gpsOk = c => (dec(c, 'gps') || {}).instalado === true;
@@ -289,18 +290,18 @@ def('B08', {fase: 'B', rol: 'CREDITO', nombre: 'Análisis y decisión de crédit
 /* C · Seguros y tabla oficial: Administración cotiza los seguros y carga los montos definitivos */
 def('C05', {fase: 'C', rol: 'ADMIN', nombre: 'Cotizar los seguros y cargar los montos definitivos en la tabla',
   deps: c => [!aprobado(c) && F('Crédito aprobado', 'CREDITO'), !conVeh(c) && F('Vehículo vinculado', 'ALIADO')].filter(Boolean),
-  est: c => { const t = tablaVigente(c); if (!t) return null; if (['aceptacion', 'aprobcli'].some(n => { const a = dec(c, n); return a && a.estado === 'RECHAZADA' && a.version === t.version; })) return 'OBSERVADA'; return 'COMPLETADA'; }});
+  est: c => { const t = tablaVigente(c); if (!t) return null; if (!aceptada(c) && ['aceptacion', 'aprobcli'].some(n => { const a = dec(c, n); return a && a.estado === 'RECHAZADA' && a.version === t.version; })) return 'OBSERVADA'; return 'COMPLETADA'; }});
 def('C06', {fase: 'C', rol: 'ALIADO', nombre: 'Aprobación final',
   deps: c => tablaVigente(c) ? [] : [F('Tabla oficial con los seguros definitivos', 'ADMIN')],
   est: c => aceptada(c) ? 'COMPLETADA' : null});
 def('C06C', {fase: 'C', rol: 'CLIENTE', nombre: 'Aprobación final',
   deps: c => tablaVigente(c) ? [] : [F('Tabla oficial con los seguros definitivos', 'ADMIN')],
-  est: c => { const t = tablaVigente(c), a = dec(c, 'aprobcli'); if (aprobCli(c)) return 'COMPLETADA'; return t && a && a.version === t.version && a.estado === 'RECHAZADA' ? 'OBSERVADA' : null; }});
+  est: c => { const t = tablaVigente(c), a = dec(c, 'aprobcli'); if (aceptada(c)) return 'COMPLETADA'; return t && a && a.version === t.version && a.estado === 'RECHAZADA' ? 'OBSERVADA' : null; }});
 
 /* D · Inicial y documentación de la venta */
 const origenFalta = c => { const o = (c.exp.inicial || {}).origen; if (o === 'por_definir' || !o) return [F('Origen del pago de la inicial', 'ALIADO')]; if (o === 'tercero' && (dec(c, 'tercero') || {}).estado !== 'VALIDADO') return [F('Validación del tercero pagador', 'CREDITO')]; return []; };
 def('D01', {fase: 'D', rol: 'ALIADO', nombre: c => receptor(c) === 'LLEVATELO' ? 'Pagar la inicial a Llévatelo y reportar el pago' : 'Confirmar que recibiste el pago de la inicial',
-  deps: c => [!tablaVigente(c) && F('Tabla oficial', 'ADMIN'), tablaVigente(c) && !aceptada(c) && F('Tabla confirmada con el cliente', 'ALIADO')].filter(Boolean).concat(origenFalta(c)),
+  deps: c => [!tablaVigente(c) && F('Tabla oficial', 'ADMIN'), tablaVigente(c) && !aceptada(c) && F('Aprobación final del concesionario o del cliente', 'ALIADO')].filter(Boolean).concat(origenFalta(c)),
   est: c => inicialOk(c) ? 'COMPLETADA' : receptor(c) === 'LLEVATELO' && pagosDe(c, 'INICIAL').some(p => p.estado === 'REPORTADO') ? 'COMPLETADA' : pagosDe(c, 'INICIAL').some(p => p.estado === 'OBSERVADO') ? 'OBSERVADA' : null});
 def('D01V', {fase: 'D', rol: 'ADMIN', nombre: 'Confirmar la inicial recibida en la cuenta de Llévatelo', aplica: c => receptor(c) === 'LLEVATELO',
   deps: c => pagosDe(c, 'INICIAL').some(p => p.estado === 'REPORTADO' || p.estado === 'VALIDADO') ? [] : [F('Pago de la inicial reportado', 'ALIADO')],
@@ -323,7 +324,7 @@ def('F04', {fase: 'E', rol: 'ALIADO', nombre: 'Confirmar que recibiste el pago d
   est: c => { const x = dec(c, 'liqacuse') || {}; return x.estado === 'RECIBIDO' ? 'COMPLETADA' : x.estado === 'DISCREPANCIA' ? 'OBSERVADA' : null; }});
 def('G02', {fase: 'E', rol: 'LEGAL', nombre: 'Elaborar el contrato y cargarlo', deps: trasVenta,
   est: c => (legal(c).contrato || {}).estado === 'LISTO' && VT.docCargado(c, 'CONTRATO') ? 'COMPLETADA' : null});
-def('G06', {fase: 'E', rol: 'LEGAL', nombre: 'Coordinar la notaría y cargar fecha, hora y firmante', deps: c => (trasVenta(c) || []).concat(aprobCli(c) ? [] : [F('Aprobación final del cliente', 'CLIENTE')]),
+def('G06', {fase: 'E', rol: 'LEGAL', nombre: 'Coordinar la notaría y cargar fecha, hora y firmante', deps: trasVenta,
   est: c => { const ci = legal(c).cita || {}; return ci.fecha && ci.hora && (ci.firmante || {}).nombre ? 'COMPLETADA' : null; }});
 def('E06', {fase: 'E', rol: 'OPERACIONES', nombre: 'Instalar el GPS', deps: trasVenta,
   est: c => gpsOk(c) ? 'COMPLETADA' : (dec(c, 'gps') || {}).incidencia ? 'OBSERVADA' : null});
