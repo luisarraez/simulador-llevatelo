@@ -660,7 +660,8 @@ VT.sincronizar = async id => {
     /* fecha y hora de la firma: al concesionario (avisa al comprador y al vendedor), a Operaciones y al firmante de Llévatelo */
     const cita = legal(c2).cita; if (cita && cita.fecha) { for (const r of ['ALIADO', 'OPERACIONES']) await VT.avisar(c2, 'FIRMA_AGENDADA', r, 'G06C_' + (cita.v || 1)); if ((cita.firmante || {}).email) await VT.avisar(c2, 'FIRMANTE_FIRMA', 'FIRMANTE', 'G06F_' + (cita.v || 1)); }
     if (dec(c2, 'cobranza')) await VT.avisar(c2, 'COBRANZA_TRASPASO', 'COBRANZA', 'H05C_1');
-    if (!c2.parcial) await VT.expRef(id).set({resumen: Object.assign(res, {ciclos, credito: k.estado || ''}), actualizado: nowIso()}, {merge: true});
+    /* el resumen se reemplaza completo (mergeFields), para que no queden tareas que ya no aplican */
+    if (!c2.parcial) await VT.expRef(id).set({resumen: Object.assign(res, {ciclos, credito: k.estado || ''}), actualizado: nowIso()}, {mergeFields: ['resumen', 'actualizado']});
     return c2;
   })();
   VT._sync[id] = run; try { return await run; } finally { delete VT._sync[id]; }
