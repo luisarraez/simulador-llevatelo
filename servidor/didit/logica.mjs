@@ -27,7 +27,8 @@ export async function leerSesiones(key, { fetchImpl = fetch, dias = 120, max = 2
   let url = `https://verification.didit.me/v3/sessions/?session_kind=user&limit=100&date_from=${desde}`; const out = [];
   while (url && out.length < max) {
     const r = await fetchImpl(url, { headers: { 'x-api-key': String(key).trim(), accept: 'application/json' } });
-    if (!r.ok) throw new Error('Didit respondió HTTP ' + r.status);
+    if (!r.ok) { const k = String(key).trim(); /* diagnóstico sin exponer la clave: solo el prefijo público y el largo */
+      throw new Error('Didit respondió HTTP ' + r.status + ' (clave ' + (k.startsWith('sk_live_') ? 'sk_live_' : k.startsWith('sk_test_') ? 'sk_test_' : 'sin prefijo') + ', ' + k.length + ' caracteres)'); }
     const j = await r.json(); (j.results || []).forEach(x => out.push(x)); url = j.next || null;
   }
   return out;
