@@ -272,9 +272,11 @@ def('B04', {fase: 'B', rol: 'CLIENTE', nombre: 'Firmar declaraciones juradas',
 /* cuenta aprobada del concesionario donde Llévatelo le paga el saldo del vehículo (lo que no cubre la inicial, que recibe el concesionario) */
 def('B05', {fase: 'B', rol: 'ALIADO', nombre: 'Elegir la cuenta donde Llévatelo te pagará el saldo del vehículo',
   est: c => c.exp.metodoPago && c.exp.metodoPago.cuenta ? 'COMPLETADA' : null});
-def('B06U', {fase: 'D', rol: 'ALIADO', nombre: 'Persona que recibe al instalador del GPS y ciudad de firma', aplica: c => conVeh(c),
+/* datos y documentos del vehículo: se piden en el trámite para firma, después de la aprobación final */
+const trasAprobFinal = c => aceptada(c) ? [] : [F('Aprobación final del concesionario o del cliente', 'ALIADO')];
+def('B06U', {fase: 'D', rol: 'ALIADO', nombre: 'Persona que recibe al instalador del GPS y ciudad de firma', aplica: c => conVeh(c), deps: trasAprobFinal,
   est: c => ubicOk(c) ? 'COMPLETADA' : null});
-def('B06V', {fase: 'D', rol: 'ALIADO', nombre: 'Datos de quien sale en el título (correo y teléfono)', aplica: c => conVeh(c),
+def('B06V', {fase: 'D', rol: 'ALIADO', nombre: 'Datos de quien sale en el título (correo y teléfono)', aplica: c => conVeh(c), deps: trasAprobFinal,
   est: c => { const v = vend(c); return v.tipo && v.nombre && v.email && v.telefono ? 'COMPLETADA' : null; }});
 def('B07', {fase: 'B', rol: 'ALIADO', nombre: 'Enviar la solicitud a análisis de crédito',
   deps: c => { const cf = config(c), f = faltaRegistro(c);
@@ -359,8 +361,9 @@ const tareasDoc = c => { const out = [];
   VT.reqs(c, d => d.grupo !== 'proceso').forEach(d => {
     const e = VT.docEstado(c, d.tipo);
     const fase = d.grupo === 'vehiculo' || d.grupo === 'vendedor' ? 'D' : 'B';
-    out.push({code: 'B03.' + d.tipo, fase, rol: 'ALIADO', nombre: 'Cargar: ' + d.nombre, doc: d.tipo, solicita: d.solicita,
-      estado: e === 'FALTANTE' ? 'PENDIENTE' : e === 'OBSERVADO' ? 'OBSERVADA' : 'COMPLETADA', motivo: e === 'OBSERVADO' ? ((c.docs[d.tipo] || {}).obs || '') : ''});
+    const espera = fase === 'D' && e === 'FALTANTE' && !aceptada(c);
+    out.push({code: 'B03.' + d.tipo, fase, rol: 'ALIADO', nombre: 'Cargar: ' + d.nombre, doc: d.tipo, solicita: d.solicita, faltan: espera ? [F('Aprobación final del concesionario o del cliente', 'ALIADO')] : [],
+      estado: espera ? 'BLOQUEADA' : e === 'FALTANTE' ? 'PENDIENTE' : e === 'OBSERVADO' ? 'OBSERVADA' : 'COMPLETADA', motivo: e === 'OBSERVADO' ? ((c.docs[d.tipo] || {}).obs || '') : ''});
     /* las revisiones de Crédito ocurren dentro de B08; las demás áreas tienen su tarea de revisión */
     if (d.rev && d.rev !== 'CREDITO' && e !== 'FALTANTE')
       out.push({code: 'R.' + d.tipo, fase: d.grupo === 'vehiculo' || d.grupo === 'vendedor' ? 'D' : 'B', rol: d.rev, nombre: 'Revisar: ' + d.nombre, doc: d.tipo,
