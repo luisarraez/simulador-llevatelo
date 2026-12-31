@@ -2066,14 +2066,25 @@ async function onUser(u){
   if(em===SUPER){try{const d=await pref.get();if(!d.exists)await pref.set({email:em,nombre:u.displayName||'Luis Arráez',modulos:MODS.map(m=>m[0]),superadmin:true,activo:true,actualizadoPor:em,actualizado:nowIso()})}catch(x){return gate('error','No se pudo preparar tu perfil. Revisa que las reglas de seguridad estén publicadas en Firebase.')}}
   perfilUnsub=pref.onSnapshot(async d=>{
     if(!d.exists){try{await fs.collection(PFX+'solicitudes').doc(em).set({email:em,nombre:u.displayName||em,creado:nowIso()})}catch(x){}return gate('wait')}
-    const p=d.data();if(!p.activo)return gate('off');
+    onUser._re=0;const p=d.data();if(!p.activo)return gate('off');
     S.me=p;S.uid=em;S.super=!EXCEP[em]&&(em===SUPER||!!p.superadmin);
     S.mods=S.super?MODS.map(m=>m[0]):MODS.map(m=>m[0]).filter(m=>(p.modulos||[]).includes(m)&&(!EXCEP[em]||EXCEP[em].includes(m)));
     if(!S.mods.length)return gate('wait');
     S.canEdit=S.mods.includes('admin');S.canWrite=S.mods.includes('cobranza')||S.mods.includes('admin');
     if(!S.devOk){vigilarEquipo(em);return}
     entrar();
-  },err=>gate('error','No tienes permiso para leer tu perfil. Revisa las reglas de seguridad de Firebase.'));
+  },async err=>{
+    // Permiso negado al leer el propio perfil: casi siempre es una credencial vieja (correo recién verificado) o la
+    // verificación de seguridad del navegador (App Check). Se renueva todo y se reintenta una vez antes de mostrar el error.
+    if(perfilUnsub){perfilUnsub();perfilUnsub=null}
+    if(err&&err.code==='permission-denied'&&!onUser._re){onUser._re=1;
+      try{await u.reload()}catch(x){}try{await u.getIdToken(true)}catch(x){}
+      try{if(firebase.appCheck)await firebase.appCheck().getToken(true)}catch(x){}
+      return onUser(auth.currentUser||u)}
+    let ac=true;try{if(firebase.appCheck)await firebase.appCheck().getToken(false)}catch(x){ac=false}
+    gate('error',!ac?'La verificación de seguridad de este navegador no respondió. Recarga la página; si sigue igual, entra desde Chrome o desactiva el bloqueador de contenido para este sitio.'
+      :err&&err.code==='permission-denied'?'No se pudo leer tu perfil. Cierra sesión y vuelve a entrar; si sigue igual, avísale a un superadministrador.'
+      :'No se pudo conectar con la base de datos. Revisa tu conexión y recarga la página.')});
 }
 auth.onAuthStateChanged(onUser);
 /* ---- módulo Equipo (superadministradores) ---- */
