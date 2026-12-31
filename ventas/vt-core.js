@@ -37,7 +37,7 @@ VT.rolesDeMods = mods => [...new Set((mods || []).flatMap(m => VT.MOD_ROLES[m] |
    rev: rol que valida (null = basta la presencia del soporte). aplica(c): si el requisito aplica al expediente. */
 const D = (tipo, nombre, o) => Object.assign({tipo, nombre, parte: 'COMPRADOR', solicita: 'Llévatelo', rev: null, vence: false, multi: false, grupo: 'comprador', aplica: () => true, vis: ['ALIADO']}, o);
 const nat = c => (c.exp.tipo || 'natural') === 'natural', jur = c => c.exp.tipo === 'juridica';
-const comp = c => c.exp.comprador || {}, vend = c => c.exp.vendedor || {}, cond = c => (c.exp.veh || {}).condicion;
+const comp = c => c.exp.comprador || {}, vend = c => c.exp.vendedor || {}, cond = c => (c.exp.veh || {}).condicion || {usado: 'USADO', nuevo: 'NUEVO', nuevo_cb: 'NUEVO'}[(c.exp.financiamiento || {}).cond];
 /* edad cumplida a hoy (hora de Venezuela) */
 VT.edad = f => { const m = String(f || '').match(/^(\d{4})-(\d\d)-(\d\d)/); if (!m) return null; const h = VT.hoyVE().split('-').map(Number); let e = h[0] - +m[1]; if (h[1] < +m[2] || (h[1] === +m[2] && h[2] < +m[3])) e--; return e; };
 /* de 18 a 21 años la solicitud lleva fiador (misma regla de la plataforma de clientes) */
@@ -182,7 +182,8 @@ const credito = c => dec(c, 'credito') || {};
 /* Crédito puede aprobar, aprobar con condiciones, pedir más documentación (observar) o rechazar */
 VT.APROBADOS = ['APROBADO', 'APROBADO_COND'];
 const aprobado = c => VT.APROBADOS.includes(credito(c).estado);
-const conVeh = c => !!(c.exp.vehId && (c.exp.veh || {}).condicion);
+/* el vehículo queda definido por el financiamiento armado en la calculadora (o, si se vinculó, por el del inventario) */
+const conVeh = c => !!((c.exp.vehId && (c.exp.veh || {}).condicion) || (+(c.exp.financiamiento || {}).precio > 0 && (c.exp.financiamiento || {}).cond));
 const inicialOk = c => (dec(c, 'inicial') || {}).estado === 'CONFIRMADA';
 const usado = c => cond(c) === 'USADO';
 /* la ubicación (dirección y Google Maps) es la del concesionario, registrada en su cuenta maestra; en la venta solo va quién recibe al instalador del GPS */
@@ -232,7 +233,7 @@ const tugrueroOk = c => ((dec(c, 'servicios') || {}).tugruero || {}).estado === 
 const entregaOk = c => !!dec(c, 'entrega');
 /* documentación de la venta que carga el concesionario después de recibir la inicial */
 VT.faltanVenta = c => { const f = [];
-  if (!conVeh(c)) return [F('Vehículo vinculado', 'ALIADO')];
+  if (!conVeh(c)) return [F('Financiamiento solicitado (calculadora)', 'ALIADO')];
   VT.reqs(c, d => d.grupo === 'vehiculo' || d.grupo === 'vendedor').forEach(d => { if (!VT.docCargado(c, d.tipo)) f.push(F(d.nombre, 'ALIADO')); });
   const v = vend(c); if (!(v.nombre && v.email && v.telefono)) f.push(F('Correo y teléfono de quien sale en el título', 'ALIADO'));
   const u = c.exp.ubicacion || {}; if (!(c.exp.orgUbic || {}).maps) f.push(F('Ubicación de Google Maps en «Mi concesionario» (cuenta maestra)', 'ALIADO'));
@@ -271,8 +272,6 @@ def('B04', {fase: 'B', rol: 'CLIENTE', nombre: 'Firmar declaraciones juradas',
 /* cuenta aprobada del concesionario donde Llévatelo le paga el saldo del vehículo (lo que no cubre la inicial, que recibe el concesionario) */
 def('B05', {fase: 'B', rol: 'ALIADO', nombre: 'Elegir la cuenta donde Llévatelo te pagará el saldo del vehículo',
   est: c => c.exp.metodoPago && c.exp.metodoPago.cuenta ? 'COMPLETADA' : null});
-def('B06', {fase: 'B', rol: 'ALIADO', nombre: 'Vincular vehículo del inventario', opcional: true,
-  est: c => conVeh(c) ? 'COMPLETADA' : null});
 def('B06U', {fase: 'D', rol: 'ALIADO', nombre: 'Persona que recibe al instalador del GPS y ciudad de firma', aplica: c => conVeh(c),
   est: c => ubicOk(c) ? 'COMPLETADA' : null});
 def('B06V', {fase: 'D', rol: 'ALIADO', nombre: 'Datos de quien sale en el título (correo y teléfono)', aplica: c => conVeh(c),
@@ -290,7 +289,7 @@ def('B08', {fase: 'B', rol: 'CREDITO', nombre: 'Análisis y decisión de crédit
 
 /* C · Seguros y tabla oficial: Administración cotiza los seguros y carga los montos definitivos */
 def('C05', {fase: 'C', rol: 'ADMIN', nombre: 'Cotizar los seguros y cargar los montos definitivos en la tabla',
-  deps: c => [!aprobado(c) && F('Crédito aprobado', 'CREDITO'), !conVeh(c) && F('Vehículo vinculado', 'ALIADO')].filter(Boolean),
+  deps: c => [!aprobado(c) && F('Crédito aprobado', 'CREDITO'), !conVeh(c) && F('Financiamiento solicitado (calculadora)', 'ALIADO')].filter(Boolean),
   est: c => { const t = tablaVigente(c); if (!t) return null; if (!aceptada(c) && ['aceptacion', 'aprobcli'].some(n => { const a = dec(c, n); return a && a.estado === 'RECHAZADA' && a.version === t.version; })) return 'OBSERVADA'; return 'COMPLETADA'; }});
 def('C06', {fase: 'C', rol: 'ALIADO', nombre: 'Aprobación final',
   deps: c => tablaVigente(c) ? [] : [F('Tabla oficial con los seguros definitivos', 'ADMIN')],
