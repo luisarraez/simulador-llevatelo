@@ -22,7 +22,10 @@ const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\
 const mismoNombre = (a, b) => { const x = norm(a).split(' ').filter(w => w.length > 1), y = new Set(norm(b).split(' ').filter(w => w.length > 1));
   if (x.length < 2 || !y.size) return false; const comunes = x.filter(w => y.has(w)).length; return comunes >= Math.min(3, x.length, y.size) && comunes >= 2; };
 
+/* las claves nuevas de Didit empiezan con sk_live_ seguido de 43 caracteres; si al copiarla quedó sin el prefijo, se le agrega */
+export const normalizarClave = key => { const k = String(key || '').trim(); return /^[A-Za-z0-9_-]{43}$/.test(k) && !/^sk_(live|test)_/.test(k) ? 'sk_live_' + k : k; };
 export async function leerSesiones(key, { fetchImpl = fetch, dias = 120, max = 2000 } = {}) {
+  key = normalizarClave(key);
   const desde = new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10);
   let url = `https://verification.didit.me/v3/sessions/?session_kind=user&limit=100&date_from=${desde}`; const out = [];
   while (url && out.length < max) {
