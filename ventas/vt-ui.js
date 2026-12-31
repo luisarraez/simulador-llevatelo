@@ -175,10 +175,16 @@ function vistaExp() {
   if (esAse() && !tabs.some(x => x[0] === S.tabE)) S.tabE = 'proc';
   if (S.modo === 'interno') tabs.push(['hist', 'Historial'], ['com', 'Avisos']);
   const fases = FASES_ORDEN.map(f => { const ts = Object.values(Rr).filter(t => t.fase === f && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.')); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f, n: ts.length, ok}; });
-  const head = `<div class="vthead"><button class="vtback" data-vtv="${S.modo === 'cliente' ? 'exps' : 'exps'}">${ico.back}<span>${S.modo === 'aliado' ? 'Mis ventas' : 'Expedientes'}</span></button>
-    <div class="vtht"><span class="vtcid">${esc(c.id)}</span><h2>${esc(nombreCli(e))}</h2><p>${esc(nombreVeh(e))}${S.modo !== 'aliado' ? ' · ' + esc((e.org || {}).nombre || '') : ''}</p></div>
-    <div class="vthe">${chip(est, VT.ESTADOS[est])}${S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN')) && est !== 'CANCELADA' && !VT.dec(c, 'entrega') ? '<button class="vtb o sm" data-vtcancel>Cancelar venta</button>' : ''}</div></div>
-    <ol class="vtfases">${fases.map(x => `<li class="${x.n && x.ok === x.n ? 'ok' : x.ok ? 'mid' : ''}"><b>${esc(VT.FASES[x.f])}</b><span>${x.ok}/${x.n}</span><i style="--p:${x.n ? Math.round(x.ok / x.n * 100) : 0}%"></i></li>`).join('')}</ol>
+  // Etapa actual: la primera fase con tareas pendientes
+  const cur = (fases.find(x => x.n && x.ok < x.n) || {}).f;
+  const fecha = e.creado ? ' · Creada el ' + dmy(String(e.creado).slice(0, 10)) : '';
+  const veh = (e.veh || {}).marca ? nombreVeh(e) : 'Vehículo por asignar';
+  const volver = S.modo === 'aliado' ? 'Mis solicitudes' : 'Expedientes';
+  const head = `<nav class="vtcrumb" aria-label="Ruta"><button type="button" data-vtv="exps">${ico.back}<span>${volver}</span></button><span aria-hidden="true">/</span><span aria-current="page">${esc(c.id)}</span></nav>
+    <div class="vthead"><div class="vtht"><span class="vtcid">Expediente ${esc(c.id)}</span><h2>${esc(nombreCli(e))}</h2><p>${esc(veh)}${S.modo !== 'aliado' ? ' · ' + esc((e.org || {}).nombre || '') : ''}${esc(fecha)}</p></div>
+    <div class="vthe"><div class="vtest"><span>Estado</span>${chip(est, VT.ESTADOS[est])}</div>${S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN')) && est !== 'CANCELADA' && !VT.dec(c, 'entrega') ? '<button class="vtb o sm" data-vtcancel>Cancelar venta</button>' : ''}</div></div>
+    <ol class="vtstep" aria-label="Etapas del proceso">${fases.map((x, i) => { const done = x.n && x.ok === x.n, now = x.f === cur;
+      return `<li class="${done ? 'done' : now ? 'cur' : ''}"${now ? ' aria-current="step"' : ''}><span class="vtsn" aria-hidden="true">${done ? '✓' : i + 1}</span><div><b>${esc(VT.FASES[x.f])}</b><small>${done ? 'Completada' : x.n ? x.ok + ' de ' + x.n + ' tareas' : 'Sin tareas'}</small><i style="--p:${x.n ? Math.round(x.ok / x.n * 100) : 0}%"></i></div></li>`; }).join('')}</ol>
     ${c.parcial && S.modo === 'interno' ? nota('Parte del expediente no se pudo leer. Revisa que las reglas de seguridad estén publicadas.', 'warn') : ''}
     <div class="vttabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${S.tabE === k}" data-vttab="${k}">${t}</button>`).join('')}</div>`;
   let b = '';
