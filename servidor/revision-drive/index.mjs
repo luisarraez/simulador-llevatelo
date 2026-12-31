@@ -6,7 +6,7 @@ import { revisar } from './revision.mjs';
 
 // 'preview' no toca créditos ni pagos. 'live' aplica los cambios.
 const MODO = 'live';
-const SCOPES = ['datastore', 'spreadsheets.readonly', 'cloud-platform'].map(s => 'https://www.googleapis.com/auth/' + s).join(',');
+const SCOPES = ['datastore', 'spreadsheets', 'cloud-platform'].map(s => 'https://www.googleapis.com/auth/' + s).join(',');
 
 async function token() {
   const r = await fetch('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token?scopes=' + encodeURIComponent(SCOPES), { headers: { 'Metadata-Flavor': 'Google' } });

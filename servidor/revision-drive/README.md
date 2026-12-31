@@ -10,9 +10,11 @@ Lee la hoja contable de Llévatelo (Google Sheets) y la refleja en el Centro de 
 - No usa claves guardadas: corre como la cuenta de servicio `revision-drive@llevatelo-aliados.iam.gserviceaccount.com`.
 - Permisos de esa cuenta:
   - rol "Usuario de Cloud Datastore" en el proyecto;
-  - lector de la hoja contable.
+  - lector de la hoja contable;
+  - editor de la hoja de datos de clientes del equipo.
 - La configuración no está en este repositorio, que es público. Vive en Firestore, en `cyc_tec/config`:
   - `hoja`: id de la hoja;
+  - `hojaEquipo`: id de la hoja de datos de clientes del equipo;
   - `baseVegas`: línea base por crédito;
   - `cuentas`: `{ "nombre en la plataforma": "patrón en CAJA Y BANCO" }`.
 
@@ -39,6 +41,10 @@ También copia a `alq_config/partidas` las filas con acción `ALQUILER` de RESUL
    - montos distintos entre la hoja y lo reportado por cobranza;
    - deuda que no cuadra;
    - pagos de más de $20.000.
+
+## Hoja del equipo
+
+En modo `live`, los créditos que no estén en la hoja de datos de clientes se agregan solos debajo de la última fila, en "Datos por cliente" y en "Valores en la plataforma" (`equipo.mjs`). Nunca se toca una fila con datos, salvo el monto financiado de un crédito sin plan cuando cambia en contabilidad y nadie lo editó.
 
 ## Seguridad
 

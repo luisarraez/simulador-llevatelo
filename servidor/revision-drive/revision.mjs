@@ -9,6 +9,7 @@
 //
 // El repositorio es público: este programa NUNCA imprime datos de clientes ni montos en el registro, solo conteos.
 import { leerDrive, planificar } from './logica.mjs';
+import { filasEquipo, T1, T2 } from './equipo.mjs';
 // Usa globalThis.ALQC (alquiler/alq-core.js), que carga quien llama: lectura de la flota desde el balance.
 
 let TOKEN = '';
@@ -120,6 +121,19 @@ export async function revisar({ token, modo, cfg = null }) {
     flota += `, ${part.length} partidas de alquiler`;
   } catch (e) { flota = 'no se pudo actualizar (' + e.message + ')'; fallo = 'La flota de alquiler no se pudo actualizar'; }
 
+  // Hoja de datos de clientes del equipo: agrega los créditos que falten. Si falla, no afecta lo anterior.
+  let equipo = 'sin configurar';
+  if (MODO === 'live' && cfg.hojaEquipo) {
+    try {
+      const H = `https://sheets.googleapis.com/v4/spreadsheets/${cfg.hojaEquipo}`, q = h => 'ranges=' + encodeURIComponent(`'${h}'!A6:T500`);
+      const [vr, actuales] = await Promise.all([api(`${H}/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&${q(T1)}&${q(T2)}`), coleccion('cyc_creditos')]);
+      const [f1, f2] = vr.valueRanges.map(x => x.values || []);
+      const { datos, nuevos } = filasEquipo({ creditos: actuales, f1, f2, saldos: plan.saldosNuevos, hoy: hoyVE() });
+      if (datos.length) await api(`${H}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: datos }) });
+      equipo = `${nuevos.length} clientes agregados`;
+    } catch (e) { equipo = 'no se pudo actualizar (' + e.message + ')'; fallo = 'La hoja del equipo no se pudo actualizar'; }
+  }
+
   // Vista previa / bitácora para el Centro de Gestión (módulo Tecnología). Se reemplaza en cada ejecución.
   const lim = (l, n = 60) => l.slice(0, n);
   await escribir('cyc_tec/revision_drive', {
@@ -139,6 +153,7 @@ export async function revisar({ token, modo, cfg = null }) {
   console.log(`Leídos: ${creditos.length} créditos, ${pagos.length} pagos, ${Object.keys(hojas).length} pestañas de la hoja contable`);
   console.log(`Plan: ${plan.creditosNuevos.length} créditos nuevos, ${plan.pagosNuevos.length} pagos nuevos, ${plan.marcar.length} por marcar, ${plan.resumen.cuentas} cuentas, ${plan.incongruencias.length} incongruencias, ${plan.avisos.length} avisos`);
   console.log(`Flota de alquiler: ${flota}`);
+  console.log(`Hoja del equipo: ${equipo}`);
   if (MODO === 'live') console.log(`Aplicados: ${aplicados.creditos} créditos, ${aplicados.pagos} pagos, ${aplicados.marcados} marcados, ${aplicados.cuentas} cuentas, ${aplicados.errores.length} errores`);
   if (aplicados.errores.length) fallo = `${aplicados.errores.length} cambios no se pudieron aplicar`;
   if (fallo) throw new Error(fallo);
