@@ -29,3 +29,58 @@ export function filasEquipo({ creditos, f1, f2, saldos = [], hoy }) {
   }
   return { datos, nuevos };
 }
+
+// ---------- Lo que el equipo escribe en la hoja → ficha del crédito en el Centro de Gestión ----------
+export const numero = v => {
+  if (typeof v === 'number') return v;
+  let s = t(v).replace(/[^\d.,-]/g, ''); if (!/\d/.test(s)) return NaN;
+  const p = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
+  // el último separador es decimal si le siguen 1 o 2 cifras; si le siguen 3, es de miles
+  return p >= 0 && /^\d{1,2}$/.test(s.slice(p + 1)) ? +(s.slice(0, p).replace(/[.,]/g, '') + '.' + s.slice(p + 1)) : +s.replace(/[.,]/g, '');
+};
+const entre = (a, b, ent) => v => { const n = numero(v); return isFinite(n) && n >= a && n <= b && (!ent || Number.isInteger(n)) ? n : null; };
+const texto = v => t(v).replace(/\s+/g, ' ').slice(0, 300) || null;
+const tel = v => t(v).replace(/\D/g, '').length >= 7 ? texto(v) : null;
+const nacio = v => {
+  const m = t(v).match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/); if (!m) return null;
+  const iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`, d = new Date(iso + 'T12:00:00Z');
+  return !isNaN(d) && d.toISOString().slice(0, 10) === iso && +m[3] > 1900 && d < new Date() ? iso : null;
+};
+// columna (0 = A), campo del crédito, nombre visible, lectura (null = no válido), numérica
+const CAMPOS = [
+  [2, 'placa', 'Placa', v => { const p = t(v).toUpperCase().replace(/[\s-]/g, ''); return /^[A-Z0-9]{5,8}$/.test(p) ? p : null; }],
+  [4, 'cedula', 'Cédula', v => { const d = t(v).replace(/\D/g, ''); return d.length >= 5 && d.length <= 10 ? d : null; }],
+  [5, 'nacimiento', 'Fecha de nacimiento', nacio],
+  [6, 'telefono', 'Teléfono del cliente', tel],
+  [7, 'correo', 'Correo', v => { const c = t(v).toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c) ? c : null; }],
+  [8, 'telefono2', 'Teléfono alternativo', tel],
+  [9, 'direccion', 'Dirección', texto], [10, 'cuentaPago', 'Cuenta habilitada para el pago', texto], [11, 'asesor', 'Asesor comercial', texto],
+  [12, 'aprobo', 'Aprobación de Riesgo', texto], [13, 'analista', 'Analista de cobranza', texto],
+  [14, 'tasa', 'Tasa anual', entre(0, 100), true], [15, 'plazo', 'Plazo', entre(1, 120, true), true], [16, 'financiado', 'Monto financiado', entre(1, 1e6), true]
+];
+const letra = c => String.fromCharCode(65 + c);
+
+// f1, f2: filas como se ven en la hoja. La pestaña "Valores en la plataforma" dice qué estaba cargado: solo cuenta lo que cambió.
+// Una celda vacía nunca borra nada. La cuota no se cambia desde la hoja.
+export function cambiosEquipo({ creditos, f1, f2, momento }) {
+  const cambios = [], avisos = [], ids = new Set(creditos.map(c => c.id));
+  f1.forEach((f, i) => {
+    const id = t((f || [])[0]), j = f2.findIndex(x => t((x || [])[0]) === id);
+    if (!id || !ids.has(id) || j < 0 || f1.findIndex(x => t((x || [])[0]) === id) !== i) return;
+    const datos = {}, celdas = [], registro = [], cargados = [], malos = [], doc = `cyc_creditos/${id}`;
+    for (const [c, campo, nombre, lee, esNum] of CAMPOS) {
+      const v = t(f[c]), antes = t(f2[j][c]); if (!v || v === antes) continue;
+      const n = lee(v); if (n === null) { malos.push(nombre); continue; }
+      if (antes && lee(antes) === n) continue;
+      datos[campo] = n; cargados.push(nombre.toLowerCase());
+      celdas.push({ range: `'${T2}'!${letra(c)}${INI + j}`, values: [[esNum ? n : v]] });
+      registro.push([momento, id, t(f[1]), nombre, antes, esNum ? n : v, doc]);
+    }
+    const q = t(f[17]), q0 = t(f2[j][17]); const cuota = q && q !== q0 && numero(q) !== numero(q0);
+    const nota = [cargados.length && `Cargado ${momento.slice(0, 5)} ${momento.slice(-5)}: ${cargados.join(', ')}`, malos.length && `Revisar, no se cargó: ${malos.join(', ')}`, cuota && 'La cuota no se cambia desde la hoja'].filter(Boolean).join('. ');
+    if (cargados.length) cambios.push({ id, datos, celdas: celdas.concat({ range: `'${T1}'!T${INI + i}`, values: [[nota]] }), registro });
+    // el aviso se escribe una sola vez, no cada hora
+    else if (nota && !t(f[19]).includes(nota)) avisos.push({ range: `'${T1}'!T${INI + i}`, values: [[nota]] });
+  });
+  return { cambios, avisos };
+}

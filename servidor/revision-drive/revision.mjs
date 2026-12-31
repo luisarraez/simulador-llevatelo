@@ -9,7 +9,7 @@
 //
 // El repositorio es público: este programa NUNCA imprime datos de clientes ni montos en el registro, solo conteos.
 import { leerDrive, planificar } from './logica.mjs';
-import { filasEquipo, T1, T2 } from './equipo.mjs';
+import { filasEquipo, cambiosEquipo, T1, T2 } from './equipo.mjs';
 // Usa globalThis.ALQC (alquiler/alq-core.js), que carga quien llama: lectura de la flota desde el balance.
 
 let TOKEN = '';
@@ -131,6 +131,17 @@ export async function revisar({ token, modo, cfg = null }) {
       const { datos, nuevos } = filasEquipo({ creditos: actuales, f1, f2, saldos: plan.saldosNuevos, hoy: hoyVE() });
       if (datos.length) await api(`${H}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: datos }) });
       equipo = `${nuevos.length} clientes agregados`;
+      // Datos que escribió el equipo → ficha del crédito. Primero la plataforma; la hoja se marca solo si se guardó.
+      const vf = await api(`${H}/values:batchGet?${q(T1)}&${q(T2)}`), [g1, g2] = vf.valueRanges.map(x => x.values || []);
+      const ve = new Date(Date.now() - 4 * 3600e3).toISOString(), momento = `${ve.slice(8, 10)}/${ve.slice(5, 7)}/${ve.slice(0, 4)} ${ve.slice(11, 16)}`;
+      const { cambios, avisos } = cambiosEquipo({ creditos: actuales, f1: g1, f2: g2, momento });
+      const escritas = [], registro = []; let malas = 0;
+      for (const c of cambios) { try { await escribir(`cyc_creditos/${c.id}`, c.datos); escritas.push(...c.celdas); registro.push(...c.registro); } catch (e) { malas++; } }
+      const marcas = escritas.concat(avisos);
+      if (marcas.length) await api(`${H}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: marcas }) });
+      if (registro.length) await api(`${H}/values/${encodeURIComponent("'Registro de cargas'!A1:G1")}:append?valueInputOption=RAW&insertDataOption=OVERWRITE`, { method: 'POST', body: JSON.stringify({ values: registro }) });
+      equipo += `, ${registro.length} datos cargados de ${cambios.length - malas} clientes`;
+      if (malas) { equipo += `, ${malas} con error`; fallo = 'Hubo datos de la hoja del equipo que no se pudieron guardar'; }
     } catch (e) { equipo = 'no se pudo actualizar (' + e.message + ')'; fallo = 'La hoja del equipo no se pudo actualizar'; }
   }
 

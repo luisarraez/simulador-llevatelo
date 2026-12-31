@@ -46,6 +46,8 @@ También copia a `alq_config/partidas` las filas con acción `ALQUILER` de RESUL
 
 En modo `live`, los créditos que no estén en la hoja de datos de clientes se agregan solos debajo de la última fila, en "Datos por cliente" y en "Valores en la plataforma" (`equipo.mjs`). Nunca se toca una fila con datos, salvo el monto financiado de un crédito sin plan cuando cambia en contabilidad y nadie lo editó.
 
+Lo que el equipo escribe en "Datos por cliente" pasa a la ficha del crédito (`cambiosEquipo`). Un cambio es una celda llena y distinta de su copia en "Valores en la plataforma". Una celda vacía no borra nada, la cuota no se cambia desde la hoja y un dato con formato inválido no se carga: queda el aviso en la columna T. Cada dato cargado se anota en "Registro de cargas".
+
 ## Seguridad
 
 El repositorio es público. El programa solo imprime conteos en el registro. El detalle queda en Firestore, protegido por las reglas: `cyc_tec` solo lo leen los superadministradores y quien tenga el módulo Tecnología. Aquí no van datos de clientes, montos, cuentas bancarias ni identificadores de la hoja.
