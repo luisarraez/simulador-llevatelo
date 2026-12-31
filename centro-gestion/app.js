@@ -85,6 +85,7 @@ function who(){
   const seg=S.mods.length>1?`<div class="seg" role="radiogroup" aria-label="Módulo">${S.mods.map(k=>`<button role="radio" data-r="${k}" aria-checked="${S.role===k}">${(MODS.find(x=>x[0]===k)||[0,k])[1]}</button>`).join('')}</div>`:`<span class="rolepill">${(MODS.find(x=>x[0]===S.role)||[0,''])[1]}${S.role==='finanzas'?' · solo lectura':''}</span>`;
   w.innerHTML=seg+`<button class="usr" id="salir" title="${esc(S.uid||'')}"><span class="uav" aria-hidden="true">${esc(initials(me.nombre||S.uid||'?'))}</span><span class="un">${esc((me.nombre||'').split(' ')[0]||'Salir')}</span><span class="vh">· cerrar sesión</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 17l5-5-5-5M20 12H9M12 4H5v16h7"/></svg></button>`;
   const vis=(VIS[S.role]||VIS.cobranza).concat(S.super?['equipo']:[]);document.querySelectorAll('.tab').forEach(b=>b.hidden=!vis.includes(b.dataset.t));if(!vis.includes(S.tab))S.tab=vis[0];
+  concTab();
   $('fab').hidden=!(isCob()&&S.loaded&&(S.tab==='cartera'||S.tab==='pagos'));
   {const sg=w.querySelector('.seg'),on=sg&&sg.querySelector('[aria-checked=true]');if(on&&sg.scrollWidth>sg.clientWidth)sg.scrollLeft=Math.max(0,on.offsetLeft-sg.offsetLeft-(sg.clientWidth-on.offsetWidth)/2)}
 }
@@ -213,9 +214,13 @@ function ventasMontar(){
 /* ===== Alquiler: el módulo vive en alquiler/alq-core.js y alquiler/alq-ui.js; aquí solo se monta ===== */
 function alquilerMontar(){if(window.VTUI&&$('vtroot'))VTUI.desmontar();
   if(!window.ALQ){$('main').innerHTML='<div class="empty"><b>Alquiler no cargó</b>Recarga la página.</div>';return}
-  const pm={operar:S.super||S.mods.includes('alquiler'),concilia:S.super||S.mods.includes('admin')};
+  const solo=S.role==='admin',pm={solo,operar:!solo&&(S.super||S.mods.includes('alquiler')),concilia:S.super||S.mods.includes('admin')};
   if($('alqroot')){ALQ.modo(pm);return}
-  ALQ.montar($('main'),{firebase,email:S.uid,usd,toast,open,close,logo:'logo.png',vista:S.role==='admin'?'conciliacion':'',...pm})}
+  ALQ.montar($('main'),{firebase,email:S.uid,usd,toast,open,close,logo:'logo.png',vista:solo?'conciliacion':'',...pm})}
+/* Administración: la pestaña se llama Conciliación y lleva el número de alquileres por conciliar */
+let concN=0,concUn=null;
+function concTab(){const ad=S.role==='admin',b=$('nconc');$('alqlb').textContent=ad?'Conciliación':'Alquiler';b.hidden=!ad||!concN;b.textContent=concN;b.setAttribute('aria-label',concN+' '+(concN===1?'alquiler':'alquileres')+' por conciliar');
+  if(!concUn&&window.ALQC&&fs&&(S.super||S.mods.includes('admin'))){concUn=fs.collection('alq_ord').where('estado','in',['activa','cerrada']).onSnapshot(s=>{concN=s.docs.filter(d=>ALQC.saldo(d.data())>0).length;concTab()},()=>{});unsubs.push(()=>{concUn&&concUn();concUn=null})}}
 
 /* ===== Tecnología: revisión contable en el servidor (función programada de Firebase). Solo lectura: el programa escribe cyc_tec/revision_drive en cada ejecución. ===== */
 const TEC={d:null,un:null,err:''};

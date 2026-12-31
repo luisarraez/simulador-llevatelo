@@ -30,7 +30,7 @@ const quien = () => X.email;
 function calc() { VS = C.vehiculos(D.flota || [], D.fichas); }
 Q.montar = (el, o) => { X = o; fs = o.firebase.firestore(); try { st = o.firebase.storage(); } catch (e) { st = null; } root = el; el.innerHTML = '<div id="alqroot" class="alq"></div>'; root = el.firstChild;
   if (o.vista && !Q._v) { Q._v = 1; N.v = o.vista; } if (!un.length) escuchar(); pintar(); };
-Q.modo = o => { if (!X) return; const c = X.operar !== o.operar || X.concilia !== o.concilia; Object.assign(X, o); if (c) pintar(true); };
+Q.modo = o => { if (!X) return; const c = X.operar !== o.operar || X.concilia !== o.concilia || !!X.solo !== !!o.solo; Object.assign(X, o); if (c) pintar(true); };
 Q.parar = () => { un.forEach(f => { try { f(); } catch (e) {} }); un = []; D.ok = {}; };
 function escuchar() { const mal = c => e => { console.warn(c, e.code || e); D.err = e.code || 'error'; D.ok[c] = 1; pintar(); };
   const oir = (c, fn) => un.push(fs.collection(COLS[c]).onSnapshot(s => { fn(s.docs.map(d => Object.assign({id: d.id}, d.data()))); D.ok[c] = 1; D.err = ''; calc(); pintar(); }, mal(c)));
@@ -159,9 +159,11 @@ function dConciliar(o) { const s = C.saldo(o), l = C.libres(D.part, D.conc).map(
 /* ================= pantallas ================= */
 const NAV = [['general', 'Vista general'], ['flota', 'Flota'], ['calendario', 'Calendario'], ['ordenes', 'Órdenes'], ['conciliacion', 'Conciliación'], ['alertas', 'Alertas'], ['ajustes', 'Aliados y guía']];
 const PADRE = {vehiculo: 'flota', orden: 'ordenes'};
+/* Administración ve solo la conciliación, con el detalle de la orden y del vehículo */
+const SOLO = ['conciliacion', 'orden', 'vehiculo'];
 function ir(v, o) { if (N.sucia && !(v === 'orden' && o && o.ord === N.ord)) { if (!confirm('El acta tiene cambios sin guardar. ¿Salir sin guardarlos?')) return; } Object.assign(N, {v, paso: null, q: '', acta: null, actaDe: '', sucia: false}, o || {}); pintar(true); const t = document.querySelector('.tabs'); if (t && t.getBoundingClientRect().top < 0) root.scrollIntoView({block: 'start'}); }
 const cab = (t, d, a) => `<div class="fhead"><div><h2 style="font-size:28px">${esc(t)}</h2><p class="meta" style="margin:4px 0 0">${d}</p></div>${a || ''}</div>`;
-const volver = (v, t) => `<button class="alqlk alqb" data-q="ir" data-v="${v}">‹ ${esc(t)}</button>`;
+const volver = (v, t) => X.solo ? '<button class="alqlk alqb" data-q="ir" data-v="conciliacion">‹ Conciliación</button>' : `<button class="alqlk alqb" data-q="ir" data-v="${v}">‹ ${esc(t)}</button>`;
 const vacio = (t, d) => `<div class="empty"><b>${esc(t)}</b>${esc(d || '')}</div>`;
 const nueva = '<button class="btn" data-q="nueva">Nueva orden</button>';
 const buscar = (ph) => `<div class="alqbus"><label class="vh" for="alqq">Buscar</label><input id="alqq" type="search" value="${esc(N.q)}" placeholder="${esc(ph)}" autocomplete="off"></div>`;
@@ -264,7 +266,8 @@ function pintar(fuerza) { if (!root || !document.contains(root)) return; const a
   if (D.err === 'permission-denied') { root.innerHTML = vacio('Sin acceso a Alquiler', 'Tu perfil no tiene el módulo Alquiler o faltan permisos en la base de datos.'); return; }
   if (Object.keys(COLS).some(k => !D.ok[k])) { root.innerHTML = '<div class="card"><div class="sk" style="width:40%"></div><div class="sk"></div><div class="sk" style="width:70%"></div></div>'; return; }
   const na = C.alertas(VS, D.ord, null, rotas()).lista.length, cur = PADRE[N.v] || N.v, foc = a && a.id === 'alqq' ? a.selectionStart : null;
-  root.innerHTML = `<nav class="alqnav" aria-label="Alquiler">${NAV.map(([k, t]) => `<button data-q="ir" data-v="${k}" aria-current="${cur === k ? 'page' : 'false'}">${t}${k === 'alertas' && na ? ` <span class="badge">${na}</span>` : ''}</button>`).join('')}</nav>` + P[N.v](); permisos(); hidratar(); const cn = root.querySelector('.alqnav [aria-current=page]'), nv = cn && cn.parentNode; if (nv && nv.scrollWidth > nv.clientWidth) nv.scrollLeft = cn.offsetLeft - nv.clientWidth / 2 + cn.offsetWidth / 2;
+  if (X.solo && !SOLO.includes(N.v)) Object.assign(N, {v: 'conciliacion', q: ''});
+  root.innerHTML = (X.solo ? '' : `<nav class="alqnav" aria-label="Alquiler">${NAV.map(([k, t]) => `<button data-q="ir" data-v="${k}" aria-current="${cur === k ? 'page' : 'false'}">${t}${k === 'alertas' && na ? ` <span class="badge">${na}</span>` : ''}</button>`).join('')}</nav>`) + P[N.v](); permisos(); hidratar(); const cn = root.querySelector('.alqnav [aria-current=page]'), nv = cn && cn.parentNode; if (nv && nv.scrollWidth > nv.clientWidth) nv.scrollLeft = cn.offsetLeft - nv.clientWidth / 2 + cn.offsetWidth / 2;
   if (foc != null) { const n = document.getElementById('alqq'); if (n) { n.focus(); try { n.setSelectionRange(foc, foc); } catch (e) {} } } }
 
 /* ================= eventos ================= */
