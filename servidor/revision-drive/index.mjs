@@ -5,7 +5,7 @@ import './alq-core.js'; // copia de alquiler/alq-core.js que hace firebase.json 
 import { revisar } from './revision.mjs';
 
 // 'preview' no toca créditos ni pagos. 'live' aplica los cambios.
-const MODO = 'preview';
+const MODO = 'live';
 const SCOPES = ['datastore', 'spreadsheets.readonly', 'cloud-platform'].map(s => 'https://www.googleapis.com/auth/' + s).join(',');
 
 async function token() {

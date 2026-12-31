@@ -18,8 +18,10 @@ Lee la hoja contable de Llévatelo (Google Sheets) y la refleja en el Centro de 
 
 ## Modos
 
-- `preview` (por defecto): no cambia créditos ni pagos. Guarda el plan en `cyc_tec/revision_drive`, que se ve en el Centro de Gestión, módulo **Tecnología**.
-- `live`: aplica el plan y deja el resumen en `cyc_config/drive`, que se ve en el dashboard de Cobranza. Se activa cambiando `MODO` en `index.mjs` y volviendo a publicar.
+- `live` (activo desde el 30/12/2026): aplica el plan y deja el resumen en `cyc_config/drive`, que se ve en el dashboard de Cobranza. También guarda el detalle en `cyc_tec/revision_drive`.
+- `preview`: no cambia créditos ni pagos. Solo guarda el plan en `cyc_tec/revision_drive`, que se ve en el módulo **Tecnología**. Se elige con `MODO` en `index.mjs` y volviendo a publicar.
+
+Un crédito cargado solo, sin plan de cuotas ni pagos, sigue el saldo contable hasta que se le define el plan.
 
 ## Flota y partidas de alquiler
 

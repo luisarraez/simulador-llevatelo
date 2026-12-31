@@ -83,14 +83,19 @@ function caja(g, cuentas) {
   return out;
 }
 function tablaVegas(g) {
-  const filas = [];
+  const filas = [], extras = [];
   for (let r = 29; r < Math.min(g.length, 90); r++) {
-    const n = cell(g, r, 0); if (!/^\d+$/.test(n)) continue;
+    const n = cell(g, r, 0); if (!/^\d+$/.test(n)) {
+      // Pago anotado debajo de la tabla, en una fila sin número de cuota: cuenta si trae fecha y monto (un total no trae fecha)
+      const f = fecha(cell(g, r, 9)), real = num(cell(g, r, 10));
+      if (!n && filas.length && f && real > 0) extras.push({ fecha: f, real });
+      continue;
+    }
     filas.push({ n: +n, base: num(cell(g, r, 6)), act: num(cell(g, r, 7)), saldoFin: num(cell(g, r, 8)), vence: fecha(cell(g, r, 9)), real: cell(g, r, 10) ? num(cell(g, r, 10)) : null });
   }
   return {
     vehiculo: cell(g, 2, 2), precio: num(cell(g, 2, 6)), financiado: num(cell(g, 4, 6)), plazo: num(cell(g, 6, 2)), tasa: num(cell(g, 7, 2)), cuota: num(cell(g, 8, 6)), dia: num(cell(g, 2, 9)),
-    filas, SK: r2(filas.reduce((s, f) => s + (f.real || 0), 0))
+    filas, extras, SK: r2(filas.concat(extras).reduce((s, f) => s + (f.real || 0), 0))
   };
 }
 export function leerDrive(hojas, cfg = {}) {
@@ -115,7 +120,7 @@ const cajaDe = (cj, cli, placa, f, rango) => cj.filter(m => Math.abs(dias(m.fech
 export function planificar({ drive, creditos, pagos, validaciones, hoy, configDrive, cfg = {} }) {
   const BASE_VEGAS = cfg.baseVegas || {};
   const val = Object.fromEntries((validaciones || []).map(v => [v.id, v]));
-  const plan = { creditosNuevos: [], pagosNuevos: [], marcar: [], cuentas: [], pendientes: [], incongruencias: [], saldos: [], avisos: [], revisados: [] };
+  const plan = { creditosNuevos: [], saldosNuevos: [], pagosNuevos: [], marcar: [], cuentas: [], pendientes: [], incongruencias: [], saldos: [], avisos: [], revisados: [] };
   const credOf = id => creditos.find(c => c.id === id);
   const pagosDe = c => pagos.filter(p => p.creditoId === c.id && (p.fecha || '') >= (c.corte || '') && !rechazado(p, val));
   const ajusteDe = nombre => drive.ajustes.filter(a => mismoNombre(a.nombre, nombre)).reduce((s, a) => s + a.monto, 0);
@@ -126,7 +131,13 @@ export function planificar({ drive, creditos, pagos, validaciones, hoy, configDr
   const bloqueDe = {};
   for (const b of drive.ll) {
     const c = creditos.find(c => (c.origen || '') !== 'Vegas' && ((b.placa && placaN(c.placa) === b.placa) || mismoNombre(c.cliente, b.nombre)));
-    if (c) { bloqueDe[c.id] = b; continue; }
+    if (c) {
+      bloqueDe[c.id] = b;
+      // Crédito cargado solo y todavía sin plan de cuotas ni pagos: sigue el saldo contable mientras se completan los cargos de la venta
+      if (/^Cargado automáticamente desde contabilidad/.test(c.obs || '') && !(+c.cuota) && b.saldo > 1 && Math.abs(b.saldo - (+c.saldo || 0)) > 0.009
+        && !pagos.some(p => p.creditoId === c.id) && !b.movs.some(m => m.abono > 0 && esPago(m.desc))) plan.saldosNuevos.push({ id: c.id, cliente: c.cliente, antes: +c.saldo || 0, saldo: r2(b.saldo) });
+      continue;
+    }
     if (b.saldo <= 1) continue;
     const parecido = creditos.find(c => (c.origen || '') !== 'Vegas' && pareceMismo(c.cliente, b.nombre));
     if (parecido) { plan.avisos.push(`${titulo(b.nombre)} está en contabilidad y se parece a ${parecido.cliente} (${parecido.id}) en la plataforma: no se cargó como crédito nuevo, revisar`); continue; }
@@ -134,7 +145,7 @@ export function planificar({ drive, creditos, pagos, validaciones, hoy, configDr
     const ini = b.movs.filter(m => /INICIAL/i.test(m.desc)).reduce((s, m) => s + m.abono, 0);
     const id = 'L' + String(sigL++).padStart(2, '0');
     const fv = venta ? venta.fecha : hoy;
-    const faltas = ['cuota, plazo y tasa'].concat(b.placa ? [] : ['placa']).concat(venta ? [] : ['fecha y precio de la venta']);
+    const faltas = ['cuota, plazo y tasa'].concat(b.vehiculo ? [] : ['vehículo']).concat(b.placa ? [] : ['placa']).concat(venta ? [] : ['fecha y precio de la venta']);
     plan.creditosNuevos.push({
       id, origen: 'Llévatelo', cliente: titulo(b.nombre), saldo: r2(b.saldo), detalle: `Bloque de CUENTAS POR COBRAR (columna ${b.col + 1})`,
       doc: { cliente: titulo(b.nombre), vehiculo: titulo(b.vehiculo.replace(/\s*\d{4}$/, '')), anio: +b.anio || '', placa: b.placa, origen: 'Llévatelo', ce: false, dia: 0, cuota: 0, cuotasRest: 0, vencido: 0, ajuste: 0, saldo: r2(b.saldo), corte: fv, fechaVenta: fv, precio: venta ? r2(venta.cargo) : 0, financiado: r2(b.saldo), proximo: fv, telefono: '', obs: `Cargado automáticamente desde contabilidad el ${dmy(hoy)}.${venta ? ` Venta del ${dmy(fv)}` : ''}${ini ? `, inicial de $${r2(ini)}` : ''}. Falta definir ${faltas.join(', ')}` }

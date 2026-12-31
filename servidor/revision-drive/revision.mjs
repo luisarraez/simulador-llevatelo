@@ -91,10 +91,11 @@ export async function revisar({ token, modo, cfg = null }) {
   const drive = leerDrive(hojas, cfg);
   const plan = planificar({ drive, creditos, pagos, validaciones, hoy: hoyVE(), configDrive, cfg });
   const ahora = new Date().toISOString();
-  const aplicados = { creditos: 0, pagos: 0, marcados: 0, cuentas: 0, errores: [] };
+  const aplicados = { creditos: 0, saldos: 0, pagos: 0, marcados: 0, cuentas: 0, errores: [] };
 
   if (MODO === 'live') {
     for (const c of plan.creditosNuevos) { try { await escribir(`cyc_creditos/${c.id}`, c.doc, { crear: true, merge: false }); aplicados.creditos++; } catch (e) { aplicados.errores.push(`Crédito ${c.id}: ${e.message}`); } }
+    for (const k of plan.saldosNuevos) { try { await escribir(`cyc_creditos/${k.id}`, { saldo: k.saldo, financiado: k.saldo }); aplicados.saldos++; } catch (e) { aplicados.errores.push(`Saldo ${k.id}: ${e.message}`); } }
     for (const p of plan.pagosNuevos) { try { await escribir(`cyc_pagos/${p.pagoId}`, Object.assign({}, p.doc, { en: ahora }, p.doc.caja ? { caja: Object.assign({}, p.doc.caja, { en: ahora }) } : {}), { crear: true, merge: false }); aplicados.pagos++; } catch (e) { aplicados.errores.push(`Pago ${p.pagoId}: ${e.message}`); } }
     for (const m of plan.marcar) { try { await escribir(`cyc_pagos/${m.pagoId}`, { historico: true, monto: m.monto, montoReportado: m.montoReportado, conciliado: { en: ahora, drive: m.drive }, nota: m.nota }); aplicados.marcados++; } catch (e) { aplicados.errores.push(`Marcar ${m.pagoId}: ${e.message}`); } }
     for (const k of plan.cuentas.filter(x => x.set)) { try { await escribir(`cyc_pagos/${k.pagoId}`, { cuenta: k.set.cuenta, caja: Object.assign({}, k.set.caja, { en: ahora }) }); aplicados.cuentas++; } catch (e) { aplicados.errores.push(`Cuenta ${k.pagoId}: ${e.message}`); } }
@@ -104,7 +105,7 @@ export async function revisar({ token, modo, cfg = null }) {
     await escribir('cyc_config/drive', {
       en: ahora, estado: partes.join(' · ') || 'Sin novedades', nuevos: nuevos.length ? nuevos : prev,
       pendientes: plan.pendientes.map(p => ({ cliente: p.cliente, monto: p.monto })), creditosNuevos: plan.creditosNuevos.map(c => ({ id: c.id, cliente: c.cliente, saldo: c.saldo })),
-      nota: plan.avisos.concat(plan.incongruencias.map(i => `${i.cliente}: ${i.campo.toLowerCase()} $${i.plataforma} en la plataforma y $${i.drive} en contabilidad`)).concat(aplicados.errores).join(' · ').slice(0, 3000), fuente: 'servidor'
+      nota: plan.avisos.concat(plan.saldosNuevos.map(k => `${k.cliente}: saldo actualizado de $${k.antes} a $${k.saldo} según contabilidad`)).concat(plan.incongruencias.map(i => `${i.cliente}: ${i.campo.toLowerCase()} $${i.plataforma} en la plataforma y $${i.drive} en contabilidad`)).concat(aplicados.errores).join(' · ').slice(0, 3000), fuente: 'servidor'
     }, { merge: false });
   }
 
@@ -126,6 +127,7 @@ export async function revisar({ token, modo, cfg = null }) {
     leidos: { creditos: creditos.length, pagos: pagos.length, bloquesLlevatelo: drive.ll.length, bloquesVegas: drive.vg.length, tablasVegas: Object.keys(drive.tablas).length, movimientosCaja: drive.caja.length },
     resumen: plan.resumen, aplicados,
     creditosNuevos: lim(plan.creditosNuevos.map(c => ({ id: c.id, origen: c.origen, cliente: c.cliente, saldo: c.saldo, detalle: c.detalle, obs: c.doc.obs }))),
+    saldosNuevos: lim(plan.saldosNuevos),
     pagosNuevos: lim(plan.pagosNuevos.map(p => ({ pagoId: p.pagoId, id: p.id, cliente: p.cliente, monto: p.monto, fecha: p.fecha, detalle: p.detalle.slice(0, 300), cuenta: p.doc.cuenta || '', nota: p.doc.nota }))),
     marcar: lim(plan.marcar.map(m => ({ pagoId: m.pagoId, id: m.id, cliente: m.cliente, monto: m.monto, montoReportado: m.montoReportado, fecha: m.fecha, drive: m.drive }))),
     cuentas: lim(plan.cuentas.map(k => ({ pagoId: k.pagoId, id: k.id, cliente: k.cliente, monto: k.monto, fecha: k.fecha, cuenta: k.cuenta || '' })), 100),
