@@ -214,7 +214,7 @@ function ventasMontar(){
 /* ===== Alquiler: el módulo vive en alquiler/alq-core.js y alquiler/alq-ui.js; aquí solo se monta ===== */
 function alquilerMontar(){if(window.VTUI&&$('vtroot'))VTUI.desmontar();
   if(!window.ALQ){$('main').innerHTML='<div class="empty"><b>Alquiler no cargó</b>Recarga la página.</div>';return}
-  const solo=S.role==='admin',pm={solo,operar:!solo&&(S.super||S.mods.includes('alquiler')),concilia:S.super||S.mods.includes('admin')};
+  const solo=S.role==='admin',pm={solo,operar:!solo&&(S.super||S.mods.includes('alquiler')),concilia:solo};
   if($('alqroot')){ALQ.modo(pm);return}
   ALQ.montar($('main'),{firebase,email:S.uid,usd,toast,open,close,logo:'logo.png',vista:solo?'conciliacion':'',...pm})}
 /* Administración: la pestaña se llama Conciliación y lleva el número de alquileres por conciliar */
