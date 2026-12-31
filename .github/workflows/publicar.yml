@@ -1,0 +1,39 @@
+name: Publicar sitio en Firebase
+
+# Cada cambio que llega a main se publica solo en Firebase Hosting (aliadosllevatelo.com).
+# GitHub entra a Google sin claves guardadas (Workload Identity Federation, grupo "github"),
+# como la cuenta de servicio publicar-sitio@, que solo puede administrar Hosting.
+# La función programada (revisión contable) y las reglas se siguen publicando aparte.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'servidor/**'
+      - '**/*.md'
+      - 'firestore.rules'
+      - 'storage.rules'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publicar-sitio
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/923491901984/locations/global/workloadIdentityPools/github/providers/github
+          service_account: publicar-sitio@llevatelo-aliados.iam.gserviceaccount.com
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Publicar en Firebase Hosting
+        run: npx --yes firebase-tools@14 deploy --only hosting --project llevatelo-aliados --non-interactive

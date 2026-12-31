@@ -1,5 +1,6 @@
 #!/bin/bash
-# Publica en Firebase. Se corre desde Cloud Shell, con la cuenta dueña del proyecto:
+# El sitio se publica solo al subir a main (.github/workflows/publicar.yml). Este script queda para la función
+# programada y como respaldo. Se corre desde Cloud Shell, con la cuenta dueña del proyecto:
 #   bash servidor/publicar.sh          el sitio
 #   bash servidor/publicar.sh todo     el sitio y la revisión contable programada
 #   bash servidor/publicar.sh revision solo la revisión contable programada
