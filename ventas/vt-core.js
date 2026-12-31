@@ -406,20 +406,21 @@ VT.estadoGeneral = (c, R) => {
   if (aprobado(c)) return conVeh(c) ? 'EN_COTIZACION' : 'APROBADA_SIN_VEHICULO';
   if (k.estado === 'OBSERVADO') return 'OBSERVADA';
   if (dec(c, 'envio')) return 'EN_CREDITO';
-  if (compMin(c)) return 'PENDIENTE_DE_ACTIVACION_O_RECAUDOS';
+  if (compMin(c)) return faltaRegistro(c).length ? 'PENDIENTE_DE_ACTIVACION_O_RECAUDOS' : 'EN_ACTIVACION';
   return 'BORRADOR_REGISTRO';
 };
-VT.ESTADOS = {BORRADOR_REGISTRO: 'Borrador', PENDIENTE_DE_ACTIVACION_O_RECAUDOS: 'Recaudos y activación', EN_CREDITO: 'En análisis de crédito', OBSERVADA: 'Crédito pidió más documentación', RECHAZADA: 'Rechazada',
+VT.ESTADOS = {BORRADOR_REGISTRO: 'Borrador', PENDIENTE_DE_ACTIVACION_O_RECAUDOS: 'Recaudos y activación', EN_ACTIVACION: 'Activación y KYC del cliente', EN_CREDITO: 'En análisis de crédito', OBSERVADA: 'Crédito pidió más documentación', RECHAZADA: 'Rechazada',
   APROBADA_SIN_VEHICULO: 'Aprobada sin vehículo', EN_COTIZACION: 'Aprobada · Administración cotiza los seguros', PENDIENTE_ACEPTACION: 'Aprobación final pendiente',
   PENDIENTE_INICIAL: 'Pendiente de la inicial', INICIAL_CONFIRMADA_PREPARACION: 'Inicial recibida · documentos de la venta', EN_LEGAL: 'Trámite para firma', FIRMA_PROGRAMADA: 'Lista para la firma y entrega',
   PENDIENTE_LIBERACION_DE_ENTREGA: 'Firma y entrega en confirmación', ENTREGADA: 'Entregada', ENTREGADA_CON_EVIDENCIA_PENDIENTE: 'Entregada', CERRADA_TRASPASO_A_COBRANZA: 'En cartera activa (Cobranza)', CANCELADA: 'Cancelada'};
 /* tablero (lo que ve el concesionario y el equipo): registro → análisis → crédito aprobado (aprobación final) → trámite para firma → cerradas / rechazadas */
-VT.KANBAN = [['Registro', ['BORRADOR_REGISTRO', 'PENDIENTE_DE_ACTIVACION_O_RECAUDOS']], ['Análisis de crédito', ['EN_CREDITO', 'OBSERVADA']],
+VT.KANBAN = [['Registro', ['BORRADOR_REGISTRO', 'PENDIENTE_DE_ACTIVACION_O_RECAUDOS']], ['Análisis de crédito', ['EN_ACTIVACION', 'EN_CREDITO', 'OBSERVADA']],
   ['Crédito aprobado', ['APROBADA_SIN_VEHICULO', 'EN_COTIZACION', 'PENDIENTE_ACEPTACION']],
   ['Trámite para firma', ['PENDIENTE_INICIAL', 'INICIAL_CONFIRMADA_PREPARACION', 'EN_LEGAL', 'FIRMA_PROGRAMADA', 'PENDIENTE_LIBERACION_DE_ENTREGA', 'ENTREGADA_CON_EVIDENCIA_PENDIENTE', 'ENTREGADA']],
   ['Cerradas', ['CERRADA_TRASPASO_A_COBRANZA']], ['Rechazadas', ['RECHAZADA', 'CANCELADA']]];
 /* las mismas etapas en el expediente: qué tareas pertenecen a cada una */
-VT.ETAPAS = [['Registro', t => t.fase === 'B' && !['B02', 'B05V', 'B08'].includes(t.code)], ['Análisis de crédito', t => ['B02', 'B05V', 'B08'].includes(t.code)],
+const ANALISIS = ['B02', 'B04', 'B05V', 'B07', 'B08'];
+VT.ETAPAS = [['Registro', t => t.fase === 'B' && !ANALISIS.includes(t.code)], ['Análisis de crédito', t => ANALISIS.includes(t.code)],
   ['Crédito aprobado', t => t.fase === 'C'], ['Trámite para firma', t => ['D', 'E'].includes(t.fase) || (t.fase === 'H' && t.code !== 'H05')], ['Cerrada', t => t.code === 'H05']];
 
 /* resumen compacto que se guarda en el expediente (para listados, "Mis tareas" y el portal del aliado) */

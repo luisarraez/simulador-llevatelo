@@ -172,7 +172,7 @@ function vistaExps() {
 }
 
 /* ---------- expediente ---------- */
-const ETAPA_TXT = ['Datos del cliente, solicitud y recaudos que carga el concesionario', 'Activación y KYC del cliente y decisión de Crédito', 'Seguros y tabla definitiva; aprobación final del concesionario y del cliente', 'Inicial, documentos de la venta, contrato, GPS, notaría, firma y entrega', 'El crédito pasa a la cartera activa'];
+const ETAPA_TXT = ['Datos del cliente, solicitud y recaudos que carga el concesionario', 'Activación y KYC, declaraciones del cliente, envío a Crédito y su decisión', 'Seguros y tabla definitiva; aprobación final del concesionario y del cliente', 'Inicial, documentos de la venta, contrato, GPS, notaría, firma y entrega', 'El crédito pasa a la cartera activa'];
 function vistaExp() {
   if (S.errExp) return `<div class="vtempty"><b>No se pudo abrir el expediente</b>${esc(S.errExp)}</div>`;
   const c = S.c; if (!c) return '<div class="vtload">Abriendo expediente…</div>';
