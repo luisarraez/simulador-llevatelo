@@ -13,10 +13,185 @@ const nombres={id_verifications:'Documento',liveness_checks:'Prueba de vida',fac
   face_coverage:'Cobertura',eyes:'Ojos',mouth:'Boca',face:'Rostro',visibility_score:'Visibilidad',score:'Puntuación',
   document_liveness:'Autenticidad',printed_copy:'Copia impresa',screen_replay:'Reproducción en pantalla',
   portrait_replace:'Sustitución de foto',matches:'Coincidencias',confidence:'Confianza',total_hits:'Coincidencias AML',
-  Approved:'Aprobada',Declined:'Rechazada','In Review':'En revisión','Kyc Expired':'Documento vencido',
-  DUPLICATED_IP_ADDRESS:'Dirección IP repetida',DUPLICATED_DEVICE_FINGERPRINT:'Dispositivo repetido',DUPLICATED_USER:'Posible usuario duplicado'};
-const traducir=k=>Object.hasOwn(nombres,k)?nombres[k]:String(k||'').replaceAll('_',' ');
-const etiqueta=r=>r.split('.').map(k=>/^\d+$/.test(k)?'#'+k:traducir(k)).join(' · ');
+  Approved:'Aprobada',Declined:'Rechazada','In Review':'En revisión','Kyc Expired':'Documento vencido'};
+// Traducciones locales por código. Los originales quedan disponibles para auditoría.
+const avisosEs={
+  DOCUMENT_SIDES_MISMATCH:["Las caras del documento no coinciden","El frente y el reverso no corresponden al formato esperado o presentan datos inconsistentes. Verifica que ambas fotos sean del mismo documento."],
+  PORTRAIT_IMAGE_NOT_DETECTED:["No se detectó la foto del titular","Didit no pudo identificar o procesar el rostro en el documento. La foto puede estar borrosa o el documento mal colocado."],
+  COULD_NOT_DETECT_DOCUMENT_TYPE:["No se pudo identificar el tipo de documento","La imagen puede tener poca calidad o corresponder a un tipo de documento que el sistema no admite."],
+  IMAGE_TOO_BLURRY:["La imagen del documento está demasiado borrosa","No se pueden leer los datos con suficiente precisión. Solicita una nueva foto bien enfocada."],
+  NO_REFERENCE_IMAGE:["Falta una imagen para comparar los rostros","Didit no pudo realizar la comparación facial. Verifica que estén disponibles la foto del documento y la del solicitante."],
+  COULD_NOT_PERFORM_AML_SCREENING:["No se pudo realizar la consulta en listas de prevención de lavado de dinero (AML)","Didit no pudo obtener o procesar los datos de identidad necesarios. Revisa el nombre completo, la fecha de nacimiento, el país emisor y el número del documento para continuar la consulta."],
+  POSSIBLE_MATCH_FOUND:["Posible coincidencia en listas AML","Verifica los datos del titular y de la coincidencia antes de sacar conclusiones. El resultado por sí solo no confirma que sea la misma persona."],
+  DOCUMENT_NOT_SUPPORTED_FOR_APPLICATION:["Documento no admitido","Este tipo de documento o su país emisor no está habilitado para esta verificación."],
+  SCREEN_CAPTURE_DETECTED:["Posible foto de una pantalla","La imagen presenta señales de reproducción en una pantalla. Revisa la captura del documento original."],
+  PRINTED_COPY_DETECTED:["Posible copia impresa","La imagen presenta indicios de que se fotografió una reproducción en papel."],
+  LOW_FRONT_CAMERA_FACE_MATCH_SIMILARITY:["Baja similitud con la cámara frontal","La imagen tomada durante la captura tiene poca similitud con la foto del documento."],
+  FRONT_SIDE_UPLOADED_WHEN_BACK_EXPECTED:["Se recibió el frente en lugar del reverso","Es necesario fotografiar la parte posterior del documento."],
+  DOCUMENT_EXPIRED:["Documento vencido","La fecha de vencimiento ya pasó. Revisa la vigencia del documento presentado."],
+  ID_DOCUMENT_IN_BLOCKLIST:["Documento en la lista de bloqueo"],
+  FRONT_CAMERA_FACE_IN_BLOCKLIST:["Rostro de la cámara frontal en la lista de bloqueo"],
+  AGE_BELOW_MINIMUM:["Edad inferior al mínimo configurado"],
+  AGE_NOT_DETECTED:["No se pudo determinar la edad"],
+  MINIMUM_AGE_NOT_MET:["No se cumple la edad mínima configurada"],
+  MAXIMUM_AGE_EXCEEDED:["Se supera la edad máxima configurada"],
+  PORTRAIT_MANIPULATION_DETECTED:["Posible alteración de la fotografía del documento","La verificación detectó indicios de edición o sustitución del retrato."],
+  PUBLIC_DOCUMENT_IMAGE_DETECTED:["Posible imagen de documento de acceso público"],
+  SPECIMEN_DOCUMENT_DETECTED:["Posible documento de muestra"],
+  DOCUMENT_LIVENESS_NOT_COMPUTED:["No se pudo comprobar la autenticidad del documento","La captura no produjo un resultado válido para esta comprobación."],
+  MRZ_VALIDATION_FAILED:["No se pudo validar la zona de lectura mecánica del documento"],
+  MRZ_NOT_DETECTED:["No se detectó la zona de lectura mecánica del documento"],
+  DATA_INCONSISTENT:["Datos inconsistentes en el documento","Comprueba que los datos coincidan en todas las secciones del documento."],
+  MRZ_AND_DATA_EXTRACTED_FROM_OCR_NOT_SAME:["Los datos impresos difieren de la zona de lectura mecánica"],
+  DOCUMENT_NAME_DIFFERENT_FROM_OTHER_APPROVED_DOCUMENTS:["El nombre difiere del de otros documentos aprobados"],
+  EXPIRATION_DATE_NOT_DETECTED:["No se pudo leer la fecha de vencimiento"],
+  CRITICAL_FIELD_OCCLUSION_DETECTED:["Hay datos esenciales del documento cubiertos"],
+  DOCUMENT_NUMBER_FORMAT_MISMATCH:["El número del documento no tiene el formato esperado"],
+  PERSONAL_NUMBER_FORMAT_MISMATCH:["El número de identificación personal no tiene el formato esperado"],
+  POSSIBLE_DUPLICATED_USER:["Posible registro duplicado","Se detectaron similitudes con otro registro. Revisa si corresponden a la misma persona."],
+  DUPLICATED_USER:["Usuario repetido","El sistema encontró otro registro asociado a este usuario."],
+  QR_NOT_DETECTED:["No se detectó el código QR"],
+  BARCODE_NOT_DETECTED:["No se detectó el código de barras"],
+  QR_VALIDATION_FAILED:["No se pudo validar el código QR"],
+  BARCODE_VALIDATION_FAILED:["No se pudo validar el código de barras"],
+  ID_VERIFICATION_DATA_MISMATCH_BETWEEN_DOCUMENTS:["Los datos difieren entre los documentos presentados"],
+  INVALID_DATE:["Se encontró una fecha inválida"],
+  COULD_NOT_RECOGNIZE_DOCUMENT:["No se pudo reconocer el documento"],
+  DOCUMENT_NUMBER_NOT_DETECTED:["No se pudo leer el número del documento"],
+  NAME_NOT_DETECTED:["No se pudo leer el nombre del titular"],
+  DATE_OF_BIRTH_NOT_DETECTED:["No se pudo leer la fecha de nacimiento"],
+  FULL_NAME_MISMATCH_WITH_PROVIDED:["El nombre completo difiere del registrado"],
+  GENDER_MISMATCH_WITH_PROVIDED:["El género difiere del registrado"],
+  DOB_MISMATCH_WITH_PROVIDED:["La fecha de nacimiento difiere de la registrada"],
+  COUNTRY_MISMATCH_WITH_PROVIDED:["El país difiere del registrado"],
+  NATIONALITY_MISMATCH_WITH_PROVIDED:["La nacionalidad difiere de la registrada"],
+  IDENTIFICATION_NUMBER_MISMATCH_WITH_PROVIDED:["El número de identificación difiere del registrado"],
+  UNPARSED_ADDRESS:["No se pudo interpretar la dirección"],
+  IMAGE_TOO_DARK:["La imagen está demasiado oscura","Solicita una foto con luz suficiente y uniforme."],
+  IMAGE_TOO_BRIGHT:["La imagen tiene demasiada luz","Evita el reflejo del flash y la luz directa sobre el documento."],
+  DOCUMENT_NOT_FULLY_VISIBLE:["El documento no se ve completo","Deben verse las cuatro esquinas y todos los datos del documento."],
+  DOCUMENT_HAS_NO_PORTRAIT:["El documento no incluye fotografía del titular"],
+  FRONT_CAMERA_DUPLICATED_FACE:["El rostro de la cámara frontal aparece en otro registro"],
+  POSSIBLE_FRONT_CAMERA_DUPLICATED_FACE:["Posible rostro repetido en la captura frontal"],
+  FRONT_CAMERA_DUPLICATED_FACE_NAME_MISMATCH:["Rostro repetido con un nombre diferente en la captura frontal"],
+  FRONT_CAMERA_DUPLICATED_FACE_DOCUMENT_MISMATCH:["Rostro repetido con un documento diferente en la captura frontal"],
+  SELFIE_MATCH_NOT_COMPUTED:["No se pudo comparar la foto del solicitante"],
+  POSSIBLE_FRONT_CAMERA_FACE_IN_BLOCKLIST:["Posible coincidencia de la captura frontal con la lista de bloqueo"],
+  BARCODE_SIGNATURE_INVALID:["La firma del código de barras no es válida"],
+  DOCUMENT_BACK_SIDE_NOT_AVAILABLE:["Falta el reverso del documento"],
+  FRONT_CAMERA_CAPTURED_DOCUMENT:["Documento fotografiado con la cámara frontal"],
+  DOCUMENT_SELFIE_FACE_SEARCH_UNAVAILABLE:["No se pudo realizar la búsqueda facial durante la captura del documento"],
+  IMAGE_RESOLUTION_TOO_LOW:["La resolución de la imagen es insuficiente"],
+  IMAGE_QUALITY_TOO_LOW:["La calidad de la imagen es insuficiente"],
+  DOCUMENT_OCCLUSION_DETECTED:["Una parte del documento está cubierta"],
+  ID_DOCUMENT_IN_ALLOWLIST:["Documento en la lista de permitidos"],
+  INJECTION_ATTACK_DETECTED:["Se detectó una sustitución de la señal de la cámara"],
+  FRAME_INJECTION_SUSPECTED:["Posible inserción de imágenes en la señal de la cámara"],
+  SCREEN_CAPTURE_DURING_CAPTURE:["Se detectó una captura de pantalla durante la verificación"],
+  DEVICE_ROOTED_OR_JAILBROKEN:["El dispositivo presenta indicios de modificación del sistema"],
+  DEVICE_APP_TAMPERED:["Posible alteración de la aplicación"],
+  LOW_LIVENESS_SCORE:["Puntuación baja en la prueba de vida","La captura no alcanzó el nivel requerido para confirmar la presencia de una persona real."],
+  LOW_FACE_QUALITY:["Calidad facial insuficiente","La imagen del rostro tiene poca calidad para la verificación biométrica."],
+  NO_FACE_DETECTED:["No se detectó un rostro","La captura no permitió localizar una cara para realizar la prueba de vida."],
+  LIVENESS_FACE_ATTACK:["Indicios de suplantación en la prueba de vida"],
+  FACE_IN_BLOCKLIST:["Rostro en la lista de bloqueo"],
+  DUPLICATED_FACE:["Rostro repetido","Didit encontró un rostro coincidente en otra verificación."],
+  POSSIBLE_DUPLICATED_FACE:["Posible rostro repetido","Se detectó una similitud con el rostro de otra verificación."],
+  DUPLICATED_FACE_NAME_MISMATCH:["El mismo rostro aparece con nombres distintos"],
+  FACE_MATCHES_LIVENESS_ATTACK:["Similitud con un rostro asociado a una posible suplantación previa"],
+  POSSIBLE_FACE_IN_BLOCKLIST:["Posible coincidencia facial con la lista de bloqueo"],
+  MULTIPLE_FACES_DETECTED:["Se detectaron varios rostros en la imagen"],
+  LOW_FACE_LUMINANCE:["Iluminación insuficiente del rostro"],
+  HIGH_FACE_LUMINANCE:["Iluminación excesiva del rostro"],
+  MAX_ATTEMPTS_REACHED:["Se agotaron los intentos permitidos"],
+  VIRTUAL_CAMERA_DETECTED:["Se detectó una cámara virtual"],
+  EXTERNAL_CAPTURE_DEVICE_DETECTED:["Se detectó un dispositivo externo de captura"],
+  DEVICE_EMULATOR_DETECTED:["Se detectó un emulador de dispositivo"],
+  LIVENESS_VIDEO_ANOMALY:["Anomalía en el video de la prueba de vida"],
+  FACE_IN_ALLOWLIST:["Rostro en la lista de permitidos"],
+  POSSIBLE_FACE_IN_ALLOWLIST:["Posible coincidencia facial con la lista de permitidos"],
+  DUPLICATED_FACE_DOCUMENT_MISMATCH:["El mismo rostro aparece con documentos diferentes"],
+  FACE_MATCH_NOT_COMPUTED:["No se pudo calcular la coincidencia facial","No se obtuvo una puntuación válida para comparar los rostros."],
+  LOW_FACE_MATCH_SIMILARITY:["Baja coincidencia facial","La similitud entre el rostro del solicitante y la imagen de referencia quedó por debajo del nivel requerido para aprobar el control."],
+  NO_FACE_IN_SELFIE:["No se detectó un rostro en la foto del solicitante"],
+  FACE_MATCH_MAX_ATTEMPTS_EXCEEDED:["Se agotaron los intentos de comparación facial"],
+  DUPLICATED_DEVICE_FINGERPRINT:["Dispositivo repetido","El mismo dispositivo aparece en otras verificaciones. Puede tratarse de un equipo compartido."],
+  DEVICE_RECOVERED_HIGH_CONFIDENCE:["Dispositivo reconocido con alta confianza"],
+  PRIVATE_NETWORK_DETECTED:["Se detectó una red privada","La conexión puede utilizar una red privada virtual (VPN) u otro servicio que oculte su origen."],
+  COUNTRY_FROM_DOCUMENT_DOES_NOT_MATCH_COUNTRY_FROM_IP:["El país del documento difiere del país de conexión"],
+  EXPECTED_IP_ADDRESS_MISMATCH:["La dirección IP difiere de la esperada"],
+  IP_ADDRESS_IN_BLOCKLIST:["Dirección IP en la lista de bloqueo"],
+  DEVICE_FINGERPRINT_IN_BLOCKLIST:["Dispositivo en la lista de bloqueo"],
+  IP_ADDRESS_IN_ALLOWLIST:["Dirección IP en la lista de permitidos"],
+  DEVICE_FINGERPRINT_IN_ALLOWLIST:["Dispositivo en la lista de permitidos"],
+  DUPLICATED_IP_ADDRESS:["Dirección IP repetida","La misma dirección de conexión se utilizó en otras verificaciones. Puede tratarse de una red compartida."],
+  DEVICE_LINKED_TO_LIVENESS_ATTACK:["Dispositivo asociado a un intento previo de suplantación"],
+  DEVICE_MODEL_INCONSISTENT:["Datos inconsistentes sobre el modelo del dispositivo"],
+  IP_LOCATION_NOT_ALLOWED:["Ubicación de la conexión fuera de la zona permitida"],
+  DEVICE_RUNTIME_HOOKING_DETECTED:["Posible intervención del software durante la verificación"],
+  DEVICE_DEBUGGER_ATTACHED:["Se detectó una herramienta de depuración en el dispositivo"],
+  AUTOMATION_FRAMEWORK_DETECTED:["Se detectó una herramienta de automatización"],
+  DEVICE_INTEGRITY_SIGNALS_MISSING:["Faltan datos de integridad del dispositivo"],
+  HIGH_RISK_PHONE_NUMBER:["Número de teléfono de alto riesgo"],
+  VOIP_NUMBER_DETECTED:["Número de telefonía por internet"],
+  DISPOSABLE_NUMBER_DETECTED:["Número de teléfono temporal"],
+  VERIFICATION_CODE_ATTEMPTS_EXCEEDED:["Se agotaron los intentos para validar el código"],
+  PHONE_NUMBER_IN_BLOCKLIST:["Número de teléfono en la lista de bloqueo"],
+  DUPLICATED_PHONE_NUMBER:["Teléfono repetido","El número de teléfono figura en otra verificación."],
+  PHONE_NUMBER_IN_ALLOWLIST:["Número de teléfono en la lista de permitidos"]
+};
+Object.assign(nombres,{
+  front_image_camera_front_face_match_score:'Similitud facial al capturar el frente',back_image_camera_front_face_match_score:'Similitud facial al capturar el reverso',
+  similarity_percentage:'Porcentaje de similitud',score_breakdown:'Desglose de la puntuación',distance_from_id_document:'Distancia respecto al documento',
+  distance_from_poa_document:'Distancia respecto al comprobante de domicilio',distance_from_ip:'Distancia respecto a la IP',recovery_similarity:'Similitud con el dispositivo anterior',
+  accuracy_confidence:'Confianza en la precisión',ip_distance_km:'Distancia respecto a la IP (km)',ip_distance_uncertainty_km:'Margen de error de la distancia por IP (km)',
+  document_distance_km:'Distancia respecto al documento (km)',name_match_score_expected_details:'Similitud con el nombre registrado',
+  name_match_score_id_verification:'Similitud con el nombre del documento',name:'Nombre',date_of_birth:'Fecha de nacimiento',country:'País',
+  'KYC Expired':'Documento vencido','Not Started':'Sin iniciar','In Progress':'En curso',
+  Expired:'Vencida',Abandoned:'Abandonada',Resubmitted:'Reenviada',Pending:'Pendiente',Failed:'Fallida',
+  'Not Applicable':'No aplica','Not Performed':'Sin realizar','Not Computed':'Sin calcular',
+  SIN_INICIAR:'Sin iniciar',EN_CURSO:'En curso',PREPARANDO:'En preparación',REINTENTAR:'Reintento solicitado',
+  decision_trace:'Registro de la decisión',warning_counts:'Recuento de avisos',status_warnings:'Avisos de la decisión',
+  warnings:'Advertencias',top_warnings:'Avisos principales',risk_flags:'Señales de riesgo',alerts:'Alertas',
+  warning:'Advertencia',error:'Error',information:'Información',info:'Información',critical:'Crítica',
+  high:'Alta',medium:'Media',low:'Baja',success:'Correcto',notice:'Aviso',risk:'Riesgo',
+  hits:'Coincidencias',risk_score:'Puntuación de riesgo',risk_level:'Nivel de riesgo',match_score:'Puntuación de coincidencia',
+  match_threshold:'Umbral de coincidencia',approve_threshold:'Umbral de aprobación',threshold:'Umbral',
+  match_score_threshold:'Umbral de coincidencia',name_score:'Similitud del nombre',dob_score:'Similitud de la fecha de nacimiento',
+  country_score:'Coincidencia del país',total_score:'Puntuación total',face_match_score:'Similitud facial',
+  liveness_score:'Puntuación de la prueba de vida',face_liveness_score:'Puntuación de la prueba de vida',
+  face_quality_score:'Calidad del rostro',face_luminance:'Iluminación facial',image_quality_score:'Calidad de la imagen',
+  quality:'Calidad',quality_score:'Puntuación de calidad',scores:'Puntuaciones',similarity:'Similitud',similarity_score:'Similitud',
+  probability:'Probabilidad',percentage:'Porcentaje',distance:'Distancia',luminance:'Luminosidad',name_match_score:'Coincidencia del nombre',
+  overall_quality:'Calidad general',face_detection_score:'Detección del rostro',selfie:'Foto del solicitante',
+  front:'Frente',back:'Reverso',front_image:'Imagen del frente',back_image:'Imagen del reverso',portrait:'Retrato',
+  document_liveness_score:'Autenticidad del documento',front_image_quality:'Calidad del frente',back_image_quality:'Calidad del reverso',
+  phone_intelligence_score:'Evaluación del teléfono',phone_trust_index:'Índice de confianza del teléfono',
+  aml_score:'Riesgo AML',face_searches:'Búsqueda facial',device_intelligence:'Dispositivo',checks:'Controles',results:'Resultados',
+  id_verification:'Documento',liveness:'Prueba de vida',face_match:'Coincidencia facial',phone:'Teléfono',aml:'Listas AML',ip_analysis:'Análisis de IP'
+});
+const traducir=(k,alternativa='Estado sin traducción')=>Object.hasOwn(nombres,k)?nombres[k]:alternativa;
+const etiqueta=r=>String(r||'session').split('.').map((k,i)=>/^\d+$/.test(k)?'#'+k:traducir(k,i?'Indicador de Didit':'Control de Didit')).join(' · ');
+const titulosEs={
+  'document sides mismatch':'DOCUMENT_SIDES_MISMATCH',
+  'portrait image not detected':'PORTRAIT_IMAGE_NOT_DETECTED',
+  'could not detect document type':'COULD_NOT_DETECT_DOCUMENT_TYPE',
+  'document image is too blurry':'IMAGE_TOO_BLURRY',
+  'no source image found for performing face match':'NO_REFERENCE_IMAGE',
+  'could not retrieve data from kyc for performing aml screening':'COULD_NOT_PERFORM_AML_SCREENING'
+};
+function avisoEs(a){
+  const titulo=String(a.titulo||'').trim().toLowerCase();
+  const codigo=String(a.codigo||'').trim().toUpperCase();
+  const posible=titulo.toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/_$/,'');
+  const clave=[codigo,posible,titulosEs[titulo]].find(k=>Object.hasOwn(avisosEs,k));
+  const [nombre,explicacion]=clave?avisosEs[clave]:['Aviso de Didit pendiente de traducción','Consulta el mensaje original para conocer el motivo exacto.'];
+  const nivel=a.nivel?traducir(String(a.nivel).toLowerCase(),'Aviso'):'';
+  const original=[a.codigo,a.nivel,a.titulo,a.detalle].filter(Boolean);
+  return '<div class="kaviso"><b>'+esc(nombre)+'</b><div>'+esc([etiqueta(a.ruta),nivel].filter(Boolean).join(' · '))+'</div>'+
+    (explicacion?'<p>'+esc(explicacion)+'</p>':'')+
+    (original.length?'<details><summary>Ver mensaje original de Didit</summary>'+original.map(x=>'<p dir="auto">'+esc(x)+'</p>').join('')+'</details>':'')+'</div>';
+}
 const formato=new Intl.DateTimeFormat('es-VE',{timeZone:'America/Caracas',dateStyle:'medium',timeStyle:'short'});
 const fecha=x=>x&&!isNaN(Date.parse(x))?formato.format(new Date(x)):'';
 const esWeb=id=>id.startsWith('WEB-');
@@ -52,13 +227,13 @@ async function consultar(accion,id,paso,signal) {
   setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 function detalle(d) {
-  const avisos=d.avisos.map(a=>`<div class="kaviso"><b>${esc(nombres[a.codigo]||a.titulo||traducir(a.codigo)||'Advertencia')}</b>
-    <div>${esc([etiqueta(a.ruta),a.nivel,a.codigo].filter(Boolean).join(' · '))}</div>
-    ${a.detalle?`<p>${esc(a.detalle)}</p>`:''}</div>`).join('');
+  // El servidor anterior también puede devolver el contador numérico como un aviso vacío.
+  const reales=d.avisos.filter(a=>a.ruta!=='decision_trace.warning_counts'||a.codigo||a.titulo||a.detalle||a.nivel);
+  const avisos=reales.map(avisoEs).join('');
   const puntos=d.puntos.map(x=>`<div><dt title="${esc(x.ruta)}">${esc(etiqueta(x.ruta))}</dt><dd>${esc(x.valor)}${/^(face_matches|liveness_checks)\.\d+\.score$/.test(x.ruta)&&!String(x.valor).includes('%')?' %':''}</dd></div>`).join('');
   return `<div class="kdetalle"><h3>Didit · Sesión ${esc(d.numero||'—')} · ${esc(traducir(d.estado))}</h3>
     <div class="ktools">${d.controles.map(x=>`<span class="ktag">${esc(etiqueta(x.ruta))} · ${esc(traducir(x.estado))}</span>`).join('')}</div>
-    <h4>Advertencias (${d.avisos.length})</h4>${avisos||'<p class="kmeta">Didit no reportó advertencias.</p>'}
+    <h4>Advertencias (${reales.length})</h4>${avisos||'<p class="kmeta">Didit no reportó advertencias.</p>'}
     <h4 style="margin-top:14px">Puntuaciones y métricas (${d.puntos.length})</h4>
     <p class="kmeta">Valores originales de cada control. Una coincidencia AML requiere revisión individual.</p>
     ${puntos?`<dl class="kgrid">${puntos}</dl>`:'<p>Didit aún no entregó puntuaciones.</p>'}

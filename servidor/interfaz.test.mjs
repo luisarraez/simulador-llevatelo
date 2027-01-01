@@ -64,3 +64,45 @@ test('Cambiar entre Calculadora y Propuestas conserva las dos vistas originales'
   window.PT.desmontar();
   assert.equal(home.size,2);
 });
+
+import {extraer} from './didit/informes.mjs';
+
+async function mostrarInforme(decision) {
+  const datos=extraer(decision);
+  let click;
+  const panel={},error={},pdf={};
+  const box={dataset:{kid:'WEB-1'},querySelector:s=>({'.kpanel':panel,'.kerr':error,'[data-kdo="pdf"]':pdf})[s]};
+  const boton={dataset:{kdo:'detalle'},closest:()=>box,getAttribute(){},setAttribute(){}};
+  runInNewContext(fuente('centro-gestion/didit.js'),{
+    document:{addEventListener:(tipo,fn)=>{if(tipo==='click')click=fn}},window:{},
+    firebase:{auth:()=>({currentUser:{uid:'demo',getIdToken:async()=>''}})},localStorage:{getItem:()=>''},
+    fetch:async()=>({ok:true,json:async()=>datos})
+  });
+  await click({target:{closest:()=>boton}});
+  assert.equal(error.textContent,'');
+  return panel.innerHTML;
+}
+
+test('Los seis avisos se leen en español y el contador no añade una séptima alerta',async()=>{
+  const alerta=(risk,log_type='warning')=>({risk,log_type,short_description:'Original',long_description:'Details'});
+  const html=await mostrarInforme({status:'Declined',decision_trace:{warning_counts:{warning:3,error:2,information:1,total:6}},
+    id_verifications:[{status:'Declined',warnings:[alerta('DOCUMENT_SIDES_MISMATCH'),alerta('PORTRAIT_IMAGE_NOT_DETECTED','error'),
+      alerta('COULD_NOT_DETECT_DOCUMENT_TYPE'),alerta('IMAGE_TOO_BLURRY','information')]}],
+    face_matches:[{score:0,warnings:[alerta('NO_REFERENCE_IMAGE','error')]}],
+    aml_screenings:[{warnings:[alerta('COULD_NOT_PERFORM_AML_SCREENING')]}]});
+  const visible=html.replace(/<details>.*?<\/details>/gs,'');
+  for(const texto of ['Advertencias (6)','Las caras del documento','foto del titular','identificar el tipo de documento',
+    'demasiado borrosa','Falta una imagen','consulta en listas','Documento · #1 · Información','Coincidencia facial · #1 · Error','0 %'])
+    assert.ok(visible.includes(texto),texto);
+  assert.doesNotMatch(visible,/Original|Details|warning|information|DOCUMENT_SIDES|decision trace/);
+  assert.match(html,/DOCUMENT_SIDES_MISMATCH/);
+});
+
+test('Un código futuro conserva el texto original sin ejecutar HTML ni inventar el motivo',async()=>{
+  const html=await mostrarInforme({status:'Approved',warnings:[{risk:'NUEVO_X',long_description:'<img src=x>'},
+    {short_description:'Document image is too blurry'}]});
+  assert.match(html,/pendiente de traducción/);
+  assert.match(html,/&lt;img src=x&gt;/);
+  assert.doesNotMatch(html,/<img/);
+  assert.match(html,/demasiado borrosa/);
+});
