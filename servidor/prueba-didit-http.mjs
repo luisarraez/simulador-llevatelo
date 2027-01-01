@@ -28,6 +28,7 @@ globalThis.fetch=async (url,opts)=>{
   if (!String(url).startsWith('https://verification.didit.me/')) return original(url,opts);
   if (opts.method==='POST') decision={...JSON.parse(opts.body),session_id:randomUUID(),status:'Not Started',environment:'live',session_number:1,url:'https://verify.didit.me/session/demo'};
   if(url.endsWith('/generate-pdf/?language=es')) return new Response('%PDF-1.7\nDemo\n%%EOF',{headers:{'Content-Type':'application/pdf'}});
+  if(opts.method!=='POST') assert.match(url,/\/[a-f0-9-]{36}\/decision\/$/);
   return Response.json(decision);
 };
 const app=require('express')();

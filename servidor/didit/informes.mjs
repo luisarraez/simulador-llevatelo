@@ -51,7 +51,7 @@ export function extraer(d) {
 
 async function pedir(key,sid,pdf,fetchImpl) {
   if(!uuid.test(sid)) mismatch();
-  const r=await fetchImpl(base+sid+(pdf?'generate-pdf/?language=es':'decision/'),{
+  const r=await fetchImpl(base+sid+'/'+(pdf?'generate-pdf/?language=es':'decision/'),{
     redirect:'error',signal:AbortSignal.timeout(pdf?32000:12000),
     headers:{'x-api-key':normalizarClave(key),accept:pdf?'application/pdf':'application/json'}});
   if(!r.ok) fail(502,'Didit no pudo entregar el '+(pdf?'PDF':'resultado')+'. Intenta de nuevo.');

@@ -61,6 +61,7 @@ function calc(c){
 }
 
 function kpis(){
+  if(S.tab==='solicitudes'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Solicitudes · Registro directo y Aliados';return}
   if(S.role==='aliados'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Aliados · concesionarios, cuentas y propuestas del simulador';return}
   if(S.role==='alquiler'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Alquiler · flota, reservas, entregas y cuentas por cobrar';return}
   if(S.role==='tecnologia'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Tecnología · procesos automáticos del servidor';return}
@@ -90,8 +91,8 @@ function who(){
   {const sg=w.querySelector('.seg'),on=sg&&sg.querySelector('[aria-checked=true]');if(on&&sg.scrollWidth>sg.clientWidth)sg.scrollLeft=Math.max(0,on.offsetLeft-sg.offsetLeft-(sg.clientWidth-on.offsetWidth)/2)}
 }
 
-const VIS={cobranza:['dash','intel','cartera','pagos','ventas','reporte'],credito:['credito','ventas','intel','cartera'],admin:['dash','intel','cartera','pagos','credito','ventas','alquiler','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','ventas','reporte'],cumplimiento:['cumplimiento'],comercial:['ventas'],legal:['ventas'],mercadeo:['ventas'],operaciones:['ventas'],aliados:['aliados'],alquiler:['alquiler'],tecnologia:['tec']};
-const INICIO={cobranza:'cartera',credito:'credito',admin:'cartera',finanzas:'finanzas',cumplimiento:'cumplimiento',comercial:'ventas',legal:'ventas',mercadeo:'ventas',operaciones:'ventas',aliados:'aliados',alquiler:'alquiler',tecnologia:'tec'};
+const VIS={cobranza:['dash','intel','cartera','pagos','ventas','reporte'],credito:['solicitudes','credito','ventas','intel','cartera'],admin:['dash','intel','cartera','pagos','credito','ventas','alquiler','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','ventas','reporte'],cumplimiento:['solicitudes','cumplimiento'],comercial:['solicitudes','ventas'],legal:['ventas'],mercadeo:['ventas'],operaciones:['ventas'],aliados:['aliados'],alquiler:['alquiler'],tecnologia:['tec']};
+const INICIO={cobranza:'cartera',credito:'solicitudes',admin:'cartera',finanzas:'finanzas',cumplimiento:'solicitudes',comercial:'solicitudes',legal:'ventas',mercadeo:'ventas',operaciones:'ventas',aliados:'aliados',alquiler:'alquiler',tecnologia:'tec'};
 const canScore=()=>(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const GRUPOS=[['venc','Vencidos','var(--red)'],['semana','Vencen en los próximos 7 días','#e0a100'],['luego','Al día','var(--green)'],['pagado','Liquidados','var(--green)'],['sin','Sin plan de cuotas','#9aa0b8']];
 const FILTROS=[['todos','Todos',()=>true],['venc','Vencidos',r=>r.k.grp==='venc'],['singes','Vencidos sin gestión',r=>!!(r.sg&&r.sg.alerta)],['prev','Preventiva',r=>!!r.pv],['legal','Para Legal',r=>!!(r.lg&&!r.lg.ref)],['semana','Esta semana',r=>r.k.grp==='semana'],['prom','Con promesa',r=>!!r.k.prom],['val','Pendiente de registro',r=>r.k.porVal>0],['sinplan','Sin plan de cuotas',r=>r.k.grp==='sin'],['liq','Liquidados',r=>r.k.grp==='pagado'],['ce','Cobro especial',r=>r.c.ce],['vegas','Cartera Vegas',r=>r.c.origen==='Vegas'],['llev','Llévatelo',r=>r.c.origen==='Llévatelo']];
@@ -205,10 +206,10 @@ function reporte(){
 function ventasMontar(){
   if(!window.VTUI){$('main').innerHTML='<div class="empty"><b>Ventas no cargó</b>Recarga la página.</div>';return}
   const roles=S.super?Object.keys(VT.ROLES).filter(r=>!['ALIADO','CLIENTE','SISTEMA','SEGUROS','TRACKER'].includes(r)):VT.rolesDeMods(S.mods);
-  const key=S.uid+'|'+roles.join(',');
+  const key=S.uid+'|'+S.role+'|'+roles.join(',');
   if($('vtroot')&&ventasMontar.k===key&&!aliadosMontar.vt)return;aliadosMontar.vt=false;
   ventasMontar.k=key;$('main').innerHTML='<div id="vtroot"></div>';
-  VTUI.montar($('vtroot'),{modo:'interno',firebase,actor:{tipo:'interno',email:S.uid,uid:S.uid,nombre:(S.me||{}).nombre||S.uid,roles,super:!!S.super,rolActivo:(VT.MOD_ROLES[S.role]||[])[0]||''}});
+  VTUI.montar($('vtroot'),{modo:'interno',firebase,actor:{tipo:'interno',email:S.uid,uid:S.uid,nombre:(S.me||{}).nombre||S.uid,roles,modulo:S.role,abrirId:S.abrirLV||'',super:!!S.super,rolActivo:(VT.MOD_ROLES[S.role]||[])[0]||''}});S.abrirLV='';
 }
 
 /* ===== Alquiler: el módulo vive en alquiler/alq-core.js y alquiler/alq-ui.js; aquí solo se monta ===== */
@@ -323,6 +324,10 @@ function render(){
   if(S.tab==='alquiler'){alquilerMontar();return}
   if(S.tab==='ventas'){ventasMontar();return}
   if(window.VTUI&&$('vtroot'))VTUI.desmontar();
+  if(S.tab==='solicitudes'){
+    CentroDidit.montar($('main'),S.role,id=>{S.abrirLV=id;S.tab='ventas';render()});
+    return;
+  }
   $('main').innerHTML=ro+(S.tab==='dash'?dash():S.tab==='intel'?intel():S.tab==='cartera'?cartera():S.tab==='pagos'?pagos():S.tab==='finanzas'?finanzas():S.tab==='credito'?credito():S.tab==='cumplimiento'?cumplimiento():S.tab==='equipo'?equipo():reporte());
   if(aid==='q'||aid==='dq'){const n=$(aid);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch{}}}
 }

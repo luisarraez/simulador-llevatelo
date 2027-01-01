@@ -1,0 +1,33 @@
+.ky{color:var(--ink);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.ky *{box-sizing:border-box}
+.ky :is(h2,h3,h4,p,dl,dd){margin:0}
+.ky :is(header,.kline,.ktools){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ky header,.ky .kline{justify-content:space-between}
+.ky h2{font-size:22px;letter-spacing:-.5px}
+.ky h3{font-size:16px}
+.ky .kmeta{font-size:13px;color:var(--mute);font-weight:450}
+.ky .ktools{margin:14px 0}
+.ky :is(button,select,input,.ka){font:inherit;padding:9px 13px;border-radius:10px;border:1px solid var(--line);background:white;color:var(--navy);min-height:40px}
+.ky :is(button,.ka){cursor:pointer;font-weight:650;text-decoration:none}
+.ky button:hover,.ky .ka:hover{border-color:var(--blue)}
+.ky button:disabled{cursor:wait;opacity:.7}
+.ky button[aria-pressed=true],.ky .kp{color:white;background:var(--blue);border-color:var(--blue)}
+.ky input{flex:1;min-width:170px}
+.ky .krow{background:white;border-radius:16px;padding:17px 20px;margin:10px 0;box-shadow:var(--sh);border:1px solid var(--line)}
+.ky .krow .kline+div,.ky .krow p{margin-top:6px}
+.ky .ktag{font-size:12px;font-weight:700;display:inline-block;border-radius:8px;padding:4px 9px;background:var(--soft);color:var(--royal)}
+.ky .adicional,.ky .kaviso{background:var(--warnbg);color:var(--warn)}
+.ky .rechazado{background:var(--redbg);color:var(--red)}
+.ky .aprobado{background:var(--okbg);color:var(--okt)}
+.ky .kaviso{padding:12px;border-radius:10px;margin:7px 0}
+.ky .kdetalle{border-top:1px solid var(--line);padding-top:15px;margin-top:12px}
+.ky .kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:8px;margin:10px 0 16px}
+.ky .kgrid>div{background:var(--soft);border-radius:10px;padding:12px}
+.ky .kgrid dt{font-size:12px;color:var(--mute)}
+.ky .kgrid dd{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.ky .kerr{color:var(--red)}
+.ky .kmini{display:inline-flex;flex-wrap:wrap;gap:6px}
+.ky :is(.kpanel,details){margin-top:10px}
+.ky summary{cursor:pointer;font-weight:650}
+.ky .kpanel:empty{display:none}
+@media(max-width:600px){.ky .krow{padding:14px}.ky .ktools{gap:6px}.ky .ktools button{font-size:13px;padding:8px}.ky .ktools input{width:100%;flex-basis:100%}}

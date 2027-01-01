@@ -63,7 +63,9 @@ U.montar = async (el, o) => {
   S = {modo: o.modo, actor: o.actor, vistas: o.vistas || null, vista: o.vista || (o.modo === 'cliente' ? 'exps' : 'tareas'), tabInv: 'EN_REVISION', dealers: null, lista: [], veh: [], orgs: [], q: '', fEst: '', fOrg: '', kan: true, exp: null, c: null, tabE: 'resumen', hist: null, com: null, cargando: true, resp: [], pend: null};
   VT.conectar(fb, Object.assign({}, o.actor, {tipo: o.modo === 'interno' ? 'interno' : o.modo}));
   root.classList.add('vt'); root.innerHTML = '<div class="vtload">Cargando ventas…</div>';
+  const instancia=S;
   await VT.cargarConfig();
+  if(S!==instancia)return;
   const db = VT.db;
   let q = db.collection('vta_exp');
   const qs = [];
@@ -71,8 +73,22 @@ U.montar = async (el, o) => {
   else if (o.modo === 'cliente') { qs.push(q.where('clienteUid', '==', o.actor.yo || '')); if (o.actor.verificado) qs.push(db.collection('vta_exp').where('clienteEmail', '==', (o.actor.email || '').toLowerCase())); }
   else qs.push(q);
   const parts = qs.map(() => null);
-  qs.forEach((qq, i) => unsubs.push(qq.onSnapshot(s => { parts[i] = s.docs.map(d => Object.assign({id: d.id}, d.data()));
+  let secuencia=0;
+  qs.forEach((qq, i) => unsubs.push(qq.onSnapshot(async s => { if(instancia!==S)return; parts[i] = s.docs.map(d => Object.assign({id: d.id}, d.data()));
     const m = {}; parts.forEach(p => (p || []).forEach(x => { m[x.id] = x; }));
+    if(o.modo==='interno' && o.actor.modulo==='credito'){
+      const seq=++secuencia;
+      try{
+        const ids=await window.CentroDidit.ids();
+        if(seq!==secuencia||S!==instancia)return;
+        S.error='';
+        for(const id of Object.keys(m))if(!ids.has(id))delete m[id];
+        if(S.exp&&!ids.has(S.exp)){S.exp=null;S.c=null;S.vista='exps';recordarExp()}
+      }catch{
+        if(seq!==secuencia||S!==instancia)return;
+        S.lista=[];S.c=null;S.error='No se pudo validar la bandeja de Crédito. Recarga para reintentar.';pintar();return;
+      }
+    }
     S.lista = Object.values(m).sort((a, b) => String(b.actualizado || '').localeCompare(String(a.actualizado || ''))); S.cargando = false;
     if (S.modo === 'cliente' && !S.exp && S.lista.length === 1) { S.tabE = 'sol'; abrirExp(S.lista[0].id); return; }
     if (S.exp && !S.c) abrirExp(S.exp); else if (S.exp) { const e = S.lista.find(x => x.id === S.exp); if (e && S.c && e.actualizado !== S.c.exp.actualizado) recargarExp(); }
@@ -84,7 +100,7 @@ U.montar = async (el, o) => {
   if (o.modo === 'interno') { db.collection('vta_org').get().then(s => { S.orgs = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => {});
     if (S.actor.super || (S.actor.roles || []).some(r => r === 'ADMIN' || r === 'COMERCIAL' || r === 'ALIADOS')) unsubs.push(db.collection('dealers').onSnapshot(s => { S.dealers = s.docs.map(d => Object.assign({id: d.id}, d.data())); if (S.vista === 'ali' || S.vista === 'tareas') pintar(); }, () => { S.dealers = []; }));
     db.collection('vta_config').doc('pendientes').onSnapshot(s => { S.pend = s.exists ? s.data() : {}; if (S.vista === 'pend') pintar(); }, () => {}); }
-  const p = new URLSearchParams(location.search).get('exp'); if (p) { S.exp = p; S.vista = 'exp';
+  const p = o.actor.abrirId || new URLSearchParams(location.search).get('exp'); if (p) { S.exp = p; S.vista = 'exp';
     if (S.modo==='cliente') {
       S.tabE='sol';
       if (new URLSearchParams(location.search).get('didit')==='1') {
@@ -103,8 +119,11 @@ function recordarExp() { try { if (S.vista === 'exp' && S.exp) sessionStorage.se
 U.desmontar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; };
 U.ir = v => { S.vista = v; S.exp = null; S.c = null; recordarExp(); pintar(); };
 
-async function abrirExp(id) { S.exp = id; S.vista = 'exp'; S.c = null; S.hist = null; S.com = null; S.resp = []; recordarExp(); pintar();
-  try { S.c = await cargarConDidit(id); S.R = VT.evaluar(S.c);
+async function abrirExp(id) {
+  if(S.actor.modulo==='credito'&&!S.lista.some(x=>x.id===id))return;
+  const instancia=S;
+  S.exp = id; S.vista = 'exp'; S.c = null; S.hist = null; S.com = null; S.resp = []; recordarExp(); pintar();
+  try { const c=await cargarConDidit(id);if(instancia!==S||S.exp!==id)return; S.c=c; S.R = VT.evaluar(S.c);
     if (S.modo === 'interno') { VT.expRef(id).collection('resp').get().then(s => { S.resp = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => {}); }
   } catch (e) { S.errExp = e.message; } pintar(); }
 async function recargarExp() { if (!S.exp) return; try { S.c = await cargarConDidit(S.exp); S.R = VT.evaluar(S.c); if (S.tabE === 'hist') S.hist = await VT.cargarHistorial(S.exp); } catch (e) {} pintar(); }
@@ -401,7 +420,8 @@ function cardBio(c) {
   if (cliente && b.estado && !ok) btn += '<button class="vtb o sm" data-vtactualizarbio>Actualizar estado</button>';
   return '<section class="vtscard'+(ok?' ok':'')+'"><header><span class="vtsn">'+(ok ? ico.ok : '·')+'</span><h3>Identidad · Didit</h3>'+
     chip(ok?'COMPLETADA':habilitada?'PENDIENTE':'EN_REVISION',label)+btn+'</header><p class="vtmut" role="status">'+esc(txt)+(b.en?' · '+esc(fh(b.en)):'')+'</p>'+
-    (S.modo==='interno' && b.estado ? bioResumen(c) : '')+'</section>';
+    (S.modo==='interno' && b.estado && S.actor.modulo!=='comercial' ? bioResumen(c) : '')+
+    (S.modo==='interno' && b.revision && window.CentroDidit && (S.actor.modulo==='credito'||(S.actor.super&&S.actor.modulo!=='comercial')) ? window.CentroDidit.informe(c.id) : '')+'</section>';
 }
 function bioResumen(c) {
   const b=c.infoDidit;
@@ -426,7 +446,7 @@ async function solicitarDidit(id,accion) {
 }
 async function cargarConDidit(id) {
   const c=await VT.cargar(id);
-  if (c.exp.didit && S.modo==='interno' && (esMio('CREDITO') || esMio('ADMIN'))) {
+  if (c.exp.didit && S.modo==='interno' && S.actor.modulo!=='comercial' && (esMio('CREDITO') || esMio('ADMIN'))) {
     try { c.infoDidit=(await VT.db.collection('vta_didit').doc(id).get()).data(); } catch {}
   }
   return c;

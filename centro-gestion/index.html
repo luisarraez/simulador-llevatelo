@@ -690,7 +690,7 @@ body:has(#kpis:empty) .tabs{margin-top:14px}
 /* Aliados en móvil: las tablas se ven como tarjetas, sin columnas cortadas */
 @media(max-width:700px){:is(#albody,.ccmob) .tbl{overflow:visible}:is(#albody,.ccmob) thead{display:none}:is(#albody,.ccmob) table,:is(#albody,.ccmob) tbody,:is(#albody,.ccmob) tr,:is(#albody,.ccmob) td{display:block;width:100%}:is(#albody,.ccmob) tr{padding:12px 14px;border-bottom:1px solid var(--line)}:is(#albody,.ccmob) td{padding:3px 0!important;text-align:left!important;border:0!important;white-space:normal}:is(#albody,.ccmob) td.r br{display:none}:is(#albody,.ccmob) td.r .meta::before{content:" · "}:is(#albody,.ccmob) select{max-width:100%}}
 </style>
-<link rel="stylesheet" href="../ventas/vt.css?v=4"><link rel="stylesheet" href="../alquiler/alq.css?v=2">
+<link rel="stylesheet" href="../ventas/vt.css?v=4"><link rel="stylesheet" href="didit.css?v=1"><link rel="stylesheet" href="../alquiler/alq.css?v=2">
 </head>
 <body class="gated">
 <div class="gate" id="gate">
@@ -723,6 +723,7 @@ body:has(#kpis:empty) .tabs{margin-top:14px}
 <div class="wrap">
   <section class="kpis" id="kpis" aria-label="Resumen del día"></section>
   <div class="tabs"><nav role="tablist" aria-label="Secciones" id="tabs">
+    <button class="tab" role="tab" id="tab-solicitudes" data-t="solicitudes" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8m-8 5 3 3 5-5"/></svg>Solicitudes</button>
     <button class="tab" role="tab" id="tab-dash" data-t="dash" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</button>
     <button class="tab" role="tab" id="tab-ventas" data-t="ventas" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h-1a1 1 0 0 1-1-1v-4l2-5h11l3 5h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/><path d="M9.5 17.5h5"/></svg>Ventas</button>
     <button class="tab" role="tab" id="tab-aliados" data-t="aliados" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V8l7-4 7 4v13"/><path d="M9 21v-6h6v6"/></svg>Aliados</button>
@@ -753,8 +754,8 @@ body:has(#kpis:empty) .tabs{margin-top:14px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
-<script src="../ventas/vt-core.js?v=20"></script><script src="../ventas/vt-ui.js?v=24"></script><script src="geo-ve.js?v=1"></script><script src="ve-cat.js?v=1"></script>
+<script src="../ventas/vt-core.js?v=20"></script><script src="../ventas/vt-ui.js?v=25"></script><script src="geo-ve.js?v=1"></script><script src="ve-cat.js?v=1"></script>
 <script src="../alquiler/alq-core.js?v=2"></script><script src="../alquiler/alq-ui.js?v=6"></script>
-<script src="app.js?v=20261231u"></script>
+<script src="didit.js?v=1"></script><script src="app.js?v=20261231v"></script>
 </body>
 </html>
