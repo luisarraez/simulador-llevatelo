@@ -22,12 +22,22 @@ export const normalizarClave = key => { const k = String(key || '').trim(); retu
 export async function leerSesiones(key, opts = {}) { const { fetchImpl = fetch, dias = 120, max = 2000 } = opts;
   key = normalizarClave(key);
   const desde = new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10);
-  let url = `https://verification.didit.me/v3/sessions/?session_kind=user&limit=100&date_from=${desde}`; const out = [];
-  while (url && out.length < max) {
-    if (new URL(url).origin !== 'https://verification.didit.me') throw new Error('Origen de paginación inválido');
-    const r = await fetchImpl(url, { redirect:'error', signal:AbortSignal.timeout(12000), headers: { 'x-api-key': String(key).trim(), accept: 'application/json' } });
+  const endpoint = 'https://verification.didit.me/v3/sessions/';
+  const pagina = new URL(endpoint);
+  pagina.search = new URLSearchParams({ session_kind:'user', limit:'100', date_from:desde }).toString();
+  const out = [];
+  while (out.length < max) {
+    const r = await fetchImpl(pagina.href, { redirect:'error', signal:AbortSignal.timeout(12000), headers: { 'x-api-key': String(key).trim(), accept: 'application/json' } });
     if (!r.ok) throw new Error('Didit HTTP ' + r.status);
-    const j = await r.json(); (j.results || []).forEach(x => out.push(x)); url = j.next || null;
+    const j = await r.json();
+    if (!Array.isArray(j.results)) throw new Error('Respuesta de sesiones incompleta');
+    out.push(...j.results.slice(0,max-out.length));
+    if (!j.next || out.length>=max) break;
+    // Didit puede devolver next con HTTP. Nunca enviar la clave a esa URL.
+    const next = new URL(j.next,endpoint), offset = Number(next.searchParams.get('offset'));
+    if (next.hostname!==pagina.hostname || next.pathname!==pagina.pathname || !Number.isSafeInteger(offset) ||
+        offset<=Number(pagina.searchParams.get('offset'))) throw new Error('Paginación inválida');
+    pagina.searchParams.set('offset',String(offset));
   }
   return out;
 }

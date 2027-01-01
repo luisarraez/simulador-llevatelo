@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import '../ventas/vt-core.js';
 import {autorizar,crear,resultado,verificarUrl,WORKFLOW} from './didit/aliados.mjs';
-import {firmaValida,buscarSolicitud} from './didit/logica.mjs';
+import {firmaValida,buscarSolicitud,leerSesiones} from './didit/logica.mjs';
 const e={tipo:'natural',clienteUid:'cliente',clienteEmail:'qa@example.org',comprador:{nombres:'Test',apellidos:'Prueba',cedula:'12345678',nacimiento:'1990-01-05',email:'qa@example.org',telefono:'1234567890'}};
 const id={status:'Approved',document_type:'Identity Card',document_number:'V-12.345.678',issuing_state:'VEN',date_of_birth:'1990-01-05'};
 const ok={status:'Approved',id_verifications:[id],liveness_checks:[{status:'Approved'}],face_matches:[{status:'Approved'}],phone_verifications:[{status:'Approved'}],ip_analyses:[{status:'Approved'}],aml_screenings:[{status:'Approved',total_hits:0}]};
@@ -80,4 +80,19 @@ test('Portal, Aliados y Gestión muestran el estado del servidor por rol',async(
   for(const rol of ['cliente','aliado']) assert.doesNotMatch(qa(rol,c).card,/AML|posible|Verificar mi identidad/);
   c.exp.didit.estado='VENCIDA';assert.match(qa('cliente',c).card,/otra verificación/);
   c.exp.didit.estado='VERIFICADA';assert.match(qa('cliente',c).card,/Identidad verificada/);
+});
+
+test('Paginación de Didit siempre por HTTPS, conservando fecha y filtros',async()=>{
+  let n=0;
+  const sesiones=await leerSesiones('test',{fetchImpl:async url=>{
+    const u=new URL(url);
+    assert.equal(u.origin,'https://verification.didit.me');
+    assert.ok(u.searchParams.has('date_from'));
+    assert.equal(u.searchParams.get('session_kind'),'user');
+    if(n++) {assert.equal(u.searchParams.get('offset'),'100');return Response.json({results:[2]});}
+    return Response.json({results:[1],next:'http://verification.didit.me/v3/sessions/?offset=100&limit=100'});
+  }});
+  assert.deepEqual(sesiones,[1,2]);
+  for(const next of ['https://example.org/v3/sessions/?offset=100','/v3/sessions/?offset=0'])
+    await assert.rejects(leerSesiones('test',{fetchImpl:async()=>Response.json({results:[],next})}),/Paginación inválida/);
 });
