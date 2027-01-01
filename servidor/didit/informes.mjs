@@ -127,22 +127,23 @@ export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) 
       if(com) {
         const ultimo=await read(db,'didit_seguimiento',c.id);
         Object.assign(row,{telefono:p.telefono||'',correo:p.email||'',paso:ultimo?.paso||'',fecha:ultimo?.en||''});
-      } else row.sesion=!!c.exp.didit?.revision;
+      } else {row.sesion=!!c.exp.didit?.revision;row.estado=c.exp.didit?.estado||'';}
       lista.push(row);
     }));
     const directas=await db.collection('didit_centro').where('segmento',com?'==':'in',com?'pendiente':['aprobado','rechazado','adicional']).get();
     const gestiones=com&&directas.size?await db.getAll(...directas.docs.map(x=>db.collection('didit_seguimiento').doc(x.id))):[];
     for(const [i,x] of directas.docs.entries()) {
       const a=x.data(),g=gestiones[i]?.data();
+      if(!a.origenConfirmado)continue;
       lista.push({id:x.id,nombre:a.nombre,actualizado:a.actualizado,segmento:a.segmento,motivos:a.motivos,
-        ...(com?{telefono:a.telefono,correo:a.correo,paso:g?.paso||'',fecha:g?.en||''}:{sesion:true,numero:a.numero})});
+        ...(com?{telefono:a.telefono,correo:a.correo,paso:g?.paso||'',fecha:g?.en||''}:{sesion:true,numero:a.numero,estado:a.estado})});
     }
     return {lista:lista.sort((a,b)=>String(b.actualizado).localeCompare(String(a.actualizado)))};
   }
   const web=typeof id==='string'&&/^WEB-\d{1,16}$/.test(id);
   if((!web&&!valido(id))||!['gestionar','detalle','pdf'].includes(accion)) fail(400,'Solicitud inválida.');
   const w=web?await read(db,'didit_centro',id):null;
-  if(web&&(!w||idWeb(w.vendor)!==id)) mismatch();
+  if(web&&(!w?.origenConfirmado||idWeb(w.vendor)!==id)) mismatch();
   const {c,priv,ruta}=web?{priv:w,ruta:w}:await contexto(db,await ventas.doc(id).get(),config);
   if(com) {
     if(!pasos.includes(paso)||ruta?.segmento!=='pendiente') fail(409,'Actualiza la bandeja de seguimiento.');
@@ -185,31 +186,39 @@ export function rutaWeb(d) {
   if(d.status!=='Approved') motivos.push(/kyc expired/i.test(d.status)?'Documento vencido':'Verificación en revisión');
   if(extraer(d).avisos.length) motivos.push('Advertencias de Didit');
   if(!['id_verifications','face_matches','liveness_checks','phone_verifications','ip_analyses','aml_screenings']
-    .every(k=>d[k]?.length===1 && d[k][0].status==='Approved')) motivos.push('Controles pendientes de revisión');
+    .every(k=>(k==='aml_screenings'&&!d[k]?.length)||(d[k]?.length===1 && d[k][0].status==='Approved'))) motivos.push('Controles pendientes de revisión');
   const a=d.aml_screenings?.[0];
-  if(a?.total_hits!==0 || a?.hits?.length) motivos.push('Revisar listas AML');
+  if(a?.total_hits==null) motivos.push('Sin resultado AML');
+  else if(a.total_hits!==0 || a.hits?.length) motivos.push('Revisar coincidencias AML');
   if(!d.status) motivos.push('Sin resultado confirmado');
   return motivos.length?{segmento:'adicional',motivos}:{segmento:'aprobado',motivos:['Identidad verificada sin advertencias']};
 }
 function esWeb(d,id) {
   if(d.workflow_id!==WORKFLOW||idWeb(d.vendor_data)!==id) return false;
-  try{return !d.callback||new URL(d.callback).origin==='https://cliente.llevatelo.com.ve'}catch{return false}
+  try{return new URL(d.callback).origin==='https://cliente.llevatelo.com.ve'}catch{return false}
 }
 export async function guardarWeb(db,key,x,fetchImpl=fetch,evento=false) {
   const id=idWeb(x.vendor_data);
   if(!id || !uuid.test(x.session_id)) return;
   const ref=db.collection('didit_centro').doc(id),prev=(await ref.get()).data();
   const sid=x.session_id;
-  if(prev && !evento && ((prev.sid!==sid && prev.numero>x.session_number)||
+  if(prev?.origenConfirmado && !evento && ((prev.sid!==sid && prev.numero>x.session_number)||
     (prev.sid===sid && prev.estado===x.status && prev.comprobado && prev.avisoLista===(x.warnings_count||0)
       && prev.actualizadoMs>Date.now()-24*3600000))) return;
-  // Para los intentos todavía sin decisión basta el listado autenticado.
-  const d=pendientes.includes(x.status)&&!evento?x:await pedir(key,sid,false,fetchImpl);
-  if(d!==x && (!esWeb(d,id)||d.vendor_data!==x.vendor_data)) return;
+  // El listado comparte referencias entre ambientes. Verificar el dominio
+  // incluso en abandonos, vencimientos e intentos sin iniciar.
+  const d=await pedir(key,sid,false,fetchImpl);
+  if(!esWeb(d,id)||d.vendor_data!==x.vendor_data) {
+    if(prev?.sid===sid&&!prev.origenConfirmado) await db.runTransaction(async t=>{
+      const a=(await t.get(ref)).data();
+      if(a?.sid===sid&&!a.origenConfirmado)t.set(ref,{segmento:'excluido',origenConfirmado:false});
+    });
+    return false;
+  }
   const numero=Number(d.session_number||x.session_number);
   if(!Number.isSafeInteger(numero)||numero<=0) return;
   const doc=d.id_verifications?.[0]||{};
-  const row={id,sid,numero,estado:d.status,vendor:x.vendor_data,...rutaWeb(d),
+  const row={origenConfirmado:true,id,sid,numero,estado:d.status,vendor:x.vendor_data,...rutaWeb(d),
     actualizado:d.created_at||x.created_at||new Date().toISOString(),actualizadoMs:Date.now(),
     comprobado:!evento, avisoLista:x.warnings_count||0,
     nombre:clean(x.full_name||doc.full_name||[doc.first_name,doc.last_name].filter(Boolean).join(' ')),
@@ -217,7 +226,7 @@ export async function guardarWeb(db,key,x,fetchImpl=fetch,evento=false) {
     telefono:String(x.phone_number?.number||d.phone_number?.number||d.phone_verifications?.[0]?.phone_number||'')};
   await db.runTransaction(async t=>{
     const act=(await t.get(ref)).data();
-    if(act && (act.numero>numero || (act.numero===numero && act.sid!==sid)||
+    if(act?.origenConfirmado && (act.numero>numero || (act.numero===numero && act.sid!==sid)||
       (act.sid===sid && act.actualizadoMs!==prev?.actualizadoMs))) return;
     if(act?.sid===sid) for(const k of ['nombre','correo','telefono']) row[k] ||= act[k];
     t.set(ref,row);
@@ -227,13 +236,18 @@ export async function sincronizarWeb(db,key,xs,fetchImpl=fetch) {
   const ultimas=new Map();
   for(const x of xs) {
     const id=idWeb(x.vendor_data);
-    if(id && (!ultimas.has(id)||Number(ultimas.get(id).session_number)<Number(x.session_number))) ultimas.set(id,x);
+    if(!id)continue;
+    if(!ultimas.has(id))ultimas.set(id,[]);
+    ultimas.get(id).push(x);
   }
   const todas=[...ultimas.values()];
   let errores=0;
   for(let i=0;i<todas.length;i+=3) {
-    await Promise.all(todas.slice(i,i+3).map(async x=>{
-      try {await guardarWeb(db,key,x,fetchImpl)}catch{errores++}
+    await Promise.all(todas.slice(i,i+3).map(async grupo=>{
+      try {
+        for(const x of grupo.sort((a,b)=>b.session_number-a.session_number))
+          if(await guardarWeb(db,key,x,fetchImpl)!==false)break;
+      } catch {errores++}
     }));
   }
   console.log('Centro web: '+todas.length+' referencias, '+errores+' por reintentar');

@@ -5,6 +5,10 @@ const segmentos={aprobado:'Aprobados',rechazado:'Rechazados',adicional:'Verifica
 const nombres={id_verifications:'Documento',liveness_checks:'Prueba de vida',face_matches:'Coincidencia facial',
   phone_verifications:'Teléfono',aml_screenings:'Listas AML',ip_analyses:'Análisis de IP',session:'Sesión',
   front_image_quality_score:'Calidad del anverso',back_image_quality_score:'Calidad del reverso',face_quality:'Calidad facial',
+  review_threshold:'Umbral de revisión',decline_threshold:'Umbral de rechazo',focus_score:'Enfoque',
+  yolo_prob:'Probabilidad YOLO',convnext_prob:'Probabilidad ConvNeXt',ensemble_prob:'Probabilidad combinada',time_ms:'Tiempo (ms)',
+  VERIFICADA:'Verificada',RECHAZADA:'Rechazada',EN_REVISION:'En revisión',REVISION_MANUAL:'Revisión manual',
+  REVISAR_DOCUMENTO:'Revisar documento',INCOMPLETA:'Controles incompletos',VENCIDA:'Vencida',
   brightness_score:'Iluminación',resolution_score:'Resolución',model_quality:'Calidad del modelo',overall_score:'Calidad general',
   face_coverage:'Cobertura',eyes:'Ojos',mouth:'Boca',face:'Rostro',visibility_score:'Visibilidad',score:'Puntuación',
   document_liveness:'Autenticidad',printed_copy:'Copia impresa',screen_replay:'Reproducción en pantalla',
@@ -102,7 +106,7 @@ function montar(root,role,abrir) {
     list.innerHTML=xs.map(x=>`<article class="krow"><div class="kline"><div>
       <h3>${esc(x.nombre||x.id)}</h3><div class="kmeta">${esWeb(x.id)?'Registro directo':'Aliados'} · ${esc(x.id)}${x.numero?' · S-'+esc(String(x.numero).padStart(4,'0')):''} · ${esc(fecha(x.actualizado))}</div></div>
       <span class="ktag ${esc(x.segmento)}">${esc(segmentos[x.segmento])}</span></div>
-      <p>${esc(x.motivos.join(' · '))}</p>
+      <p>${(x.estado?"<b>Didit · "+esc(traducir(x.estado))+"</b> · ":"")+esc(x.motivos.join(' · '))}</p>
       ${com?comercial(x):`<div class="ktools">${role==='credito'&&!esWeb(x.id)?`<button type="button" data-klv="${esc(x.id)}">Abrir expediente</button>`:''}
       ${x.sesion?informe(x.id):'<span class="kmeta">Sin sesión asociada</span>'}</div>`}</article>`).join('')||'<div class="krow">No hay solicitudes en este grupo.</div>';
   }
