@@ -80,15 +80,17 @@ PT.montar = o => {
   pintar();
 };
 PT.desmontar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = [];
-  const home = document.querySelector('main.wrap'); ['v-sim', 'v-mis'].forEach(id => { const v = document.getElementById(id); if (v && home && !home.contains(v)) { v.hidden = true; home.appendChild(v); } }); if (window.VTUI) VTUI.desmontar(); S = null; document.body.classList.remove('pt-on', 'pt-menu'); const el = document.getElementById('pt'); if (el) el.remove(); window.removeEventListener('popstate', onPop); };
+  devolverVistas(); if (window.VTUI) VTUI.desmontar(); S = null; document.body.classList.remove('pt-on', 'pt-menu'); const el = document.getElementById('pt'); if (el) el.remove(); window.removeEventListener('popstate', onPop); };
 const SECS = ['panel', 'solicitudes', 'flota', 'balance', 'calculadora', 'propuestas', 'perfil', 'equipo', 'notif'];
 function secInicial() { const h = location.hash.replace('#', ''); if (new URLSearchParams(location.search).get('exp')) return 'solicitudes'; return SECS.includes(h.split('/')[0]) ? h.split('/')[0] : 'panel'; }
-function onPop() { if (!S) return; S.sec = secInicial(); S.form = null; pintar(); }
+function onPop() { if (S) ir(secInicial(), false); }
 /* Nueva solicitud: abre el formulario del módulo de ventas (el mismo que «Nueva solicitud» dentro de Solicitudes) */
-function nuevaSolicitud(intento = 0) { if (S.sec !== 'solicitudes') ir('solicitudes');
+function nuevaSolicitud(intento = 0, sesion = S) {
+  if (!S || S !== sesion || (intento && S.sec !== 'solicitudes')) return;
+  if (S.sec !== 'solicitudes') ir('solicitudes');
   const b = document.querySelector('#ptvt [data-vtnew]'); if (b) { b.click(); return; }
-  if (intento < 20) setTimeout(() => nuevaSolicitud(intento + 1), 250); }
-function ir(sec, push = true) { if (S.asesor && (sec === 'balance' || sec === 'equipo')) sec = 'panel'; if (sec !== 'calculadora' && window.LLV_CALC) LLV_CALC.salir(); S.sec = sec; S.form = null; document.body.classList.remove('pt-menu'); if (push) history.pushState(null, '', '#' + sec); pintar(); const m = document.getElementById('ptmain'); m && m.focus({preventScroll: true}); window.scrollTo(0, 0); }
+  if (intento < 20) setTimeout(() => nuevaSolicitud(intento + 1, sesion), 250); }
+function ir(sec, push = true) { if (S.asesor && (sec === 'balance' || sec === 'equipo')) sec = 'panel'; if (S.sec === 'calculadora' && sec !== 'calculadora' && window.LLV_CALC) LLV_CALC.salir(); S.sec = sec; S.form = null; document.body.classList.remove('pt-menu'); if (push) history.pushState(null, '', '#' + sec); pintar(); const m = document.getElementById('ptmain'); m && m.focus({preventScroll: true}); window.scrollTo(0, 0); }
 PT.ir = ir;
 /* «Cargar vehículo» desde una solicitud: al guardar, vuelve a la solicitud */
 PT.nuevoVeh = expId => { S.volverExp = expId || null; S.sec = 'flota'; S.form = nuevoForm(); history.pushState(null, '', '#flota/nuevo'); pintar(); window.scrollTo(0, 0); };
@@ -114,21 +116,29 @@ function pintarSide() {
     <nav class="pt-nav">${it.map(([k, t, ic, n]) => `<button class="pt-item${S.sec === k ? ' on' : ''}" data-ptsec="${k}" aria-current="${S.sec === k ? 'page' : 'false'}">${I(ic)}<span>${t}</span>${n ? `<b class="pt-badge${k === 'flota' ? ' red' : ''}">${n}</b>` : ''}</button>`).join('')}</nav>
     <div class="pt-org"><div class="pt-av">${org.logoUrl ? `<img src="${esc(org.logoUrl)}" alt="">` : esc((S.dealer.nombre || '?').slice(0, 2).toUpperCase())}</div><div class="pt-orgt"><b>${esc(S.dealer.nombre || '')}</b><small>${S.asesor ? 'Asesor: ' + esc(S.miNombre || S.email) : esc(org.tipo === 'A' ? 'Aliado Tipo A · Nuevos y usados' : 'Aliado Tipo B · Usados multimarca')}</small></div><button class="pt-out" id="ptsalir" title="${S.adm ? 'Cambiar de cuenta' : 'Cerrar sesión'}" aria-label="${S.adm ? 'Cambiar de cuenta' : 'Cerrar sesión'}">${I('out')}</button></div>`;
 }
+/* Conservar los formularios y sus eventos antes de reemplazar el contenido de ptmain. */
+function devolverVistas(actual = null) {
+  const home = document.querySelector('main.wrap');
+  if (!home) return;
+  for (const id of ['v-sim', 'v-mis']) {
+    const v = document.getElementById(id);
+    if (v && v !== actual && !home.contains(v)) { v.hidden = true; home.appendChild(v); }
+  }
+}
 function pintar() {
   if (!S) return; pintarSide();
   const m = document.getElementById('ptmain'); if (!m) return;
   /* la calculadora y las propuestas son vistas existentes de la página: se mueven aquí */
-  const vs = document.getElementById('v-sim'), vm = document.getElementById('v-mis');
-  if (S.sec === 'calculadora' || S.sec === 'propuestas') {
-    const v = S.sec === 'calculadora' ? vs : vm;
+  const v = S.sec === 'calculadora' ? document.getElementById('v-sim') : S.sec === 'propuestas' ? document.getElementById('v-mis') : null;
+  devolverVistas(v);
+  if (S.sec !== 'solicitudes' && window.VTUI && m.querySelector('#ptvt')) VTUI.desmontar();
+  if (v) {
     if (!m.contains(v)) { m.innerHTML = head(S.sec === 'calculadora' ? 'Calculadora' : 'Mis propuestas', S.sec === 'calculadora' ? 'Simula el financiamiento: precio del vehículo, lo que tiene el cliente y el plazo.' : 'Las propuestas que guardaste y en qué estado va cada una.'); m.appendChild(v); }
     S.go && S.go(S.sec === 'calculadora' ? 'v-sim' : 'v-mis'); return;
   }
-  const home = document.querySelector('main.wrap'); [vs, vm].forEach(v => { if (v && m.contains(v) && home) home.appendChild(v); });
   if (S.sec === 'solicitudes') { if (!m.querySelector('#ptvt')) { m.innerHTML = head('Solicitudes de financiamiento', 'Registra a tus clientes, carga sus recaudos y sigue cada solicitud hasta la entrega. El equipo de Llévatelo las recibe al instante.', `<button class="pt-btn" data-ptnuevasol>${I('plus')}Nueva solicitud</button>`) + '<div class="pt-card"><div id="ptvt"></div></div>';
       VTUI.montar(document.getElementById('ptvt'), {modo: 'aliado', firebase: fb, vista: 'exps', vistas: ['tareas', 'exps'], actor: {tipo: 'aliado', uid: S.uid, yo: S.yo, asesor: S.asesor, miNombre: S.miNombre || S.dealer.contacto || '', email: S.email, nombre: S.miNombre || S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.orgEmail}}}); }
     return; }
-  if (window.VTUI && m.querySelector('#ptvt')) VTUI.desmontar();
   const a = document.activeElement, aid = a && a.id, pos = a && a.selectionStart;
   m.innerHTML = S.sec === 'flota' ? (S.form ? vFormVeh() : vFlota()) : S.sec === 'balance' ? vBalance() : S.sec === 'perfil' ? vPerfil() : S.sec === 'equipo' ? vEquipo() : S.sec === 'notif' ? vNotif() : vPanel();
   if (aid) { const n = document.getElementById(aid); if (n && n.tagName === 'INPUT' && n.type !== 'file') { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }

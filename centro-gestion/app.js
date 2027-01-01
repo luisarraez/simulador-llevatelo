@@ -316,7 +316,15 @@ function render(){
   who();
   document.querySelectorAll('.tab').forEach(b=>{const on=b.dataset.t===S.tab;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on&&render.t!==S.tab){render.t=S.tab;const n=b.parentNode;if(n.scrollWidth>n.clientWidth)n.scrollLeft=b.offsetLeft-n.offsetLeft-(n.clientWidth-b.offsetWidth)/2}});
   $('main').setAttribute('aria-labelledby','tab-'+S.tab);
-  if(!S.loaded)return;kpis();
+  // La consulta de identidad solo requiere sesión, perfil y equipo aprobados.
+  if(!S.loaded){
+    if(!started||!S.devOk)return;
+    if(S.tab!=='solicitudes'){
+      if($('main').querySelector('[data-kyrole]'))$('main').innerHTML='<div class="empty" role="status">Cargando datos…</div>';
+      return;
+    }
+  }
+  kpis();
   const ro='';
   const a=document.activeElement,aid=a&&a.id,pos=a&&a.selectionStart;
   if(S.tab==='aliados'){aliadosMontar();return}
@@ -1468,10 +1476,10 @@ function names(){S.names={};S.perfiles.forEach(p=>S.names[p.id]=p.nombre||p.id);
 async function autoSeed(){if(!S.super||!S.loaded||S.importing||!S.seedJson)return;S.importing=true;try{const sid=S.seedId;await importar(new Blob([S.seedJson]),true);await fs.collection(PFX+'config').doc(sid).delete();S.importing=false}catch(e){S.importing=false}}
 function startData(){
   started=true;
-  const timer=setTimeout(()=>{if(!S.loaded)$('main').innerHTML='<div class="empty"><b>Sin conexión todavía</b>No se pudo conectar con la base de datos. La app sigue intentando; revisa tu internet.</div>'},10000);
+  const timer=setTimeout(()=>{if(started&&!S.loaded&&S.tab!=='solicitudes')$('main').innerHTML='<div class="empty"><b>Sin conexión todavía</b>No se pudo conectar con la base de datos. La app sigue intentando; revisa tu internet.</div>'},10000);
   let got=0;const N=soloLim()?(S.mods.includes('cumplimiento')?2:1):S.super?10:8;const done=()=>{if(++got>=N&&!S.loaded){S.loaded=true;clearTimeout(timer)}};
   let rt=0;const sched=()=>{S.ver=(S.ver||0)+1;cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{names();render();if(S.panel==='x'&&S.xid&&$('sheet').classList.contains('on')&&!$('panel').contains(document.activeElement&&document.activeElement.matches('input,textarea,select')?document.activeElement:null))detalle(S.xid,null,true);autoSeed()})};
-  const sub=(col,fn)=>{let first=true;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));if(first){first=false;done()}sched()},err=>{if(first){first=false;done()}console.error(col,err);toast('Sin permiso para leer '+col+'.')})};
+  const sub=(col,fn)=>{let first=true;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));if(first){first=false;done()}sched()},err=>{if(first){first=false;done()}console.error(col,err);toast('Sin permiso para leer '+col+'.');sched()})};
   if(EXCEP[S.uid]&&S.mods.every(m=>m==='alquiler')){S.loaded=true;clearTimeout(timer);render();return}
   if(soloLim()){if(S.mods.includes('cumplimiento'))sub('analisis',a=>S.an=a);sub('perfiles',a=>S.perfiles=a);render();return}
   sub('creditos',a=>S.cred=a);sub('pagos',a=>S.pagos=a);sub('validaciones',a=>{S.val={};a.forEach(v=>S.val[v.id]=v)});sub('gestiones',a=>{S.gestAll=a;S.gest=a.filter(g=>!g.borrado)});sub('reportes',a=>{S.reps={};a.forEach(v=>S.reps[v.id]=v)});sub('scores',a=>{S.scores={};a.forEach(v=>S.scores[v.id]=v)});if(seeAnalisis())sub('analisis',a=>S.an=a);

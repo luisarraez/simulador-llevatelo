@@ -63,9 +63,9 @@ U.montar = async (el, o) => {
   S = {modo: o.modo, actor: o.actor, vistas: o.vistas || null, vista: o.vista || (o.modo === 'cliente' ? 'exps' : 'tareas'), tabInv: 'EN_REVISION', dealers: null, lista: [], veh: [], orgs: [], q: '', fEst: '', fOrg: '', kan: true, exp: null, c: null, tabE: 'resumen', hist: null, com: null, cargando: true, resp: [], pend: null};
   VT.conectar(fb, Object.assign({}, o.actor, {tipo: o.modo === 'interno' ? 'interno' : o.modo}));
   root.classList.add('vt'); root.innerHTML = '<div class="vtload">Cargando ventas…</div>';
-  const instancia=S;
+  const instancia=S, activo=()=>instancia===S&&!instancia.desmontada;
   await VT.cargarConfig();
-  if(S!==instancia)return;
+  if(!activo())return;
   const db = VT.db;
   let q = db.collection('vta_exp');
   const qs = [];
@@ -74,32 +74,32 @@ U.montar = async (el, o) => {
   else qs.push(q);
   const parts = qs.map(() => null);
   let secuencia=0;
-  qs.forEach((qq, i) => unsubs.push(qq.onSnapshot(async s => { if(instancia!==S)return; parts[i] = s.docs.map(d => Object.assign({id: d.id}, d.data()));
+  qs.forEach((qq, i) => unsubs.push(qq.onSnapshot(async s => { if(!activo())return; parts[i] = s.docs.map(d => Object.assign({id: d.id}, d.data()));
     const m = {}; parts.forEach(p => (p || []).forEach(x => { m[x.id] = x; }));
     if(o.modo==='interno' && o.actor.modulo==='credito'){
       const seq=++secuencia;
       try{
         const ids=await window.CentroDidit.ids();
-        if(seq!==secuencia||S!==instancia)return;
+        if(seq!==secuencia||!activo())return;
         S.error='';
         for(const id of Object.keys(m))if(!ids.has(id))delete m[id];
         if(S.exp&&!ids.has(S.exp)){S.exp=null;S.c=null;S.vista='exps';recordarExp()}
       }catch{
-        if(seq!==secuencia||S!==instancia)return;
+        if(seq!==secuencia||!activo())return;
         S.lista=[];S.c=null;S.error='No se pudo validar la bandeja de Crédito. Recarga para reintentar.';pintar();return;
       }
     }
     S.lista = Object.values(m).sort((a, b) => String(b.actualizado || '').localeCompare(String(a.actualizado || ''))); S.cargando = false;
     if (S.modo === 'cliente' && !S.exp && S.lista.length === 1) { S.tabE = 'sol'; abrirExp(S.lista[0].id); return; }
     if (S.exp && !S.c) abrirExp(S.exp); else if (S.exp) { const e = S.lista.find(x => x.id === S.exp); if (e && S.c && e.actualizado !== S.c.exp.actualizado) recargarExp(); }
-    pintar(); }, err => { if (i > 0) return; S.cargando = false; S.error = err.code === 'permission-denied' ? 'No tienes acceso a Ventas todavía. Falta publicar las reglas de seguridad o asignarte el módulo.' : err.message; pintar(); })));
+    pintar(); }, err => { if (i > 0 || !activo()) return; S.cargando = false; S.error = err.code === 'permission-denied' ? 'No tienes acceso a Ventas todavía. Falta publicar las reglas de seguridad o asignarte el módulo.' : err.message; pintar(); })));
   if (o.modo !== 'cliente') {
     let qv = db.collection('vta_veh'); if (o.modo === 'aliado') qv = qv.where('orgId', '==', o.actor.uid);
     unsubs.push(qv.onSnapshot(s => { S.veh = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }, () => {}));
   }
-  if (o.modo === 'interno') { db.collection('vta_org').get().then(s => { S.orgs = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => {});
+  if (o.modo === 'interno') { db.collection('vta_org').get().then(s => { if (!activo()) return; S.orgs = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => {});
     if (S.actor.super || (S.actor.roles || []).some(r => r === 'ADMIN' || r === 'COMERCIAL' || r === 'ALIADOS')) unsubs.push(db.collection('dealers').onSnapshot(s => { S.dealers = s.docs.map(d => Object.assign({id: d.id}, d.data())); if (S.vista === 'ali' || S.vista === 'tareas') pintar(); }, () => { S.dealers = []; }));
-    db.collection('vta_config').doc('pendientes').onSnapshot(s => { S.pend = s.exists ? s.data() : {}; if (S.vista === 'pend') pintar(); }, () => {}); }
+    unsubs.push(db.collection('vta_config').doc('pendientes').onSnapshot(s => { S.pend = s.exists ? s.data() : {}; if (S.vista === 'pend') pintar(); }, () => {})); }
   const p = o.actor.abrirId || new URLSearchParams(location.search).get('exp'); if (p) { S.exp = p; S.vista = 'exp';
     if (S.modo==='cliente') {
       S.tabE='sol';
@@ -116,7 +116,7 @@ U.montar = async (el, o) => {
 const recKey = () => 'vt-abierto:' + (S.modo || '') + ':' + ((S.actor || {}).uid || (S.actor || {}).email || '');
 function recuerdo() { try { return JSON.parse(sessionStorage.getItem(recKey()) || 'null'); } catch (e) { return null; } }
 function recordarExp() { try { if (S.vista === 'exp' && S.exp) sessionStorage.setItem(recKey(), JSON.stringify({exp: S.exp, tab: S.tabE})); else sessionStorage.removeItem(recKey()); } catch (e) {} }
-U.desmontar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; };
+U.desmontar = () => { if (S) S.desmontada = true; unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; };
 U.ir = v => { S.vista = v; S.exp = null; S.c = null; recordarExp(); pintar(); };
 
 async function abrirExp(id) {

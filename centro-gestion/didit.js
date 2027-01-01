@@ -17,19 +17,37 @@ const nombres={id_verifications:'Documento',liveness_checks:'Prueba de vida',fac
   DUPLICATED_IP_ADDRESS:'Dirección IP repetida',DUPLICATED_DEVICE_FINGERPRINT:'Dispositivo repetido',DUPLICATED_USER:'Posible usuario duplicado'};
 const traducir=k=>Object.hasOwn(nombres,k)?nombres[k]:String(k||'').replaceAll('_',' ');
 const etiqueta=r=>r.split('.').map(k=>/^\d+$/.test(k)?'#'+k:traducir(k)).join(' · ');
-const fecha=x=>x&&!isNaN(Date.parse(x))?new Date(x).toLocaleString('es-VE',{timeZone:'America/Caracas',dateStyle:'medium',timeStyle:'short'}):'';
+const formato=new Intl.DateTimeFormat('es-VE',{timeZone:'America/Caracas',dateStyle:'medium',timeStyle:'short'});
+const fecha=x=>x&&!isNaN(Date.parse(x))?formato.format(new Date(x)):'';
 const esWeb=id=>id.startsWith('WEB-');
 async function api(accion,id,paso) {
+  if(accion!=='ventas'&&accion!=='seguimiento')return consultar(accion,id,paso);
+  const control=new AbortController();
+  const timer=setTimeout(()=>control.abort(),20000);
+  try{return await consultar(accion,id,paso,control.signal)}
+  catch(e){
+    if(control.signal.aborted)throw Error('La consulta tardó demasiado. Pulsa Actualizar para reintentar.');
+    if(e instanceof TypeError)throw Error('No se pudo conectar con el servicio de solicitudes. Revisa tu conexión y pulsa Actualizar.');
+    throw e;
+  }finally{clearTimeout(timer)}
+}
+async function consultar(accion,id,paso,signal) {
   const u=firebase.auth().currentUser;
   if(!u) throw Error('Vuelve a iniciar sesión.');
   const r=await fetch('https://us-central1-llevatelo-aliados.cloudfunctions.net/diditGestion',{
-    method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+await u.getIdToken(),'Content-Type':'application/json'},
+    signal,method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+await u.getIdToken(),'Content-Type':'application/json'},
     body:JSON.stringify({accion,id,paso,equipo:localStorage.getItem('cyc_dev')})});
   if(firebase.auth().currentUser?.uid!==u.uid)throw Error('La sesión ha cambiado.');
   if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'No se pudo realizar la consulta.');
-  if(accion!=='pdf')return r.json();
+  if(accion!=='pdf'){
+    const datos=await r.json();
+    if(firebase.auth().currentUser?.uid!==u.uid)throw Error('La sesión ha cambiado.');
+    return datos;
+  }
   if(!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Didit no entregó un PDF válido.');
-  const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');
+  const pdf=await r.blob();
+  if(firebase.auth().currentUser?.uid!==u.uid)throw Error('La sesión ha cambiado.');
+  const url=URL.createObjectURL(pdf),a=document.createElement('a');
   a.href=url;a.download='Didit-'+id+'.pdf';document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
@@ -113,10 +131,10 @@ function montar(root,role,abrir) {
   async function cargar(){
     const btn=el.querySelector('[data-kr]');btn.disabled=true;status.textContent='Consultando expedientes…';
     try{rows=(await api(com?'seguimiento':'ventas')).lista;leido=fecha(new Date().toISOString());pintar()}
-    catch(e){rows=[];list.replaceChildren();filtros.replaceChildren();status.textContent=e.message}
+    catch(e){rows=[];leido='';list.replaceChildren();filtros.replaceChildren();status.textContent=e.message}
     finally{btn.disabled=false}
   }
-  input.oninput=canal.onchange=pintar;
+  input.oninput=canal.onchange=()=>{if(leido)pintar()};
   el.onclick=e=>{
     const b=e.target.closest('button');if(!b)return;
     if(b.hasAttribute('data-kg')){f=b.dataset.kg;pintar()}
