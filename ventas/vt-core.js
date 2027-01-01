@@ -4,7 +4,7 @@
    nunca se marca a mano; así no hay dobles ni saltos. Las escrituras son idempotentes (IDs fijos). */
 (function(){
 'use strict';
-const VT = window.VT = window.VT || {};
+const VT = globalThis.VT = globalThis.VT || {};
 
 /* ---------- utilidades ---------- */
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -222,9 +222,15 @@ VT.secciones = c => { if (!nat(c)) return []; const p = comp(c), r = p.ref || {}
 const finOk = c => { const f = c.exp.financiamiento || {}; if (!(+f.precio > 0 && +f.plazo > 0 && +f.cuota > 0)) return false;
   if (!nat(c)) return true; const cap = VT.capacidad(comp(c)); return cap != null && +f.cuota <= cap + 0.004; };
 VT.finOk = finOk;
-/* verificación biométrica del cliente con Didit (parte del registro). Por ahora simulada: la hace el cliente desde su portal o con el link que le manda el concesionario */
-const bioOk = c => (comp(c).biometria || {}).estado === 'VERIFICADA';
+/* La revisión la asigna el servidor y cambia si Didit modifica la decisión. */
+const bio = c => c.exp.didit || {};
+const identidad = c => bio(c).proveedor === 'Didit' && !!bio(c).revision && ['VERIFICADA','REVISION_MANUAL'].includes(bio(c).estado);
+const vigente = (c,n) => !!bio(c).revision && dec(c,n)?.revision === bio(c).revision;
+const apto = c => vigente(c,'kyc') && dec(c,'kyc').estado === 'COMPLETADO';
+const bioOk = c => identidad(c) && (bio(c).estado === 'VERIFICADA' || apto(c));
 VT.bioOk = bioOk;
+VT.enviado = c => enviado(c);
+const enviado = c => bioOk(c) && vigente(c,'envio') && (apto(c) || (!dec(c,'kyc') && config(c).envioCredito.requiereKyc === false));
 const compMin = c => { const p = comp(c); return nat(c) ? !!(p.nombres && p.apellidos && p.cedula && p.email && p.telefono) : !!(p.razonSocial && p.rif && p.email && p.telefono && (p.rep || {}).nombre); };
 /* la tabla oficial la confirma el concesionario con el cliente */
 /* aprobación final: la da el concesionario (portal de aliados) o el cliente (su portal), sobre la versión vigente de la tabla; cualquiera de las dos basta y tiene el mismo efecto */
@@ -263,7 +269,7 @@ const def = (code, o) => { T[code] = Object.assign({code, aplica: () => true, de
    Mientras falte algo, a las áreas de Llévatelo (Crédito) no se les pide nada ni se les escribe. */
 const faltaRegistro = c => { const f = [];
   if (!compMin(c)) f.push(F('Datos mínimos del cliente', 'ALIADO'));
-  if (compMin(c) && !bioOk(c)) f.push(F('Verificación biométrica del cliente', 'CLIENTE'));
+  if (compMin(c) && !identidad(c)) f.push(F('Verificación biométrica del cliente', 'CLIENTE'));
   if (!nat(c) && !finOk(c)) f.push(F('Financiamiento solicitado (calculadora)', 'ALIADO'));
   VT.secciones(c).forEach(x => { if (!x.ok && !x.docs.length) f.push(F('Solicitud: ' + x.t, 'ALIADO')); });
   VT.reqs(c, d => d.credito).forEach(d => { if (!VT.docCargado(c, d.tipo)) f.push(F(d.nombre, 'ALIADO')); });
@@ -273,12 +279,12 @@ VT.faltaRegistro = faltaRegistro;
 /* B · Registro de la solicitud y análisis de crédito */
 def('B01', {fase: 'B', rol: 'ALIADO', nombre: 'Cargar información del cliente', est: c => compMin(c) ? 'COMPLETADA' : null,
   deps: () => []});
-def('B01B', {fase: 'B', rol: 'CLIENTE', nombre: 'Verificación de identidad (biometría)', integracion: 'Didit: pendiente de conectar. Por ahora la verificación es simulada.',
+def('B01B', {fase: 'B', rol: 'CLIENTE', nombre: 'Verificación de identidad (biometría)',
   deps: c => compMin(c) ? [] : [F('Datos mínimos del cliente', 'ALIADO')],
-  est: c => bioOk(c) ? 'COMPLETADA' : (comp(c).biometria || {}).estado === 'RECHAZADA' ? 'OBSERVADA' : null});
+  est: c => identidad(c) ? 'COMPLETADA' : ['RECHAZADA','EN_REVISION','INCOMPLETA','REVISAR_DOCUMENTO'].includes(bio(c).estado) ? 'EN_REVISION' : null});
 def('B02', {fase: 'B', rol: 'CREDITO', nombre: 'Análisis de cumplimiento (compliance)',
   deps: c => faltaRegistro(c),
-  est: c => { const k = dec(c, 'kyc') || {}; return k.estado === 'COMPLETADO' ? 'COMPLETADA' : k.estado === 'FALLIDO' ? 'OBSERVADA' : null; }});
+  est: c => { const k = identidad(c) && vigente(c,'kyc') ? dec(c,'kyc') : {}; return k.estado === 'COMPLETADO' ? 'COMPLETADA' : k.estado === 'FALLIDO' ? 'OBSERVADA' : null; }});
 def('B04', {fase: 'B', rol: 'CLIENTE', nombre: 'Firmar declaraciones juradas',
   deps: c => compMin(c) ? [] : [F('Datos mínimos del cliente', 'ALIADO')],
   est: c => VT.DECL.every(x => firmaDecl(c, x.id)) ? 'COMPLETADA' : null});
@@ -293,12 +299,12 @@ def('B06V', {fase: 'D', rol: 'ALIADO', nombre: 'Datos de quien sale en el títul
   est: c => { const v = vend(c); return v.tipo && v.nombre && v.email && v.telefono ? 'COMPLETADA' : null; }});
 def('B07', {fase: 'B', rol: 'ALIADO', nombre: 'Enviar la solicitud a análisis de crédito',
   deps: c => { const cf = config(c), f = faltaRegistro(c);
-    if (cf.envioCredito.requiereKyc && (dec(c, 'kyc') || {}).estado !== 'COMPLETADO') f.push(F('Análisis de cumplimiento (compliance) apto', 'CREDITO'));
+    if ((cf.envioCredito.requiereKyc !== false || bio(c).estado === 'REVISION_MANUAL' || dec(c,'kyc')) && !apto(c)) f.push(F('Análisis de cumplimiento (compliance) apto', 'CREDITO'));
     if (cf.envioCredito.requiereDeclaraciones && !VT.DECL.every(x => firmaDecl(c, x.id))) f.push(F('Declaraciones juradas firmadas', 'CLIENTE'));
     return f; },
-  est: c => dec(c, 'envio') ? 'COMPLETADA' : null});
+  est: c => enviado(c) ? 'COMPLETADA' : null});
 def('B08', {fase: 'B', rol: 'CREDITO', nombre: 'Análisis de crédito (underwriting) y decisión',
-  deps: c => dec(c, 'envio') ? [] : [F('Solicitud enviada a análisis', 'ALIADO')],
+  deps: c => enviado(c) ? [] : [F('Solicitud enviada a análisis', 'ALIADO')],
   est: c => { const k = credito(c); if (aprobado(c) || k.estado === 'RECHAZADO') return 'COMPLETADA';
     if (k.estado === 'OBSERVADO') return (k.obs || []).some(o => o.doc ? VT.docEstado(c, o.doc) === 'OBSERVADO' : !o.resuelta) ? 'OBSERVADA' : null; return null; }});
 
@@ -429,7 +435,7 @@ VT.estadoGeneral = (c, R) => {
   if (tablaVigente(c)) return aceptada(c) ? (revOk(c) ? 'PENDIENTE_INICIAL' : 'EN_REVISION_VEHICULO') : 'PENDIENTE_ACEPTACION';
   if (aprobado(c)) return conVeh(c) ? 'EN_COTIZACION' : 'APROBADA_SIN_VEHICULO';
   if (k.estado === 'OBSERVADO') return 'OBSERVADA';
-  if (dec(c, 'envio')) return 'EN_CREDITO';
+  if (enviado(c)) return 'EN_CREDITO';
   if (compMin(c)) return faltaRegistro(c).length ? 'PENDIENTE_DE_ACTIVACION_O_RECAUDOS' : 'EN_ACTIVACION';
   return 'BORRADOR_REGISTRO';
 };
@@ -565,7 +571,7 @@ const plant = {
   SEGUROS_COTIZACION: (c, t, url) => ({asunto: '[Llévatelo] Cotización de vehículo y vida - ' + c.id, cuerpo: 'Solicitamos cotización formal del seguro del vehículo y del seguro de vida (beneficiario: Llévatelo). El paquete autorizado (datos, valor asegurable, ubicación y contacto) está disponible en el enlace seguro:\n\n' + url + '\n\nPor ese mismo enlace puedes cargar las cotizaciones.'}),
   SEGUROS_CONTRATAR: (c, t, url) => ({asunto: '[Llévatelo] Inicial confirmada: proceder con la contratación - ' + c.id, cuerpo: 'La inicial está confirmada. Procede con la contratación y emisión conforme a las cotizaciones. Carga la constancia de contratación y luego las pólizas en:\n\n' + url}),
   TRACKER_ORDEN_GPS: (c, t, url) => ({asunto: '[Llévatelo] Solicitud de instalación GPS - ' + c.id, cuerpo: 'Solicitud de instalación de GPS. Vehículo, años de servicio, ubicación y contacto en el enlace seguro (incluye el certificado de origen si es 0 km):\n\n' + url + '\n\nPor ese enlace puedes proponer la fecha de instalación.'}),
-  CLIENTE_BIOMETRIA: (c, t, url) => ({asunto: '[Llévatelo] Verifica tu identidad para seguir con tu solicitud - ' + c.id, cuerpo: 'Para seguir con tu solicitud de financiamiento necesitamos verificar tu identidad: una selfie y la foto de tu cédula, desde tu teléfono, en un par de minutos.\n\nEntra aquí y pulsa «Verificar mi identidad»:\n' + url}),
+  CLIENTE_BIOMETRIA: (c, t, url) => ({asunto: '[Llévatelo] Verifica tu identidad para seguir con tu solicitud - ' + c.id, cuerpo: 'Para seguir con tu solicitud de financiamiento necesitamos verificar tu identidad: ten a mano tu documento y tu teléfono para la selfie y la confirmación por SMS.\n\nEntra aquí y pulsa «Verificar mi identidad»:\n' + url}),
   CLIENTE_APROBACION_FINAL: (c, t, url) => ({asunto: '[Llévatelo] Tu crédito fue aprobado: revisa y da tu aprobación final - ' + c.id, cuerpo: 'Tu crédito con Llévatelo fue aprobado y ya está la tabla definitiva con la cuota, el plazo y la inicial.\n\nRevísala y da tu aprobación final para seguir con el trámite para la firma:\n' + url + '\n\nSi algo no te cuadra, puedes indicarlo en el mismo lugar y tu concesionario te contactará.'}),
   CLIENTE_INVITACION: (c, t, url) => { const a = c.exp.acceso || {}, org = (c.exp.org || {}).nombre || 'Tu concesionario';
     const como = a.estado === 'CREADO' ? 'Entra con tu correo y, como clave, tu número de cédula (solo los números). Al entrar te pediremos crear una clave nueva y personal.'

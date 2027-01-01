@@ -1,26 +1,65 @@
-// Tiempo real: Didit avisa cada cambio por webhook (diditWebhook) y se refleja al instante en el Centro de Gestión.
-// Respaldo: cada 30 minutos se leen los estados de verificación de Didit por API y los deja en el análisis de solicitudes.
-// La clave de la API vive en Secret Manager (DIDIT_API_KEY); no está en el código.
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { sincronizar, firmaValida, aplicarWebhook } from './logica.mjs';
+import { iniciar, actualizar, vinculo } from './aliados.mjs';
+import './vt-core.js';
 
-const DIDIT_API_KEY = defineSecret('DIDIT_API_KEY');
-const DIDIT_WEBHOOK_SECRET = defineSecret('DIDIT_WEBHOOK_SECRET');
+const api = defineSecret('DIDIT_API_KEY');
+const firma = defineSecret('DIDIT_WEBHOOK_SECRET');
 initializeApp();
+const db=getFirestore();
+const runtime={region:'us-central1',secrets:[api],memory:'256MiB'};
+const http={...runtime,timeoutSeconds:45,maxInstances:5,invoker:'public'};
 
-export const diditEstados = onSchedule({
-  schedule: 'every 30 minutes', timeZone: 'America/Caracas', region: 'us-central1',
-  secrets: [DIDIT_API_KEY, DIDIT_WEBHOOK_SECRET], memory: '256MiB', timeoutSeconds: 300, maxInstances: 1, retryCount: 0
-}, async () => { await sincronizar(DIDIT_API_KEY.value(), getFirestore(), { otra: DIDIT_WEBHOOK_SECRET.value() }); });
+export const diditSesion = onRequest({...http,cors:['https://aliadosllevatelo.com','https://www.aliadosllevatelo.com',
+  'https://llevatelo-aliados.web.app','https://llevatelo-aliados.firebaseapp.com']},async (req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if (req.method!=='POST') return res.sendStatus(405);
+  const token=/^Bearer (.+)$/.exec(req.get('authorization') || '')?.[1];
+  const user=token && await getAuth().verifyIdToken(token,true).catch(()=>null);
+  if (!user) return res.status(401).json({error:'Vuelve a iniciar sesión.'});
+  if (!req.is('application/json') || typeof req.body?.exp!=='string' || !['iniciar','consultar'].includes(req.body.accion))
+    return res.sendStatus(400);
+  try {
+    res.json(await iniciar(db,api.value(),req.body.exp,user,req.body.accion==='consultar'));
+  } catch(e) {
+    if (e.http) return res.status(e.http).json({error:e.message});
+    console.error('diditSesion', /^Didit HTTP \d+$/.test(e.message) ? e.message : 'No disponible');
+    res.status(503).json({error:'No pudimos conectar con Didit. Reintenta en un minuto.'});
+  }
+});
 
-/* aviso de Didit: se verifica la firma con la clave del destino (DIDIT_WEBHOOK_SECRET) y se aplica al instante */
-export const diditWebhook = onRequest({ region: 'us-central1', secrets: [DIDIT_WEBHOOK_SECRET], memory: '256MiB', timeoutSeconds: 30, maxInstances: 5, invoker: 'public' }, async (req, res) => {
-  if (req.method !== 'POST') { res.status(405).send('Método no permitido'); return; }
-  if (!firmaValida(req.rawBody, req.headers, DIDIT_WEBHOOK_SECRET.value())) { res.status(401).send('Firma no válida'); return; }
-  try { const r = await aplicarWebhook(req.body, getFirestore()); res.status(200).json(r); }
-  catch (e) { console.error('Webhook Didit', e); res.status(500).send('Error'); }
+export const diditEstados = onSchedule({...runtime,schedule:'every 30 minutes',timeZone:'America/Caracas',
+  timeoutSeconds:300,maxInstances:1,retryCount:0},async ()=>{
+  let fallos=0;
+  await sincronizar(api.value(),db,{conciliar:async s=>{
+    try {
+      const id=await vinculo(db,s.session_id);
+      if (!id) return;
+      s.exp=id;
+      const prev=(await db.collection('vta_didit').doc(id).get()).data();
+      if (prev?.resultado!==s.status || ['INCOMPLETA','EN_REVISION','REVISION_AML'].includes(prev?.estado) ||
+          (s.additional_details?.aml?.total_hits!=null && s.additional_details.aml.total_hits!==prev?.coincidencias))
+        await actualizar(db,api.value(),id,s.session_id);
+    } catch { fallos++; }
+  }});
+  if (fallos) throw new Error('Pendientes de conciliación Didit: '+fallos);
+});
+
+export const diditWebhook = onRequest({...http,secrets:[api,firma]},async (req,res)=>{
+  if (req.method!=='POST') return res.sendStatus(405);
+  if (!firmaValida(req.rawBody,req.headers,firma.value())) return res.sendStatus(401);
+  const p=req.body;
+  if (!p?.session_id || !p.status) return res.sendStatus(204);
+  try {
+    const id=await vinculo(db,p.session_id);
+    if (id) await actualizar(db,api.value(),id,p.session_id);
+    else if (String(p.vendor_data || '').startsWith('aliados:')) return res.sendStatus(503);
+    await aplicarWebhook({...p,expVta:id},db);
+    res.json({ok:true});
+  } catch { console.error('No se pudo procesar el aviso de Didit'); res.sendStatus(503); }
 });

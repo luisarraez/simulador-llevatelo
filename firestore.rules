@@ -304,11 +304,44 @@ service cloud.firestore {
     function vtaSinRev() { return ['REF_BANC', 'LIC_COND', 'CERT_MED', 'COMP_INICIAL', 'FOTO_ENTREGA']; }
     function vtaDocOk(t) { return request.resource.data.estado == 'CARGADO' || (t in vtaSinRev() && request.resource.data.estado == 'VALIDADO'); }
 
+    // URL privada, correlación y resultado reservados al servidor.
+    match /vta_didit/{id} {
+      allow read: if cycAlguno(['credito','admin']) || cycMod('cumplimiento');
+    }
+    function bioIntacta() {
+      let e = request.resource.data;
+      let prev = resource.data;
+      let campos = e.diff(prev).affectedKeys();
+      let cambios = e.get('comprador', {}).diff(prev.get('comprador', {})).affectedKeys();
+      return !campos.hasAny(['didit']) && !cambios.hasAny(['biometria'])
+        && (!('didit' in prev) || (!campos.hasAny(['tipo','clienteUid','clienteEmail'])
+          && !cambios.hasAny(['tipoDoc','cedula','nombres','apellidos','nacimiento','email','rep','razonSocial'])
+          && (prev.tipo != 'juridica' || !cambios.hasAny(['rif']))));
+    }
+    function kycAlDia(id,b) {
+      let k = get(/databases/$(database)/documents/vta_exp/$(id)/d/kyc);
+      let cfg = /databases/$(database)/documents/vta_config/general;
+      return (k != null && k.data.estado == 'COMPLETADO' && k.data.revision == b.revision)
+        || (b.estado == 'VERIFICADA' && k == null && exists(cfg) && get(cfg).data.get('envioCredito',{}).get('requiereKyc',true) == false);
+    }
+    function validarDecision(id,n) {
+      let b = vtaExp(id).get('didit',{});
+      let d = request.resource.data;
+      return b.get('proveedor','') == 'Didit' && b.estado in ['VERIFICADA','REVISION_MANUAL']
+        && b.revision is string && d.revision == b.revision
+        && (n == 'kyc'
+          ? (cycAlguno(['credito','admin']) && d.por == email() && d.estado in ['COMPLETADO','FALLIDO']
+            && (b.estado != 'REVISION_MANUAL' || (req(d.ref,200) && req(d.nota,1500))))
+          : (kycAlDia(id,b) && (n == 'envio' ? (vtaInt() || vtaAli(vtaExp(id))) && d.estado == 'ENVIADA'
+            : cycAlguno(['credito','admin']) && get(/databases/$(database)/documents/vta_exp/$(id)/d/envio).data.revision == b.revision)));
+    }
+
     match /vta_exp/{id} {
       allow read: if vtaInt() || vtaAli(resource.data) || vtaCli(resource.data);
       allow create: if (vtaInt() || (isApproved() && request.resource.data.orgId == myOrg() && (!esAsesor() || request.resource.data.get('asesorUid', '') == request.auth.uid)))
+        && !('didit' in request.resource.data) && !('biometria' in request.resource.data.get('comprador',{}))
         && request.resource.data.id == id && id.matches('^LV-[0-9]{4}-[0-9]{6}$') && request.resource.data.creadoPor == email();
-      allow update: if request.resource.data.id == resource.data.id && request.resource.data.orgId == resource.data.orgId && (
+      allow update: if bioIntacta() && request.resource.data.id == resource.data.id && request.resource.data.orgId == resource.data.orgId && (
         vtaInt()
         || (vtaAli(resource.data) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'orgId', 'creado', 'creadoPor', 'asesorUid']))
         || (vtaCli(resource.data) && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resumen', 'actualizado'])
@@ -319,13 +352,14 @@ service cloud.firestore {
 
       match /d/{n} {
         allow read: if vtaParte(id);
-        allow write: if vtaInt()
-          || (vtaAli(vtaExp(id)) && (n in ['envio', 'liqacuse', 'aceptacion'] || (n in ['valaseg', 'segsol', 'gpsorden', 'finval'] && request.resource.data.estado == 'ANULADO')
+        allow create, update: if n in ['kyc','envio','credito'] && validarDecision(id,n);
+        allow write: if !(n in ['kyc','envio','credito']) && (vtaInt()
+          || (vtaAli(vtaExp(id)) && (n in ['liqacuse', 'aceptacion'] || (n in ['valaseg', 'segsol', 'gpsorden', 'finval'] && request.resource.data.estado == 'ANULADO')
               // el concesionario confirma la inicial que recibió él (si se paga a Llévatelo, la confirma Administración)
               || (n == 'inicial' && vtaExp(id).get('receptorInicial', 'ALIADO') != 'LLEVATELO' && request.resource.data.estado == 'CONFIRMADA')))
           || (vtaCli(vtaExp(id)) && n == 'aprobcli')
           || (n == 'gpsorden' && vtaGrantDe(id) && vtaG().rol == 'TRACKER' && resource != null
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fechaPropuesta', 'fechaPropuestaEn']));
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fechaPropuesta', 'fechaPropuestaEn'])));
       }
       match /docs/{t} {
         allow read: if vtaParte(id) || (vtaGrantDe(id) && t in vtaG().tipos);

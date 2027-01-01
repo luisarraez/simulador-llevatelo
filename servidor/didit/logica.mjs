@@ -17,11 +17,6 @@ export const ESTADOS = {
 };
 const estadoDe = s => ESTADOS[s] || ['otro', s || 'Sin estado'];
 const digitos = s => String(s == null ? '' : s).replace(/\D/g, '');
-const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
-/* mismo conjunto de palabras del nombre (el orden puede variar entre dashmin y Didit) */
-const mismoNombre = (a, b) => { const x = norm(a).split(' ').filter(w => w.length > 1), y = new Set(norm(b).split(' ').filter(w => w.length > 1));
-  if (x.length < 2 || !y.size) return false; const comunes = x.filter(w => y.has(w)).length; return comunes >= Math.min(3, x.length, y.size) && comunes >= 2; };
-
 /* las claves nuevas de Didit empiezan con sk_live_ seguido de 43 caracteres; si al copiarla quedó sin el prefijo, se le agrega */
 export const normalizarClave = key => { const k = String(key || '').trim(); return /^[A-Za-z0-9_-]{43}$/.test(k) && !/^sk_(live|test)_/.test(k) ? 'sk_live_' + k : k; };
 export async function leerSesiones(key, opts = {}) { const { fetchImpl = fetch, dias = 120, max = 2000 } = opts;
@@ -29,9 +24,9 @@ export async function leerSesiones(key, opts = {}) { const { fetchImpl = fetch, 
   const desde = new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10);
   let url = `https://verification.didit.me/v3/sessions/?session_kind=user&limit=100&date_from=${desde}`; const out = [];
   while (url && out.length < max) {
-    const r = await fetchImpl(url, { headers: { 'x-api-key': String(key).trim(), accept: 'application/json' } });
-    if (!r.ok) { const k = String(key).trim(); /* diagnóstico sin exponer la clave: solo el prefijo público y el largo */
-      throw new Error('Didit respondió HTTP ' + r.status + ' (clave ' + (k.startsWith('sk_live_') ? 'sk_live_' : k.startsWith('sk_test_') ? 'sk_test_' : 'sin prefijo') + ', ' + k.length + ' caracteres, termina en ' + k.slice(-4) + (opts.otra && String(opts.otra).trim() === k.replace(/^sk_live_/, '') ? ', es igual a la clave del webhook' : '') + ')'); }
+    if (new URL(url).origin !== 'https://verification.didit.me') throw new Error('Origen de paginación inválido');
+    const r = await fetchImpl(url, { redirect:'error', signal:AbortSignal.timeout(12000), headers: { 'x-api-key': String(key).trim(), accept: 'application/json' } });
+    if (!r.ok) throw new Error('Didit HTTP ' + r.status);
     const j = await r.json(); (j.results || []).forEach(x => out.push(x)); url = j.next || null;
   }
   return out;
@@ -45,14 +40,14 @@ export function resumirSesion(x) {
     esperaDesde: x.waiting_since || '' , _doc: digitos((aml.screened_data || {}).document_number), _vendor: String(x.vendor_data || ''), _email: String((x.email_address || {}).email || '').toLowerCase() };
 }
 
-/* la solicitud de cyc_analisis que corresponde a una sesión: por cédula, correo o nombre */
+// El panel de la web principal es informativo. Una venta nunca se cruza por nombre.
 export function buscarSolicitud(s, solicitudes) {
-  const ced = s._doc || digitos(s._vendor);
-  if (ced.length >= 6) { const a = solicitudes.find(a => digitos(a.cedula) === ced || digitos(a.id) === ced); if (a) return a; }
-  if (s._email) { const a = solicitudes.find(a => String(a.correo || '').toLowerCase() === s._email); if (a) return a; }
-  if (s._vendor.includes('@')) { const a = solicitudes.find(a => String(a.correo || '').toLowerCase() === s._vendor.toLowerCase()); if (a) return a; }
-  if (s.nombre) { const xs = solicitudes.filter(a => mismoNombre(s.nombre, a.nombre)); if (xs.length === 1) return xs[0]; }
-  return null;
+  if (s._vendor.startsWith('aliados:')) return null;
+  const ced = s._doc || (/^[VE]?-?[0-9]{6,10}$/i.test(s._vendor) ? digitos(s._vendor) : '');
+  const em = s._email || (s._vendor.includes('@') ? s._vendor.toLowerCase() : '');
+  const xs = solicitudes.filter(a => ced.length>=6 ? digitos(a.cedula || a.id)===ced :
+    em && String(a.correo || '').toLowerCase()===em);
+  return xs.length===1 ? xs[0] : null;
 }
 
 export function calcular(sesiones, solicitudes, ahora = new Date()) {
@@ -72,9 +67,14 @@ export function calcular(sesiones, solicitudes, ahora = new Date()) {
 /* escribe en Firestore (admin SDK): solo el campo didit de cada solicitud y el documento _didit */
 export async function sincronizar(key, db, opts = {}) {
   const sesiones = await leerSesiones(key, opts);
+  const ventas = sesiones.filter(s=>String(s.vendor_data || '').startsWith('aliados:'));
+  if (opts.conciliar) {
+    for (let i=0;i<ventas.length;i+=5) await Promise.all(ventas.slice(i,i+5).map(opts.conciliar));
+  }
   const snap = await db.collection('cyc_analisis').get(), sols = [];
   snap.forEach(d => { if (!d.id.startsWith('_')) sols.push(Object.assign({ id: d.id }, d.data())); });
   const { campos, resumen } = calcular(sesiones, sols);
+  for (const item of resumen.sesiones) item.exp = ventas.find(v=>v.session_id===item.sesion)?.exp || '';
   const ids = Object.keys(campos);
   for (let i = 0; i < ids.length; i += 400) { const b = db.batch(); ids.slice(i, i + 400).forEach(id => b.update(db.collection('cyc_analisis').doc(id), { didit: campos[id] })); await b.commit(); }
   await db.collection('cyc_analisis').doc('_didit').set(resumen);
@@ -86,7 +86,7 @@ export async function sincronizar(key, db, opts = {}) {
 import { createHmac, timingSafeEqual } from 'node:crypto';
 /* verifica X-Signature (HMAC-SHA256 de los bytes crudos con la clave del destino) y que el aviso no tenga más de 5 minutos */
 export function firmaValida(raw, headers, secreto, ahora = Date.now()) {
-  const ts = +(headers['x-timestamp'] || 0); if (!ts || Math.abs(ahora / 1000 - ts) > 300) return false;
+  const ts = +(headers['x-timestamp'] || 0); if (!Number.isFinite(ts) || !ts || Math.abs(ahora / 1000 - ts) > 300) return false;
   const esperado = createHmac('sha256', String(secreto).trim()).update(raw).digest('hex');
   return [headers['x-signature'], headers['x-signature-previous']].filter(Boolean).some(f => { const a = Buffer.from(String(f)), b = Buffer.from(esperado); return a.length === b.length && timingSafeEqual(a, b); });
 }
@@ -105,11 +105,11 @@ export async function aplicarWebhook(p, db, ahora = new Date()) {
   const x = resumirSesion(sesionDeWebhook(p));
   const col = db.collection('cyc_analisis'), snap = await col.get(), sols = []; let res = null;
   snap.forEach(d => { if (d.id === '_didit') res = d.data(); else if (!d.id.startsWith('_')) sols.push(Object.assign({ id: d.id }, d.data())); });
-  const a = buscarSolicitud(x, sols), limpio = {}; for (const k in x) if (!k.startsWith('_')) limpio[k] = x[k];
+  const a = p.expVta ? null : buscarSolicitud(x, sols), limpio = {}; for (const k in x) if (!k.startsWith('_')) limpio[k] = x[k];
   const previo = a && a.didit; if (a && !(previo && previo.sesion !== x.sesion && String(previo.fecha) > String(x.fecha))) await col.doc(a.id).update({ didit: limpio });
   res = res || { sesiones: [] }; const ses = (res.sesiones || []).filter(s => s.sesion !== x.sesion && !(x.numero && s.numero === x.numero));
   const anterior = (res.sesiones || []).find(s => s.sesion === x.sesion || (x.numero && s.numero === x.numero)) || {};
-  ses.unshift({ sesion: x.sesion, nombre: x.nombre || anterior.nombre || 'Sin nombre todavía', estado: x.estado, estadoTxt: x.estadoTxt, fecha: anterior.fecha || x.fecha, numero: x.numero || anterior.numero || null, alerta: x.alertas[0] || '', aml: x.amlCoincidencias, solicitud: a ? a.id : (anterior.solicitud || '') });
+  ses.unshift({ exp:p.expVta || '', sesion: x.sesion, nombre: x.nombre || anterior.nombre || 'Sin nombre todavía', estado: x.estado, estadoTxt: x.estadoTxt, fecha: anterior.fecha || x.fecha, numero: x.numero || anterior.numero || null, alerta: x.alertas[0] || '', aml: x.amlCoincidencias, solicitud: a ? a.id : (anterior.solicitud || '') });
   const limite = new Date(ahora.getTime() - 30 * 864e5).toISOString(), lista = ses.filter(s => String(s.fecha) >= limite).slice(0, 300), cuenta = {};
   lista.forEach(s => { cuenta[s.estado] = (cuenta[s.estado] || 0) + 1; });
   await col.doc('_didit').set({ actualizado: ahora.toISOString(), total30: lista.length, porEstado: cuenta, sesiones: lista, vinculadas: res.vinculadas || 0, ultimoAviso: { estado: x.estadoTxt, en: ahora.toISOString() } });

@@ -49,9 +49,9 @@ const datosForm = f => { const o = {}, files = {}; for (const el of f.elements) 
 document.addEventListener('submit', async e => { const f = e.target; if (!f.classList || !f.classList.contains('vtmf')) return; e.preventDefault();
   if (!modalFn) return; const err = f.querySelector('.vterr'), btn = f.querySelector('button[type=submit]');
   for (const el of f.elements) if (el.required && ((el.type === 'checkbox' && !el.checked) || (el.type === 'file' && !el.files.length) || (el.type !== 'checkbox' && el.type !== 'file' && !String(el.value).trim()))) { err.textContent = 'Completa: ' + ((el.closest('label') || {}).querySelector ? el.closest('label').querySelector('span').textContent.replace('*', '').trim() : el.name) + '.'; err.hidden = false; el.focus(); return; }
-  const {o, files} = datosForm(f); btn.disabled = true; btn.textContent = 'Guardando…'; err.hidden = true;
-  try { const r = await modalFn(o, files); if (r !== false) { cerrar(); toast('Listo.'); } else { btn.disabled = false; btn.textContent = 'Guardar'; } }
-  catch (x) { console.error(x); err.textContent = x.message || String(x); err.hidden = false; btn.disabled = false; btn.textContent = 'Guardar'; } });
+  const {o, files} = datosForm(f); const original = btn.textContent; btn.disabled = true; btn.textContent = 'Guardando…'; err.hidden = true;
+  try { const r = await modalFn(o, files); if (r !== false) { cerrar(); toast('Listo.'); } else { btn.disabled = false; btn.textContent = original; } }
+  catch (x) { console.error(x); err.textContent = x.message || String(x); err.hidden = false; btn.disabled = false; btn.textContent = original; } });
 document.addEventListener('keydown', e => { const m = document.getElementById('vtmodal'); if (e.key === 'Escape' && m && m.classList.contains('on')) cerrar(); });
 function toast(t) { let el = document.getElementById('vttoast'); if (!el) { el = document.createElement('div'); el.id = 'vttoast'; el.className = 'vt vtt'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
   el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3200); }
@@ -84,7 +84,15 @@ U.montar = async (el, o) => {
   if (o.modo === 'interno') { db.collection('vta_org').get().then(s => { S.orgs = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => {});
     if (S.actor.super || (S.actor.roles || []).some(r => r === 'ADMIN' || r === 'COMERCIAL' || r === 'ALIADOS')) unsubs.push(db.collection('dealers').onSnapshot(s => { S.dealers = s.docs.map(d => Object.assign({id: d.id}, d.data())); if (S.vista === 'ali' || S.vista === 'tareas') pintar(); }, () => { S.dealers = []; }));
     db.collection('vta_config').doc('pendientes').onSnapshot(s => { S.pend = s.exists ? s.data() : {}; if (S.vista === 'pend') pintar(); }, () => {}); }
-  const p = new URLSearchParams(location.search).get('exp'); if (p) { S.exp = p; S.vista = 'exp'; }
+  const p = new URLSearchParams(location.search).get('exp'); if (p) { S.exp = p; S.vista = 'exp';
+    if (S.modo==='cliente') {
+      S.tabE='sol';
+      if (new URLSearchParams(location.search).get('didit')==='1') {
+        history.replaceState(null,'',location.pathname+'?exp='+encodeURIComponent(p));
+        solicitarDidit(p,'consultar').catch(()=>toast('Consulta el estado de Didit en tu solicitud.'));
+      }
+    }
+  }
   else { const r = recuerdo(); if (r && r.exp) { S.exp = r.exp; S.vista = 'exp'; if (r.tab) S.tabE = r.tab; } }
   pintar();
 };
@@ -96,10 +104,10 @@ U.desmontar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs
 U.ir = v => { S.vista = v; S.exp = null; S.c = null; recordarExp(); pintar(); };
 
 async function abrirExp(id) { S.exp = id; S.vista = 'exp'; S.c = null; S.hist = null; S.com = null; S.resp = []; recordarExp(); pintar();
-  try { S.c = await VT.cargar(id); S.R = VT.evaluar(S.c);
+  try { S.c = await cargarConDidit(id); S.R = VT.evaluar(S.c);
     if (S.modo === 'interno') { VT.expRef(id).collection('resp').get().then(s => { S.resp = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => {}); }
   } catch (e) { S.errExp = e.message; } pintar(); }
-async function recargarExp() { if (!S.exp) return; try { S.c = await VT.cargar(S.exp); S.R = VT.evaluar(S.c); if (S.tabE === 'hist') S.hist = await VT.cargarHistorial(S.exp); } catch (e) {} pintar(); }
+async function recargarExp() { if (!S.exp) return; try { S.c = await cargarConDidit(S.exp); S.R = VT.evaluar(S.c); if (S.tabE === 'hist') S.hist = await VT.cargarHistorial(S.exp); } catch (e) {} pintar(); }
 async function trasAccion(id) { await recargarExp(); }
 
 /* ---------- pintado ---------- */
@@ -209,6 +217,7 @@ function vistaExp() {
 const accionable = t => VT.ABIERTA(t.estado) && ACC[accKey(t.code)] && puedeAccion(t);
 const accKey = code => code.startsWith('B03.') ? 'B03' : code.startsWith('R.') ? 'R' : code;
 function puedeAccion(t) { const a = ACC[accKey(t.code)]; if (!a) return false;
+  if (t.code==='B01B' && t.estado==='EN_REVISION') return false;
   if (S.modo === 'aliado') return t.rol === 'ALIADO' && !(esAse() && tareaAdmin(t.code)); if (S.modo === 'cliente') return t.rol === 'CLIENTE';
   if (t.rol === 'ALIADO' || t.rol === 'CLIENTE') return false;
   const roles = a.roles ? a.roles(t) : [t.rol]; return S.actor.super || roles.some(r => misRoles().includes(r)); }
@@ -226,7 +235,7 @@ function expResumen(c, Rr) {
   if (VT.dec(c, 'cancel')) h += nota('Venta cancelada: ' + esc(VT.dec(c, 'cancel').motivo || ''), 'bad');
   if (mine.length) h += `<section class="vtsec"><h3>Te toca a ti <span>${mine.length}</span></h3><ul class="vttl">${mine.map(filaTarea).join('')}</ul></section>`;
   h += `<section class="vtsec"><h3>En manos de otros <span>${otros.length}</span></h3>${otros.length ? `<p class="vtmut">${Object.entries(quien).filter(([r]) => otros.some(t => t.rol === r)).map(([r, n]) => `${esc(R[r] || r)}: ${n}`).join(' · ')}</p><ul class="vttl">${otros.map(filaTarea).join('')}</ul>` : '<p class="vtmut">Nadie más tiene tareas abiertas.</p>'}</section>`;
-  h = creditoBox(c) + cuentasBox(c) + h;
+  h = cardBio(c) + creditoBox(c) + cuentasBox(c) + h;
   if (VT.ventaLista(c) && !VT.firmaOk(c)) h += `<section class="vtsec"><h3>Para la firma y entrega</h3><ul class="vtchk">${VT.checkCierre(c).map(x => `<li class="${x.ok ? 'ok' : ''}">${x.ok ? ico.ok : '<i></i>'}<span>${esc(x.t)}</span><small>${esc(R[x.r] || x.r)}</small></li>`).join('')}</ul></section>`;
   const cb = VT.dec(c, 'cobranza'); if (cb) h = nota('En la cartera activa de Cobranza · entrega ' + esc(dmy(cb.fechaEntrega)) + ' · primer cobro ' + esc(dmy(cb.primerCobro)) + '.', 'ok') + h;
   if (bl.length && S.modo === 'interno') h += `<details class="vtsec vtdet"><summary>Bloqueadas por pasos anteriores (${bl.length})</summary><ul class="vttl">${bl.map(filaTarea).join('')}</ul></details>`;
@@ -311,18 +320,18 @@ function finDatos(c) { const f = c.exp.financiamiento || {};
 const finBtn = c => S.modo === 'aliado' && puedeSol(c) && !VT.dec(c, 'envio') && window.LLV_CALC ? `<button class="vtb o sm" data-vtcalc>${VT.finOk(c) ? 'Editar en la calculadora' : 'Abrir calculadora'}</button>` : '';
 const SEC_EDIT = ['basicos', 'ingreso', 'rif', 'civil', 'dependientes', 'referencia', 'fiador'];
 function expSolicitud(c, Rr) { const e = c.exp;
-  if (e.tipo === 'juridica') return `<section class="vtscard${VT.finOk(c) ? ' ok' : ''}"><header><span class="vtsn">${VT.finOk(c) ? ico.ok : '1'}</span><h3>Financiamiento solicitado</h3>${chip(VT.finOk(c) ? 'COMPLETADA' : 'PENDIENTE', VT.finOk(c) ? 'Completa' : 'Pendiente')}${finBtn(c)}</header>${finDatos(c)}</section>` + nota('Para persona jurídica la solicitud se arma con los datos del comprador y los recaudos de la pestaña Documentos.') + expDocs(c);
-  const secs = VT.secciones(c), ok = secs.filter(x => x.ok).length, env = VT.dec(c, 'envio'), kyc = VT.dec(c, 'kyc') || {};
+  if (e.tipo === 'juridica') return `<section class="vtscard${VT.finOk(c) ? ' ok' : ''}"><header><span class="vtsn">${VT.finOk(c) ? ico.ok : '1'}</span><h3>Financiamiento solicitado</h3>${chip(VT.finOk(c) ? 'COMPLETADA' : 'PENDIENTE', VT.finOk(c) ? 'Completa' : 'Pendiente')}${finBtn(c)}</header>${finDatos(c)}</section>` + nota('Para persona jurídica la solicitud se arma con los datos del comprador y los recaudos de la pestaña Documentos.') + cardBio(c) + expDocs(c);
+  const secs = VT.secciones(c), ok = secs.filter(x => x.ok).length, env = VT.enviado(c) && VT.dec(c, 'envio'), kyc = VT.dec(c, 'kyc') || {};
   let h = '';
   if (S.modo === 'cliente') h += nota(`<b>${esc((e.org || {}).nombre || 'Tu concesionario')}</b> adelantó tu solicitud de crédito. Aquí ves todo lo que se cargó${env ? '. Ya está en evaluación: si Llévatelo te pide corregir algo, lo verás marcado aquí.' : ' y puedes completar lo que falte.'}`);
   h += `<div class="vtprog"><div><b>${ok}/${secs.length} secciones</b><span>${env ? 'Enviada a evaluación el ' + esc(fh(env.en)) : ok === secs.length ? 'Solicitud completa' : 'Solicitud en progreso'}</span></div><i style="--p:${Math.round(ok / secs.length * 100)}%"></i></div>`;
-  if (S.modo !== 'cliente') h += cardAcceso(c);
+  if (S.modo !== 'cliente') h += cardAcceso(c); else h += cardBio(c);
   h += secs.map((x, i) => `<section class="vtscard${x.ok ? ' ok' : ''}"><header><span class="vtsn">${x.ok ? ico.ok : i + 1}</span><h3>${esc(x.t)}</h3>${chip(x.ok ? 'COMPLETADA' : 'PENDIENTE', x.ok ? 'Completa' : 'Pendiente')}${x.id === 'financiamiento' ? (x.dep ? '' : finBtn(c)) : SEC_EDIT.includes(x.id) && puedeSol(c) ? `<button class="vtb o sm" data-vtsol="${x.id}">${x.ok ? 'Editar' : 'Completar'}</button>` : ''}</header>
     ${x.dep ? `<p class="vtmut">${esc(x.depTxt || 'Primero indica el tipo de ingreso.')}</p>` : solDatos(c, x.id)}${x.docs.length ? `<ul class="vttl vtdocs">${x.docs.map(t => docMini(c, t)).join('')}</ul>` : ''}</section>`).join('');
   /* recaudos que no forman parte del formulario pero sí del expediente (seguros y otros) */
   const usados = new Set(secs.flatMap(x => x.docs)); const otros = VT.reqs(c, d => (d.grupo === 'comprador') && !usados.has(d.tipo) && !['CED_COMP'].includes(d.tipo));
   if (otros.length) h += `<section class="vtscard"><header><span class="vtsn">+</span><h3>Otros recaudos del expediente</h3>${puedeSol(c) ? '<button class="vtb o sm" data-vtsol="islr">ISLR</button>' : ''}</header><p class="vtmut">Los piden Seguros y Legal más adelante; puedes cargarlos desde ya.</p><ul class="vttl vtdocs">${otros.map(d => docMini(c, d.tipo)).join('')}</ul></section>`;
-  h += cardBio(c);
+  if (S.modo!=='cliente') h += cardBio(c);
   const b7 = Rr.B07;
   if (env) h += nota('Solicitud enviada a evaluación el ' + esc(fh(env.en)) + '.', 'ok');
   else if (b7 && accionable(b7)) h += `<div class="vtfoot"><button class="vtb" data-vtacc="B07">Enviar a revisión</button></div>`;
@@ -339,7 +348,7 @@ function cardAcceso(c) { const a = c.exp.acceso || {}, em = (c.exp.comprador || 
     <p class="vtmut">${txt || `Crea la cuenta del cliente (${esc(em)}) para que siga su solicitud: entrará con su correo y su cédula como clave.`}</p></section>`; }
 function formSol(c, id) { const p = c.exp.comprador || {}, r = p.ref || {}, f = c.exp.fiador || {}, cl = S.modo === 'cliente';
   const sino = (n, l, v, o) => fld(n, l, Object.assign({t: 'sel', req: true, v: v === true ? 'si' : v === false ? 'no' : '', op: [['', 'Elegir…'], ['si', 'Sí'], ['no', 'No']]}, o || {}));
-  if (id === 'basicos') return grid(fld('nombres', 'Nombres', {req: true, v: p.nombres}), fld('apellidos', 'Apellidos', {req: true, v: p.apellidos}),
+  if (id === 'basicos') return (c.exp.didit ? nota('La identidad está vinculada a Didit. Para corregir los datos de identificación, contacta a Llévatelo.') : '') + grid(fld('nombres', 'Nombres', {req: true, v: p.nombres}), fld('apellidos', 'Apellidos', {req: true, v: p.apellidos}),
       fld('tipoDoc', 'Tipo de documento', {t: 'sel', v: p.tipoDoc || 'V', op: [['V', 'V · Venezolano'], ['E', 'E · Extranjero'], ['P', 'P · Pasaporte']]}), fld('cedula', 'Número de documento', {req: true, v: String(p.cedula || '').replace(/^[VEP]-?/i, ''), ph: '12345678', h: cl ? '' : 'Será la clave inicial del cliente'}),
       fld('nacimiento', 'Fecha de nacimiento', {t: 'date', req: true, v: p.nacimiento}), cl ? '' : fld('email', 'Correo electrónico', {t: 'email', req: true, v: p.email}), fld('telefono', 'Teléfono', {t: 'tel', req: true, v: p.telefono, ph: '+58 412 000 0000'}),
       fld('ciudad', 'Ciudad', {req: true, v: p.ciudad}), fld('empresa', 'Empresa donde trabaja', {v: p.empresa}), fld('ingreso', 'Ingreso mensual (USD)', {t: 'number', step: '0.01', min: 0, req: true, v: p.ingreso}), fld('egreso', 'Egresos mensuales (USD)', {t: 'number', step: '0.01', min: 0, req: true, v: p.egreso}))
@@ -374,22 +383,54 @@ async function crearAcceso(c) { const p = c.exp.comprador || {}; if (!p.email ||
   await VT.actualizarExp(c.id, d, 'Acceso del cliente: ' + a.estado); }
 /* verificación biométrica (Didit): paso del registro. El cliente la hace en su portal; si el concesionario monta la solicitud, le manda el link */
 const linkBio = c => (VT.config.urlBase || location.origin) + '/cliente/?exp=' + encodeURIComponent(c.id);
-function cardBio(c) { const b = (c.exp.comprador || {}).biometria || {}, ok = b.estado === 'VERIFICADA';
-  const txt = ok ? `Identidad verificada el ${esc(fh(b.en))}${b.simulado ? ' (verificación simulada mientras se conecta Didit)' : ''}.`
-    : S.modo === 'cliente' ? 'Verifica tu identidad con una selfie y la foto de tu cédula. Toma un par de minutos y se hace desde el teléfono.'
-    : S.modo === 'aliado' ? 'El cliente verifica su identidad con una selfie y la foto de su cédula (Didit). Mándale el link: lo abre en su teléfono, entra con su correo y su cédula y hace la verificación.'
-    : 'La hace el cliente desde su portal o con el link que le manda el concesionario.';
-  const btn = ok ? '' : S.modo === 'cliente' ? '<button class="vtb sm" data-vtacc="B01B">Verificar mi identidad</button>' : S.modo === 'aliado' ? '<button class="vtb o sm" data-vtbiolink>Copiar link para el cliente</button>' : '';
-  return `<section class="vtscard${ok ? ' ok' : ''}"><header><span class="vtsn">${ok ? ico.ok : '·'}</span><h3>Verificación de identidad (biometría)</h3>${chip(ok ? 'COMPLETADA' : 'PENDIENTE', ok ? 'Verificada' : 'Pendiente')}${btn}</header><p class="vtmut">${txt}</p></section>`; }
-/* lo que Rafael ve de Didit en el compliance: identidad y revisión AML (sanciones, PEP, prensa negativa) */
-function bioResumen(c) { const b = (c.exp.comprador || {}).biometria || {};
-  if (!b.estado) return nota('El cliente todavía no hizo la verificación biométrica.', 'warn');
-  const aml = {SIN_COINCIDENCIAS: 'Sin coincidencias', COINCIDENCIA: 'Con coincidencias: revisar en Didit'}[b.aml] || 'Sin resultado';
-  return `<dl class="vtdl"><div><dt>Identidad (Didit)</dt><dd>${b.estado === 'VERIFICADA' ? 'Verificada' : 'No verificada'} · ${esc(fh(b.en))}${b.simulado ? ' · simulado' : ''}</dd></div><div><dt>Revisión AML (Didit)</dt><dd>${esc(aml)}${b.simulado ? ' · simulado' : ''}</dd></div></dl>`; }
-function formBio(c) { return nota('Aquí se abrirá la verificación de Didit: te pedirá una selfie y una foto de tu cédula. <b>Por ahora es una simulación</b>: la conexión con Didit está en desarrollo.', 'warn')
-  + fld('ok', 'Hice la verificación (selfie y foto de la cédula)', {t: 'chk', req: true}); }
-async function guardarBio(c, o) { if (!o.ok) throw new Error('Marca la casilla para continuar.');
-  await VT.actualizarExp(c.id, {comprador: Object.assign({}, c.exp.comprador || {}, {biometria: {estado: 'VERIFICADA', proveedor: 'Didit', aml: 'SIN_COINCIDENCIAS', simulado: true, en: nowIso(), por: S.actor.email || ''}})}, 'Verificación biométrica (simulada)'); }
+const estadosBio = {PREPARANDO:'Preparando sesión',SIN_INICIAR:'Sin iniciar',EN_CURSO:'En curso',EN_REVISION:'En revisión',
+  REVISION_MANUAL:'En revisión',RECHAZADA:'No verificada',INCOMPLETA:'Pendiente de revisión',REVISAR_DOCUMENTO:'Revisar documento',
+  REINTENTAR:'Reintentar',VENCIDA:'Vencida',VERIFICADA:'Verificada'};
+function cardBio(c) {
+  const b = c.exp.didit || {}, ok = VT.bioOk(c), cliente = S.modo === 'cliente';
+  const habilitada = !VT.dec(c,'cancel') && (!b.estado || ['PREPARANDO','SIN_INICIAR','EN_CURSO','REINTENTAR','VENCIDA'].includes(b.estado));
+  const label = ok ? 'Verificada' : estadosBio[b.estado] || 'Pendiente';
+  const txt = ok ? 'Identidad verificada por Didit.' : habilitada ? (cliente ?
+    'Ten a mano tu documento y tu teléfono. Didit te pedirá una selfie y verificará tu número. Al terminar, regresa aquí.' :
+    'Comparte el enlace al portal. Solo el titular de la solicitud puede abrir su verificación.')
+    : b.estado === 'RECHAZADA' || b.estado === 'REVISAR_DOCUMENTO' ? 'Contacta al equipo de Llévatelo para revisar el documento y los siguientes pasos.'
+    : 'La verificación está en revisión. El resultado se actualizará aquí.';
+  let btn = '';
+  if (habilitada && cliente) btn = '<button class="vtb sm" data-vtacc="B01B">'+ (b.estado === 'EN_CURSO' ? 'Continuar en Didit' : b.estado === 'VENCIDA' ? 'Iniciar otra verificación' : 'Verificar mi identidad')+'</button>';
+  if (habilitada && S.modo === 'aliado') btn = '<button class="vtb o sm" data-vtbiolink>Copiar enlace del cliente</button>';
+  if (cliente && b.estado && !ok) btn += '<button class="vtb o sm" data-vtactualizarbio>Actualizar estado</button>';
+  return '<section class="vtscard'+(ok?' ok':'')+'"><header><span class="vtsn">'+(ok ? ico.ok : '·')+'</span><h3>Identidad · Didit</h3>'+
+    chip(ok?'COMPLETADA':habilitada?'PENDIENTE':'EN_REVISION',label)+btn+'</header><p class="vtmut" role="status">'+esc(txt)+(b.en?' · '+esc(fh(b.en)):'')+'</p>'+
+    (S.modo==='interno' && b.estado ? bioResumen(c) : '')+'</section>';
+}
+function bioResumen(c) {
+  const b=c.infoDidit;
+  if (!b || b.revision!==c.exp.didit?.revision) return '';
+  const aml = b.coincidencias==null ? 'Sin resultado' : b.coincidencias===0 ? 'Sin coincidencias' : b.coincidencias+' posible(s) coincidencia(s). Revisa el caso en Didit y documenta el resultado.';
+  return '<dl class="vtdl"><div><dt>Sesión Didit</dt><dd>'+esc(b.numero || '—')+' · '+esc(b.resultado)+'</dd></div><div><dt>Documento y datos</dt><dd>'+
+    (b.documento==null?'Pendiente':b.documento?'Coinciden':'Revisar')+'</dd></div><div><dt>Revisión AML</dt><dd>'+esc(aml)+'</dd></div></dl>';
+}
+function formBio(c) {
+  return nota('Vas a continuar en Didit. Se comprobarán tu documento, rostro, teléfono y listas de riesgo. Llévatelo recibe el resultado de la verificación. Usa tu propio teléfono y permite el acceso a la cámara cuando te lo pidan.');
+}
+async function solicitarDidit(id,accion) {
+  const u=fb.auth().currentUser;
+  if (!u || S.modo!=='cliente') throw new Error('Ingresa al portal del cliente.');
+  const r=await fetch('https://us-central1-llevatelo-aliados.cloudfunctions.net/diditSesion',{
+    method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+await u.getIdToken(),'Content-Type':'application/json'},
+    body:JSON.stringify({exp:id,accion})});
+  const j=await r.json().catch(()=>({}));
+  if (!r.ok) throw new Error(j.error || 'No pudimos consultar Didit. Intenta de nuevo en un minuto.');
+  if (accion==='iniciar' && j.url && new URL(j.url).origin==='https://verify.didit.me') location.assign(j.url);
+  else await recargarExp();
+}
+async function cargarConDidit(id) {
+  const c=await VT.cargar(id);
+  if (c.exp.didit && S.modo==='interno' && (esMio('CREDITO') || esMio('ADMIN'))) {
+    try { c.infoDidit=(await VT.db.collection('vta_didit').doc(id).get()).data(); } catch {}
+  }
+  return c;
+}
 function textoBio(c) { const p = c.exp.comprador || {};
   return `Hola ${p.nombres || ''}, para seguir con tu solicitud de financiamiento con Llévatelo necesitamos verificar tu identidad: una selfie y la foto de tu cédula, desde tu teléfono. Entra aquí con tu correo y pulsa «Verificar mi identidad»: ${linkBio(c)}`; }
 function textoAcceso(c) { const a = c.exp.acceso || {}, p = c.exp.comprador || {}, url = (VT.config.urlBase || location.origin) + '/cliente/';
@@ -434,8 +475,9 @@ async function registrarPago(id, concepto, o, files, tipoDoc, estado) {
 const ACC = {
   B01: {btn: 'Completar', form: c => formCliente(c), run: (c, o) => guardarCliente(c, o)},
   B02: {btn: 'Registrar veredicto', t: 'Análisis de cumplimiento (compliance)', form: c => nota('Revisa al cliente en Agile Check y en las listas que correspondan, su identidad (verificación biométrica) y el origen de fondos. Si no es apto, la solicitud no pasa al análisis de crédito.') + bioResumen(c) + grid(fld('estado', 'Veredicto', {t: 'sel', req: true, op: [['', 'Elegir…'], ['COMPLETADO', 'Apto'], ['FALLIDO', 'No apto']]}), fld('ref', 'Referencia de la consulta (Agile Check u otra)')) + fld('nota', 'Observación', {t: 'area'}),
-    run: (c, o) => { if (o.estado === 'FALLIDO' && !o.nota) throw new Error('Indica por qué no es apto.'); return VT.decidir(c.id, 'kyc', {estado: o.estado, ref: o.ref, nota: o.nota, por: S.actor.email}, 'COMPLIANCE_' + (o.estado === 'COMPLETADO' ? 'APTO' : 'NO_APTO'), o.nota); }},
-  B01B: {btn: 'Verificar mi identidad', t: 'Verificar mi identidad', form: c => formBio(c), run: (c, o) => guardarBio(c, o), ok: 'Listo, ya me verifiqué'},
+    run: (c, o) => { if (c.exp.didit?.estado==='REVISION_MANUAL' && !(o.ref && o.nota)) throw new Error('Documenta la revisión en Didit con una referencia y una observación.');
+      if (o.estado === 'FALLIDO' && !o.nota) throw new Error('Indica por qué no es apto.'); return VT.decidir(c.id, 'kyc', {revision:c.exp.didit?.revision || '', estado: o.estado, ref: o.ref, nota: o.nota, por: S.actor.email}, 'COMPLIANCE_' + (o.estado === 'COMPLETADO' ? 'APTO' : 'NO_APTO'), o.nota); }},
+  B01B: {btn: 'Verificar mi identidad', t: 'Verificar mi identidad', form: c => formBio(c), run: c => solicitarDidit(c.id,'iniciar'), ok: 'Continuar en Didit'},
   B04: {btn: 'Firmar', t: 'Declaraciones juradas', form: c => formDecl(c), run: (c, o) => firmarDecl(c, o), ok: 'Firmar'},
   B05: {btn: 'Elegir cuenta', t: 'Cuenta donde Llévatelo te pagará el saldo del vehículo', form: c => formCuenta(c), run: (c, o) => guardarCuenta(c, o)},
   R01: {btn: 'Registrar', t: 'Revisión mecánica del vehículo', form: c => formRev(c, 'REV_MEC', 'revmec', 'Informe de la revisión mecánica'), run: (c, o, f) => guardarRev(c, o, f, 'REV_MEC', 'revmec', 'REVISION_MECANICA'), ok: 'Guardar'},
@@ -444,7 +486,7 @@ const ACC = {
   B06U: {btn: 'Completar', form: c => formUbic(c), run: (c, o) => guardarUbic(c, o)},
   B06V: {btn: 'Completar', form: c => formVend(c), run: (c, o) => guardarVend(c, o)},
   B07: {btn: 'Enviar', t: 'Enviar la solicitud a Crédito y Cobranza', ok: 'Enviar a evaluación', form: c => nota('Crédito y Cobranza recibirá el aviso para evaluar la solicitud con los recaudos cargados.') + fld('nota', 'Comentario para Crédito (opcional)', {t: 'area'}),
-    run: (c, o) => VT.decidir(c.id, 'envio', {estado: 'ENVIADA', nota: o.nota}, 'SOLICITUD_ENVIADA_A_CREDITO', o.nota)},
+    run: (c, o) => VT.decidir(c.id, 'envio', {revision:c.exp.didit?.revision || '', estado: 'ENVIADA', nota: o.nota}, 'SOLICITUD_ENVIADA_A_CREDITO', o.nota)},
   B08: {btn: 'Decidir', t: 'Análisis de crédito', form: c => formCredito(c), run: (c, o) => guardarCredito(c, o)},
   B03: {btn: 'Cargar', form: (c, t) => formSubir(t.doc), run: (c, o, f, t) => VT.subirDoc(c.id, t.doc, f.arch, {nota: o.nota})},
   R: {btn: 'Revisar', roles: t => [VT.DOC[t.doc].rev], form: (c, t) => formRevisar(c, t.doc), run: (c, o, f, t) => VT.revisarDoc(c.id, t.doc, o.res === 'ok', o.obs)},
@@ -566,7 +608,7 @@ async function guardarCredito(c, o) { const ap = VT.APROBADOS.includes(o.estado)
   if (!ap && !o.motivo) throw new Error('Indica el motivo.');
   const obs = []; if (o.estado === 'OBSERVADO') for (const k of Object.keys(o)) if (k.startsWith('obsdoc_') && o[k]) { const t = k.slice(7); obs.push({doc: t}); await VT.revisarDoc(c.id, t, false, o.motivo); }
   if (o.estado === 'OBSERVADO' && !obs.length) obs.push({texto: o.motivo, resuelta: false});
-  return VT.decidir(c.id, 'credito', {estado: o.estado, monto: num(o.monto), moneda: 'USD', plazo: num(o.plazo), tasa: num(o.tasa), condiciones: ap ? o.condiciones || '' : '', motivo: ap ? '' : o.motivo, obs}, 'CREDITO_' + o.estado, ap ? money(o.monto) + ' · ' + VT.plazoTxt(o.plazo) + (o.condiciones ? ' · ' + o.condiciones : '') : o.motivo); }
+  return VT.decidir(c.id, 'credito', {revision:c.exp.didit?.revision || '', estado: o.estado, monto: num(o.monto), moneda: 'USD', plazo: num(o.plazo), tasa: num(o.tasa), condiciones: ap ? o.condiciones || '' : '', motivo: ap ? '' : o.motivo, obs}, 'CREDITO_' + o.estado, ap ? money(o.monto) + ' · ' + VT.plazoTxt(o.plazo) + (o.condiciones ? ' · ' + o.condiciones : '') : o.motivo); }
 function respProv(c, tipos) { const rs = S.resp.filter(r => tipos.includes(r.tipo)); if (!rs.length) return '';
   return sec('Recibido por el enlace del proveedor', rs.map(r => `<p class="vtfiles"><b>${esc((VT.DOC[r.tipo] || {}).nombre || r.tipo)}</b> ${r.monto ? '· ' + money(r.monto) : ''} ${r.nota ? '· ' + esc(r.nota) : ''} <small class="vtmut">${esc(fh(r.en))}</small> ${(r.archivos || []).map((a, i) => `<button type="button" class="vtlink" data-vtdlr="${esc(r.id)}" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>`).join('')}</p>`).join('') + nota('Descarga lo recibido y cárgalo aquí para registrarlo oficialmente.')); }
 function formCot(c, k) { const x = (c.cotiz || {})[k] || {}, doc = k === 'VEH' ? 'COT_VEH' : 'COT_VIDA', yaRecibida = x.estado === 'RECIBIDA';
@@ -798,6 +840,8 @@ document.addEventListener('click', async e => {
   if (!S.c && !d.vtdl) return;
   const c = S.c;
   if (d.vtacc) { const t = S.R[d.vtacc]; const a = ACC[accKey(d.vtacc)]; if (!t || !a) return;
+    if (['B01B','B02','B07','B08'].includes(d.vtacc) && !accionable(t)) { toast('Revisa el estado actual del expediente.'); return; }
+    if (d.vtacc === 'B02' && c.infoDidit?.revision!==c.exp.didit?.revision) { toast('Actualiza el expediente para ver el resultado de Didit.'); return; }
     if (d.vtacc === 'D02' || d.vtacc === 'B05') S.metodos = await metodosOrg(c.exp.orgId);
     modal(a.t || t.nombre, a.form(c, t), async (o, f) => { await a.run(c, o, f, t); await trasAccion(c.id); }, {ok: a.ok}); return; }
   if (d.vtup) { const tipo = d.vtup; modal(VT.DOC[tipo].nombre, formSubir(tipo), async (o, f) => { await VT.subirDoc(c.id, tipo, f.arch, {nota: o.nota}); await trasAccion(c.id); }, {ok: 'Cargar'}); return; }
@@ -812,6 +856,7 @@ document.addEventListener('click', async e => {
   if (d.vtsol) { const id = d.vtsol, t = {basicos: 'Datos básicos', ingreso: 'Tipo de ingreso', rif: 'RIF y dirección', civil: 'Estado civil', dependientes: 'Dependientes', referencia: 'Referencia personal', fiador: 'Fiador', islr: 'Declaración de ISLR'}[id];
     modal(t, formSol(c, id), async o => { await guardarSol(c, id, o); await trasAccion(c.id); }); return; }
   if (d.vtacceso !== undefined) { b.disabled = true; b.textContent = 'Creando…'; try { await crearAcceso(c); await trasAccion(c.id); toast('Acceso del cliente listo.'); } catch (x) { toast(x.message); b.disabled = false; b.textContent = 'Crear acceso'; } return; }
+  if (d.vtactualizarbio !== undefined) { b.disabled=true; try { await solicitarDidit(c.id,'consultar'); toast('Estado consultado.'); } catch (x) { toast(x.message); } finally { b.disabled=false; } return; }
   if (d.vtbiolink !== undefined) { const t = textoBio(c); try { await navigator.clipboard.writeText(t); toast('Link copiado. Pégalo en WhatsApp o en un correo para el cliente.'); } catch (x) { modal('Link para el cliente', `<p class="vtn">${esc(t)}</p>`, null); } return; }
   if (d.vtcopiar !== undefined) { const t = textoAcceso(c); try { await navigator.clipboard.writeText(t); toast('Mensaje copiado. Pégalo en WhatsApp o en un correo.'); } catch (x) { modal('Mensaje para el cliente', `<p class="vtn">${esc(t)}</p>`, null); } return; }
   if (d.vtedit) { const k = d.vtedit; if (k === 'ini') S.metodos = await metodosOrg(c.exp.orgId);

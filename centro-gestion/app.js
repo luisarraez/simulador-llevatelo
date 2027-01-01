@@ -789,7 +789,7 @@ function anCard(a,cu){
     ${c&&c.nota?`<div class="meta" style="margin-top:4px">Nota de cumplimiento: ${esc(c.nota)}</div>`:''}</div></div>
    ${cu?'':`<div><span class="lbl">Capacidad mensual</span>${cap==null?'<span class="meta">Sin datos</span>':`<div class="acap">${esc(usd(cap))}</div><div style="margin-top:4px">${nc?'<span class="tag t-v">Menos de US$300</span>':'<span class="tag t-ok">Califica</span>'}</div>`}
     <div class="meta" style="margin-top:6px">Ingreso ${a.ingresos!=null&&a.ingresos!==''?esc(usd(a.ingresos)):'—'} · gastos ${a.gastos!=null&&a.gastos!==''?esc(usd(a.gastos)):'—'}</div></div>`}
-   <div><span class="lbl">Estado</span>${badge}${by}${next?`<div class="next">${next}</div>`:''}<div style="margin-top:8px"><span class="lbl">Identidad (Didit)</span>${a.didit?didTag(a.didit)+`<div class="meta">${esc(dmy(localDay(a.didit.fecha)))}${a.didit.alertas&&a.didit.alertas.length?' · '+esc(a.didit.alertas[0]):''}${a.didit.amlCoincidencias?' · AML: '+esc(a.didit.amlCoincidencias)+' coincidencia(s)':''}</div>`:'<span class="meta">Sin verificación encontrada</span>'}</div></div>
+   <div><span class="lbl">Estado</span>${badge}${by}${next?`<div class="next">${next}</div>`:''}<div style="margin-top:8px"><span class="lbl">Identidad (Didit)</span>${a.didit?didTag(a.didit)+`<div class="meta">${esc(dmy(localDay(a.didit.fecha)))}${a.didit.alertas&&a.didit.alertas.length?' · '+esc(a.didit.alertas[0]):''}${didAml(a.didit.amlCoincidencias)}</div>`:'<span class="meta">Sin verificación encontrada</span>'}</div></div>
    <div class="act">${act}</div>
    ${al.length||a.resumenIA?`<div class="alrt">${al.length?`<ul aria-label="Alertas">${al.map(x=>`<li class="${alertHi(x)?'hi':''}"><i aria-hidden="true"></i><span><span class="vh">${alertHi(x)?'Alerta importante: ':'Revisar: '}</span>${esc(x)}</span></li>`).join('')}</ul>`:'<span class="meta" style="flex:1">Sin alertas</span>'}${a.resumenIA?`<button class="ia" data-ia="${id}">${IC.ia}Ver análisis IA</button>`:''}</div>`:''}
   </li>`;
@@ -797,13 +797,14 @@ function anCard(a,cu){
 /* ===== Verificación de identidad (Didit): estados leídos por API cada 30 minutos ===== */
 const DID=[['aprobada','Aprobadas','t-ok'],['en_curso','En curso','t-b'],['en_revision','En revisión','t-p'],['sin_iniciar','Sin iniciar','t-n'],['abandonada','Abandonadas o vencidas','t-n'],['rechazada','Rechazadas','t-v'],['doc_vencido','Documento vencido','t-v']];
 const didTag=d=>{const x=DID.find(y=>y[0]===d.estado)||[d.estado,d.estadoTxt||'—','t-n'];return `<span class="tag ${x[2]}">${esc(d.estadoTxt||x[1])}</span>`};
+const didAml=n=>n==null?' · AML sin resultado':n===0?' · AML sin coincidencias':' · AML con '+esc(n)+' coincidencia(s) para revisar';
 function didPanel(){const r=S.an.find(a=>a.id==='_didit');
-  if(!r)return `<section class="card" style="margin:0 0 14px;padding:14px 16px"><b>Verificación de identidad (Didit)</b><p class="meta" style="margin:4px 0 0">Pendiente de conectar: Didit avisará cada cambio de estado al instante.</p></section>`;
+  if(!r)return `<section class="card" style="margin:0 0 14px;padding:14px 16px"><b>Verificación de identidad (Didit)</b><p class="meta" style="margin:4px 0 0">Aún no hay resultados sincronizados.</p></section>`;
   const pe=r.porEstado||{},sel=S.didf||'',ses=(r.sesiones||[]).filter(x=>!sel||x.estado===sel);
   const chips=DID.filter(([k])=>pe[k]||k===sel).map(([k,l,c])=>`<button class="chip" data-didf="${k}" aria-pressed="${sel===k}">${l} <span class="c">${pe[k]||0}</span></button>`).join('');
   return `<section class="card" style="margin:0 0 14px;padding:14px 16px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><b>Verificación de identidad (Didit) · últimos 30 días</b><span class="meta">${r.total30||0} verificaciones · actualizado ${esc(dmy(localDay(r.actualizado)))} ${esc(localTime(r.actualizado))}</span></div>
    <div class="chips" role="group" aria-label="Estados de la verificación" style="margin-top:10px;flex-wrap:wrap">${chips}${sel?'<button class="chip" data-didf="_" aria-pressed="false">Ver todas</button>':''}</div>
-   ${sel?`<ul class="meta" style="margin:10px 0 0;padding-left:18px">${ses.map(x=>`<li>${esc(x.nombre)} · ${esc(dmy(localDay(x.fecha)))}${x.numero?' · sesión '+esc(x.numero):''}${x.alerta?' · <b>'+esc(x.alerta)+'</b>':''}${x.aml?' · <b>AML: '+esc(x.aml)+' coincidencia(s)</b>':''}${x.solicitud?'':' · sin solicitud en el análisis'}</li>`).join('')||'<li>Ninguna</li>'}</ul>`:''}</section>`}
+   ${sel?`<ul class="meta" style="margin:10px 0 0;padding-left:18px">${ses.map(x=>`<li>${esc(x.nombre)} · ${esc(dmy(localDay(x.fecha)))}${x.numero?' · sesión '+esc(x.numero):''}${x.alerta?' · <b>'+esc(x.alerta)+'</b>':''}${didAml(x.aml)}${x.exp?' · Aliados '+esc(x.exp):x.solicitud?'':' · sin solicitud en el análisis'}</li>`).join('')||'<li>Ninguna</li>'}</ul>`:''}</section>`}
 function analisis(cu){
   const all=anList(),q=S.q.trim().toLowerCase(),F=cu?CU_F:AN_F,fk=cu?'cuf':'anf';
   const f=F.some(x=>x[0]===S[fk])?S[fk]:F[0][0];
