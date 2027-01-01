@@ -25,6 +25,10 @@ export function autorizar(e, u) {
     !(p.nombres && p.apellidos && p.cedula && p.nacimiento))
     error(409,'Completa los datos de identidad del titular o representante antes de verificar.');
 }
+function contieneAvisos(x) {
+  return !!x&&typeof x==='object'&&Object.entries(x).some(([k,v])=>
+    (/^(?:top_)?warnings?$|^alerts?$|^risk_flags$/.test(k)&&!!v&&[].concat(v).some(Boolean))||contieneAvisos(v));
+}
 export function resultado(e, d) {
   const p = e.comprador, jur = e.tipo === 'juridica', pass = !jur && p.tipoDoc === 'P';
   const id = d.id_verifications?.[0], a = d.aml_screenings?.[0];
@@ -135,12 +139,12 @@ export async function actualizar(db,key,id,sid,fetchImpl=fetch) {
     if (act?.sid!==sid || act.vendor!==p.vendor) return false;
     if ((act.version || 0)!==(p.version || 0)) throw new Error('Actualización concurrente');
     const e=(await t.get(ref(db,id))).data(), info=resultado(e,d);
-    const huella=JSON.stringify(info);
+    const huella=JSON.stringify(info),avisos=contieneAvisos(d);
     if (huella!==act.huella) {
       await publicar(t,db,id,e,info);
-      t.update(priv,{huella,version:(act.version||0)+1,
+      t.update(priv,{huella,avisos,version:(act.version||0)+1,
         ...(['VERIFICADA','REVISION_AML','VENCIDA'].includes(info.estado)?{url:null}:{})});
-    }
+    } else if(act.avisos!==avisos) t.update(priv,{avisos});
     return true;
   });
 }

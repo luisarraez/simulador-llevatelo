@@ -21,6 +21,10 @@ try {
     comprador:{nombres:'Prueba',apellidos:'Local',cedula:'12345678',email:user.email,nacimiento:'1990-01-05',telefono:'5550000',tipoDoc:'V'}};
   await db.doc('dealers/ali').set({estado:'aprobado'});
   await db.doc('cyc_perfiles/'+email).set({activo:true,modulos:['credito'],superadmin:false});
+  for(const col of ['didit_accesos','didit_seguimiento','didit_centro']){
+    await assertFails(getDoc(doc(cr,col+'/'+id)));
+    await assertFails(setDoc(doc(cr,col+'/'+id),{paso:'Contactado'}));
+  }
   const envio=doc(ali,path+'/d/envio'),kyc=doc(cr,path+'/d/kyc'),credito=doc(cr,path+'/d/credito');
   await assertFails(setDoc(doc(ali,path),{...exp,didit:{estado:'VERIFICADA'}}));
   await assertSucceeds(setDoc(doc(ali,path),exp));

@@ -1,0 +1,241 @@
+import {normalizarClave} from './logica.mjs';
+import {WORKFLOW,vinculo} from './aliados.mjs';
+
+const fail=(http,msg)=>{throw Object.assign(new Error(msg),{http})};
+const deny=()=>fail(403,'Tu perfil no puede realizar esta consulta.');
+const mismatch=()=>fail(409,'No se pudo confirmar la sesión de este expediente. Solicita revisión.');
+const clean=x=>typeof x==='string' ? x.replace(/https?:\/\/\S+/gi,'[enlace omitido]') : '';
+const read=async(db,c,id)=>(await db.collection(c).doc(id).get()).data();
+const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const base='https://verification.didit.me/v3/session/';
+export function permisos(u,p) {
+  const email=u?.email?.toLowerCase();
+  if(!u?.uid || !u.email_verified || !email || !p || p.activo!==true || p.email?.toLowerCase()!==email) deny();
+  // Los perfiles los administra el superadministrador. Las reglas limitan las
+  // excepciones externas a un único módulo y prohíben elevarlas a superusuario.
+  const corp=/^[^@]+@llevatelo\.com\.ve$/.test(email), mods=Array.isArray(p.modulos)?p.modulos:[];
+  const superadmin=corp&&p.superadmin===true;
+  const cumplimiento=superadmin || (mods.includes('cumplimiento') && (corp || (mods.length===1 && p.superadmin===false)));
+  return {informes:superadmin || cumplimiento || (corp && mods.includes('credito')),
+    cumplimiento, comercial:superadmin || (corp && mods.includes('comercial'))};
+}
+
+// Recorrer también los intentos repetidos, subcontroles y coincidencias.
+// Sólo se devuelven valores técnicos y descripciones, nunca la decisión cruda.
+export function extraer(d) {
+  const puntos=[],avisos=[],controles=[];
+  function recorrer(v,ruta) {
+    if(!v || typeof v!=='object') return;
+    if(Array.isArray(v)) return v.forEach((x,i)=>recorrer(x,[...ruta,i+1]));
+    const path=ruta.join('.');
+    if(ruta.length && typeof v.status==='string' && ruta.length<=2)
+      controles.push({ruta:path,estado:clean(v.status)});
+    for(const [k,x] of Object.entries(v)) {
+      if(['metadata','vendor_data','additional_data','user_data','expected_details'].includes(k)) continue;
+      if(/^(?:top_)?warnings?$|^alerts?$|^risk_flags$/.test(k)&&x) {
+        for(const w of [].concat(x).filter(Boolean)) avisos.push({ruta:path||'session',
+          codigo:clean(w.risk||w.code||w.type),nivel:clean(w.severity||w.log_type||w.level),
+          titulo:clean(w.short_description||w.description||w.message||w),detalle:clean(w.long_description)});
+      }
+      if(/(^|_)(scores?|confidence|similarity|quality|probability|percentage|distance|threshold|total_hits|risk_level)(_|$)/i.test(k)
+         || ruta.some(y=>typeof y==='string'&&/(^|_)(scores?|quality|confidence)$/.test(y))) {
+        if(typeof x==='number'||(typeof x==='string'&&/^-?\d+(\.\d+)?%?$/.test(x)))
+          puntos.push({ruta:[...ruta,k].join('.'),valor:x});
+      }
+      recorrer(x,[...ruta,k]);
+    }
+  }
+  recorrer(d,[]);
+  return {numero:d.session_number??null,estado:clean(d.status),puntos,avisos,controles};
+}
+
+async function pedir(key,sid,pdf,fetchImpl) {
+  if(!uuid.test(sid)) mismatch();
+  const r=await fetchImpl(base+sid+(pdf?'generate-pdf/?language=es':'decision/'),{
+    redirect:'error',signal:AbortSignal.timeout(pdf?32000:12000),
+    headers:{'x-api-key':normalizarClave(key),accept:pdf?'application/pdf':'application/json'}});
+  if(!r.ok) fail(502,'Didit no pudo entregar el '+(pdf?'PDF':'resultado')+'. Intenta de nuevo.');
+  if(pdf) {
+    if(!/^application\/pdf\b/i.test(r.headers.get('content-type')||'')) mismatch();
+    const b=Buffer.from(await r.arrayBuffer());
+    if(b.toString('ascii',0,5)!=='%PDF-'||!b.subarray(-2048).includes('%%EOF')) mismatch();
+    return b;
+  }
+  const d=await r.json();
+  if(d.session_id!==sid || d.environment!=='live') mismatch();
+  return d;
+}
+
+// La bandeja no modifica el dictamen de financiamiento ni la decisión de Didit.
+// Se reconstruyen los requisitos desde los datos originales, nunca desde el
+// resumen que los navegadores también pueden actualizar.
+export function clasificar(c,priv) {
+  const VT=globalThis.VT,b=c.exp.didit||{},k=VT.dec(c,'credito')||{};
+  if(VT.dec(c,'cancel')||VT.dec(c,'cobranza')) return null;
+  const resultado=(segmento,...motivos)=>({segmento,motivos});
+  if(b.estado==='RECHAZADA') return resultado('rechazado','Identidad rechazada por Didit');
+  if(k.estado==='RECHAZADO') return resultado('rechazado','Solicitud rechazada por Crédito');
+  const faltan=VT.faltaRegistro(c).filter(f=>f.r!=='CLIENTE').map(f=>f.t);
+  for(const x of VT.secciones(c)) if(!x.ok) faltan.push('Solicitud: '+x.t);
+  if(c.config?.envioCredito?.requiereDeclaraciones && VT.DECL.some(x=>!c.firmas?.[x.id]))
+    faltan.push('Firmar declaraciones');
+  if(k.estado==='OBSERVADO' && (k.obs||[]).some(o=>o.doc?VT.docEstado(c,o.doc)==='OBSERVADO':!o.resuelta))
+    faltan.push('Completar la documentación solicitada');
+  if(!b.estado||['PREPARANDO','SIN_INICIAR','EN_CURSO','VENCIDA','REINTENTAR'].includes(b.estado))
+    faltan.push('Completar la verificación de identidad');
+  if(faltan.length && !VT.aprobado(c)) return resultado('pendiente',...new Set(faltan));
+  if(!priv?.sid||!b.revision||b.proveedor!=='Didit') return resultado('adicional','Revisar vínculo de identidad');
+  if(b.estado==='VERIFICADA'&&priv.avisos===false&&VT.dec(c,'kyc')?.estado!=='FALLIDO')
+    return resultado('aprobado','Identidad verificada sin advertencias');
+  return resultado('adicional',priv.avisos?'Revisar advertencias de Didit':({
+    REVISAR_DOCUMENTO:'Revisar datos del documento',INCOMPLETA:'Faltan resultados de controles',
+    REVISION_MANUAL:'Revisión manual',EN_REVISION:'Didit está revisando el caso'
+  })[b.estado]||'Revisar la verificación');
+}
+const valido=id=>typeof id==='string'&&/^LV-\d{4}-\d{6}$/.test(id);
+async function contexto(db,snap,config) {
+  const id=snap.id,exp=snap.data(),c={id,exp,config};
+  if(!exp||!valido(id)||exp.id!==id) mismatch();
+  const priv=exp.didit?await read(db,'didit_privado',id):null;
+  await Promise.all(['docs','d','firmas'].map(async k=>{
+    const rows=await snap.ref.collection(k).get();
+    c[k]=Object.fromEntries(rows.docs.map(r=>[r.id,r.data()]));
+  }));
+  return {c,priv,ruta:clasificar(c,priv)};
+}
+const pasos=['Contactado','Sin respuesta','Volver a llamar'];
+export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) {
+  if(!u?.email||u.email.includes('/')||typeof equipo!=='string'||!/^[\w-]{1,100}$/.test(equipo)) deny();
+  const email=u.email.toLowerCase();
+  const perfil=async()=>{
+    const device=await read(db,'cyc_dispositivos',email+'__'+equipo);
+    if(device?.estado!=='aprobado'||device.email!==email) deny();
+    return permisos(u,await read(db,'cyc_perfiles',email));
+  };
+  const rol=await perfil(),com=accion==='seguimiento'||accion==='gestionar';
+  if(com?!rol.comercial:!rol.informes) deny();
+  const config=await read(db,'vta_config','general')||{};
+  const ventas=db.collection('vta_exp');
+  if(['seguimiento','ventas'].includes(accion)) {
+    const docs=(await ventas.get()).docs.filter(d=>valido(d.id));
+    const lista=[];
+    for(let i=0;i<docs.length;i+=8) await Promise.all(docs.slice(i,i+8).map(async snap=>{
+      const {c,ruta}=await contexto(db,snap,config);
+      if(!ruta||com!==(ruta.segmento==='pendiente')) return;
+      const p=c.exp.comprador||{},row={id:c.id,nombre:p.razonSocial||[p.nombres,p.apellidos].filter(Boolean).join(' '),
+        actualizado:c.exp.actualizado||c.exp.creado||'',...ruta};
+      if(com) {
+        const ultimo=await read(db,'didit_seguimiento',c.id);
+        Object.assign(row,{telefono:p.telefono||'',correo:p.email||'',paso:ultimo?.paso||'',fecha:ultimo?.en||''});
+      } else row.sesion=!!c.exp.didit?.revision;
+      lista.push(row);
+    }));
+    const directas=await db.collection('didit_centro').where('segmento',com?'==':'in',com?'pendiente':['aprobado','rechazado','adicional']).get();
+    const gestiones=com&&directas.size?await db.getAll(...directas.docs.map(x=>db.collection('didit_seguimiento').doc(x.id))):[];
+    for(const [i,x] of directas.docs.entries()) {
+      const a=x.data(),g=gestiones[i]?.data();
+      lista.push({id:x.id,nombre:a.nombre,actualizado:a.actualizado,segmento:a.segmento,motivos:a.motivos,
+        ...(com?{telefono:a.telefono,correo:a.correo,paso:g?.paso||'',fecha:g?.en||''}:{sesion:true,numero:a.numero})});
+    }
+    return {lista:lista.sort((a,b)=>String(b.actualizado).localeCompare(String(a.actualizado)))};
+  }
+  const web=typeof id==='string'&&/^WEB-\d{1,16}$/.test(id);
+  if((!web&&!valido(id))||!['gestionar','detalle','pdf'].includes(accion)) fail(400,'Solicitud inválida.');
+  const w=web?await read(db,'didit_centro',id):null;
+  if(web&&(!w||idWeb(w.vendor)!==id)) mismatch();
+  const {c,priv,ruta}=web?{priv:w,ruta:w}:await contexto(db,await ventas.doc(id).get(),config);
+  if(com) {
+    if(!pasos.includes(paso)||ruta?.segmento!=='pendiente') fail(409,'Actualiza la bandeja de seguimiento.');
+    const en=new Date().toISOString(),data={paso,en,uid:u.uid};
+    const ref=db.collection('didit_seguimiento').doc(id),batch=db.batch();
+    batch.set(ref,data);batch.create(ref.collection('historial').doc(),data);await batch.commit();
+    return {paso,en};
+  }
+  if((web||!rol.cumplimiento)&&(!ruta||ruta.segmento==='pendiente')) deny();
+  if(!priv?.sid||!priv.vendor||(!web&&(!c.exp.didit?.revision||await vinculo(db,priv.sid)!==id))) mismatch();
+  const d=await pedir(key,priv.sid,false,fetchImpl);
+  if(d.workflow_id!==WORKFLOW||d.vendor_data!==priv.vendor||(web?!esWeb(d,id):!priv.vendor.startsWith('aliados:'+id+':'))) mismatch();
+  const disponible=['Approved','Declined','In Review','Kyc Expired','KYC Expired'].includes(d.status);
+  if(accion==='pdf'&&!disponible) fail(409,'La sesión todavía no tiene informe disponible.');
+  const result=accion==='pdf'?await pedir(key,priv.sid,true,fetchImpl):{...extraer(d),disponible};
+  const current=await perfil();
+  if(!current.informes || (rol.cumplimiento&&!current.cumplimiento)) deny();
+  if(web) {
+    if((await read(db,'didit_centro',id))?.sid!==priv.sid || pendientes.includes(d.status)) mismatch();
+  } else if((await read(db,'didit_privado',id))?.sid!==priv.sid||
+    (await read(db,'vta_exp',id))?.didit?.revision!==c.exp.didit.revision) mismatch();
+  await db.collection('didit_accesos').add({uid:u.uid,accion,id,revision:web?w.numero:c.exp.didit.revision,en:new Date().toISOString()});
+  return result;
+}
+
+// Canal directo. La última sesión de cada referencia client_<id>_<instante>
+// sustituye al intento anterior. Nunca se cruza por nombre, correo o teléfono.
+export const idWeb=v=>{
+  const m=/^client_(\d{1,16})(?:_\d{10,16})?$/.exec(v||'');
+  return m?'WEB-'+m[1]:null;
+};
+const pendientes=['Not Started','In Progress','Expired','Abandoned','Resubmitted'];
+export function rutaWeb(d) {
+  if(pendientes.includes(d.status)) return {segmento:'pendiente',motivos:[({
+    'Not Started':'Iniciar la verificación','In Progress':'Terminar la verificación',
+    'Resubmitted':'Reenviar la información solicitada'
+  })[d.status]||'Retomar la verificación vencida o abandonada']};
+  if(d.status==='Declined') return {segmento:'rechazado',motivos:['Identidad rechazada por Didit']};
+  const motivos=[];
+  if(d.status!=='Approved') motivos.push(/kyc expired/i.test(d.status)?'Documento vencido':'Verificación en revisión');
+  if(extraer(d).avisos.length) motivos.push('Advertencias de Didit');
+  if(!['id_verifications','face_matches','liveness_checks','phone_verifications','ip_analyses','aml_screenings']
+    .every(k=>d[k]?.length===1 && d[k][0].status==='Approved')) motivos.push('Controles pendientes de revisión');
+  const a=d.aml_screenings?.[0];
+  if(a?.total_hits!==0 || a?.hits?.length) motivos.push('Revisar listas AML');
+  if(!d.status) motivos.push('Sin resultado confirmado');
+  return motivos.length?{segmento:'adicional',motivos}:{segmento:'aprobado',motivos:['Identidad verificada sin advertencias']};
+}
+function esWeb(d,id) {
+  if(d.workflow_id!==WORKFLOW||idWeb(d.vendor_data)!==id) return false;
+  try{return !d.callback||new URL(d.callback).origin==='https://cliente.llevatelo.com.ve'}catch{return false}
+}
+export async function guardarWeb(db,key,x,fetchImpl=fetch,evento=false) {
+  const id=idWeb(x.vendor_data);
+  if(!id || !uuid.test(x.session_id)) return;
+  const ref=db.collection('didit_centro').doc(id),prev=(await ref.get()).data();
+  const sid=x.session_id;
+  if(prev && !evento && ((prev.sid!==sid && prev.numero>x.session_number)||
+    (prev.sid===sid && prev.estado===x.status && prev.comprobado && prev.avisoLista===(x.warnings_count||0)
+      && prev.actualizadoMs>Date.now()-24*3600000))) return;
+  // Para los intentos todavía sin decisión basta el listado autenticado.
+  const d=pendientes.includes(x.status)&&!evento?x:await pedir(key,sid,false,fetchImpl);
+  if(d!==x && (!esWeb(d,id)||d.vendor_data!==x.vendor_data)) return;
+  const numero=Number(d.session_number||x.session_number);
+  if(!Number.isSafeInteger(numero)||numero<=0) return;
+  const doc=d.id_verifications?.[0]||{};
+  const row={id,sid,numero,estado:d.status,vendor:x.vendor_data,...rutaWeb(d),
+    actualizado:d.created_at||x.created_at||new Date().toISOString(),actualizadoMs:Date.now(),
+    comprobado:!evento, avisoLista:x.warnings_count||0,
+    nombre:clean(x.full_name||doc.full_name||[doc.first_name,doc.last_name].filter(Boolean).join(' ')),
+    correo:clean(x.email_address?.email||d.email_address?.email),
+    telefono:String(x.phone_number?.number||d.phone_number?.number||d.phone_verifications?.[0]?.phone_number||'')};
+  await db.runTransaction(async t=>{
+    const act=(await t.get(ref)).data();
+    if(act && (act.numero>numero || (act.numero===numero && act.sid!==sid)||
+      (act.sid===sid && act.actualizadoMs!==prev?.actualizadoMs))) return;
+    if(act?.sid===sid) for(const k of ['nombre','correo','telefono']) row[k] ||= act[k];
+    t.set(ref,row);
+  });
+}
+export async function sincronizarWeb(db,key,xs,fetchImpl=fetch) {
+  const ultimas=new Map();
+  for(const x of xs) {
+    const id=idWeb(x.vendor_data);
+    if(id && (!ultimas.has(id)||Number(ultimas.get(id).session_number)<Number(x.session_number))) ultimas.set(id,x);
+  }
+  const todas=[...ultimas.values()];
+  let errores=0;
+  for(let i=0;i<todas.length;i+=3) {
+    await Promise.all(todas.slice(i,i+3).map(async x=>{
+      try {await guardarWeb(db,key,x,fetchImpl)}catch{errores++}
+    }));
+  }
+  console.log('Centro web: '+todas.length+' referencias, '+errores+' por reintentar');
+  if(errores) throw Error('Hay referencias web pendientes de verificación');
+}

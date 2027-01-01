@@ -308,6 +308,10 @@ service cloud.firestore {
     match /vta_didit/{id} {
       allow read: if cycAlguno(['credito','admin']) || cycMod('cumplimiento');
     }
+    // Informes y seguimiento del Centro. El servidor verifica el perfil activo en cada petición.
+    match /didit_centro/{id} { allow read, write: if false; }
+    match /didit_accesos/{id} { allow read, write: if false; }
+    match /didit_seguimiento/{id} { allow read, write: if false; }
     function bioIntacta() {
       let e = request.resource.data;
       let prev = resource.data;

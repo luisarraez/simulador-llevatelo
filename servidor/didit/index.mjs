@@ -4,9 +4,10 @@ import { defineSecret } from 'firebase-functions/params';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { sincronizar, firmaValida, aplicarWebhook } from './logica.mjs';
+import { leerSesiones,sincronizar, firmaValida, aplicarWebhook } from './logica.mjs';
 import { iniciar, actualizar, vinculo } from './aliados.mjs';
 import './vt-core.js';
+import {gestion,guardarWeb,idWeb,sincronizarWeb} from './informes.mjs';
 
 const api = defineSecret('DIDIT_API_KEY');
 const firma = defineSecret('DIDIT_WEBHOOK_SECRET');
@@ -15,8 +16,9 @@ const db=getFirestore();
 const runtime={region:'us-central1',secrets:[api],memory:'256MiB'};
 const http={...runtime,timeoutSeconds:45,maxInstances:5,invoker:'public'};
 
-export const diditSesion = onRequest({...http,cors:['https://aliadosllevatelo.com','https://www.aliadosllevatelo.com',
-  'https://llevatelo-aliados.web.app','https://llevatelo-aliados.firebaseapp.com']},async (req,res)=>{
+const cors=['https://aliadosllevatelo.com','https://www.aliadosllevatelo.com',
+  'https://llevatelo-aliados.web.app','https://llevatelo-aliados.firebaseapp.com'];
+export const diditSesion = onRequest({...http,cors},async (req,res)=>{
   res.set('Cache-Control','private, no-store');
   if (req.method!=='POST') return res.sendStatus(405);
   const token=/^Bearer (.+)$/.exec(req.get('authorization') || '')?.[1];
@@ -30,6 +32,24 @@ export const diditSesion = onRequest({...http,cors:['https://aliadosllevatelo.co
     if (e.http) return res.status(e.http).json({error:e.message});
     console.error('diditSesion', /^Didit HTTP \d+$/.test(e.message) ? e.message : 'No disponible');
     res.status(503).json({error:'No pudimos conectar con Didit. Reintenta en un minuto.'});
+  }
+});
+
+export const diditGestion=onRequest({...http,cors,timeoutSeconds:60},async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  res.set('X-Content-Type-Options','nosniff');
+  if(req.method!=='POST') return res.sendStatus(405);
+  const token=/^Bearer (.+)$/.exec(req.get('authorization')||'')?.[1];
+  const user=token && await getAuth().verifyIdToken(token,true).catch(()=>null);
+  if(!user) return res.status(401).json({error:'Vuelve a iniciar sesión.'});
+  if(!req.is('application/json')||!req.body) return res.sendStatus(400);
+  try {
+    const result=await gestion(db,api.value(),user,req.body);
+    if(!Buffer.isBuffer(result)) return res.json(result);
+    res.set('Content-Disposition','attachment; filename="Didit.pdf"');
+    res.type('application/pdf').send(result);
+  } catch(e) {
+    res.status(e.http||503).json({error:e.http?e.message:'No se pudo consultar Didit. Vuelve a intentarlo.'});
   }
 });
 
@@ -60,6 +80,17 @@ export const diditWebhook = onRequest({...http,secrets:[api,firma]},async (req,r
     if (id) await actualizar(db,api.value(),id,p.session_id);
     else if (String(p.vendor_data || '').startsWith('aliados:')) return res.sendStatus(503);
     await aplicarWebhook({...p,expVta:id},db);
+    if (!id && idWeb(p.vendor_data)) {
+      try {await guardarWeb(db,api.value(),p,fetch,true)}
+      catch {console.warn('Registro directo pendiente de conciliación');}
+    }
     res.json({ok:true});
   } catch { console.error('No se pudo procesar el aviso de Didit'); res.sendStatus(503); }
+});
+
+// La bandeja del Centro se actualiza sin depender de las importaciones históricas.
+export const diditRegistro=onSchedule({...runtime,schedule:'every 15 minutes',timeZone:'America/Caracas',
+  timeoutSeconds:480,maxInstances:1,retryCount:0},async()=>{
+  const key=api.value();
+  await sincronizarWeb(db,key,await leerSesiones(key));
 });
