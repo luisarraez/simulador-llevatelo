@@ -434,9 +434,26 @@ function montarAml(root,expediente=""){
 // Crédito: bandeja independiente del flujo operativo de ventas. No genera dictámenes.
 const gruposCredito=[['aprobado','Identidad verificada'],['adicional','Verificación adicional'],['rechazado','Rechazadas']];
 const dictamenCredito={APROBADO:'Aprobado (registrado)',APROBADO_COND:'Aprobado con condiciones (registrado)',RECHAZADO:'Rechazado (registrado)',OBSERVADO:'Documentación solicitada (registrado)'};
-const tareasEstado={pendiente:'Por revisar',escalada:'Escalada',resuelta:'Resuelta'};
+const tareasEstado={pendiente:'Por revisar',escalada:'Escalada',esperando:'Esperando corrección',resuelta:'Resuelta'};
 const etiquetaCredito=x=>gruposCredito.find(g=>g[0]===x.segmento)?.[1]||'Sin estado confirmado';
-const creditoEstado=x=>dictamenCredito[x.dictamen]||'Sin dictamen de crédito';
+const revisionTexto=r=>({pendiente:'Revisión documental',correccion:'Documentos por corregir',aprobada:'Pendiente de Acredita'})[r?.estado]||'';
+const creditoEstado=x=>dictamenCredito[x.dictamen]||revisionTexto(x.revisionDocumental)||'Sin dictamen de crédito';
+function panelRevision(id,r){
+  if(!r||!['pendiente','correccion','aprobada'].includes(r.estado))return '';
+  return `<article class="krow" data-doc-panel><div class="kline"><div><h3>Revisión documental</h3><p class="kmeta">${esc(r.aprobados)} de ${esc(r.total)} archivos aprobados · ${esc(r.rechazados)} por corregir</p></div><span class="ktag ${r.estado==='aprobada'?'aprobado':'adicional'}">${esc(revisionTexto(r))}</span></div>
+    <p class="kmeta">${r.estado==='aprobada'?'Todos los archivos están aprobados. La solicitud está lista para Acredita; la conexión API todavía está pendiente.':'Revisa cada archivo. Si lo rechazas, indica el motivo y qué debe cambiarse. El cliente y el concesionario recibirán el aviso.'}</p>
+    <p role="status" data-doc-msg></p>
+    ${r.docs.map(d=>`<section class="krow"><h4>${esc(d.nombre)}</h4>${d.archivos.length?d.archivos.map(a=>`<div class="kline" style="align-items:flex-start;margin:10px 0;flex-wrap:wrap">
+      <div>${a.invalido?esc(a.nombre):`<button type="button" data-doc-download="${esc(d.tipo)}" data-doc-i="${a.i}">${esc(a.nombre)}</button>`}<div class="kmeta">Versión ${esc(a.version)} · ${esc(({pendiente:'Por revisar',aprobado:'Aprobado',rechazado:'Rechazado'})[a.estado])}</div>${a.nota?`<p class="kaviso">${esc(a.nota)}</p>`:''}</div>
+      ${a.estado==='pendiente'&&!a.invalido?`<div class="ktools"><button type="button" class="kp" data-doc-action="aprobado" data-doc-tipo="${esc(d.tipo)}" data-doc-i="${a.i}">Aprobar</button><button type="button" data-doc-action="rechazado" data-doc-tipo="${esc(d.tipo)}" data-doc-i="${a.i}">Rechazar</button></div>`:''}</div>`).join(''):'<p class="kmeta">Archivo faltante</p>'}</section>`).join('')}</article>`;
+}
+async function descargarRecaudo(a){
+  const u=firebase.auth().currentUser;if(!u||!a?.path)throw Error('Vuelve a iniciar sesión.');
+  const bucket=firebase.storage().ref().bucket;
+  const r=await fetch('https://firebasestorage.googleapis.com/v0/b/'+bucket+'/o/'+encodeURIComponent(a.path)+'?alt=media',{headers:{Authorization:'Firebase '+await u.getIdToken()},cache:'no-store'});
+  if(!r.ok||firebase.auth().currentUser?.uid!==u.uid)throw Error('No se pudo abrir el archivo. Revisa los permisos.');
+  const url=URL.createObjectURL(await r.blob()),el=document.createElement('a');el.href=url;el.download=a.nombre||'recaudo';document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
 const textoTarea=t=>t?t.tipo+' · '+t.responsable+' · '+(tareasEstado[t.estado]||'Pendiente'):'Sin tarea asociada';
 const textoTareas=ts=>ts?.length?ts.map(textoTarea).join(' / '):'Sin tareas asociadas';
 const normCredito=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -470,22 +487,22 @@ function detalleCredito(x,tareas){
     ${x.sesion?informe(x.id):'<p class="kmeta">Sin sesión Didit asociada.</p>'}</article>
     <article class="krow"><h3>Financiamiento solicitado</h3>${f?`<dl class="kgrid">${info.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`:'<p class="kmeta">Este registro directo contiene la información de Didit. Los datos de financiamiento todavía no están integrados en este expediente.</p>'}</article>
     ${x.secciones?.length?`<article class="krow"><h3>Información de la solicitud</h3><ul class="crchecks">${x.secciones.map(s=>`<li><span>${esc(s.nombre)}</span><span class="ktag ${s.completa?'aprobado':'adicional'}">${s.completa?'Completa':'Pendiente'}</span></li>`).join('')}</ul></article>`:''}
-    ${x.documentos?.length?`<article class="krow"><h3>Recaudos</h3><ul class="crchecks">${x.documentos.map(d=>`<li><span>${esc(d.nombre)}</span><span class="ktag ${d.estado==='VALIDADO'?'aprobado':d.estado==='OBSERVADO'||d.estado==='FALTANTE'?'adicional':''}">${esc(({VALIDADO:'Validado',CARGADO:'Cargado',OBSERVADO:'Observado',FALTANTE:'Faltante'})[d.estado]||'Sin estado')}</span></li>`).join('')}</ul></article>`:''}`;
+    ${panelRevision(x.id,x.revisionDocumental)}${!revisionTexto(x.revisionDocumental)&&x.documentos?.length?`<article class="krow"><h3>Recaudos</h3><ul class="crchecks">${x.documentos.map(d=>`<li><span>${esc(d.nombre)}</span><span class="ktag ${d.estado==='VALIDADO'?'aprobado':d.estado==='OBSERVADO'||d.estado==='FALTANTE'?'adicional':''}">${esc(({VALIDADO:'Validado',CARGADO:'Cargado',OBSERVADO:'Observado',FALTANTE:'Faltante'})[d.estado]||'Sin estado')}</span></li>`).join('')}</ul></article>`:''}`;
 }
 function montarCredito(root,vista,abrirAml){
   if(root.firstElementChild?.dataset.credito===vista)return;
   const cumplimiento=vista==='cumplimiento',tareas=vista!=='solicitudes',el=document.createElement('section');el.className='ky credit';el.dataset.credito=vista;el.dataset.kyrole=cumplimiento?'cumplimiento':'credito';
   root.replaceChildren(el);
-  el.innerHTML=`<header><div><h2>${tareas?'Tareas':'Solicitudes'}</h2><p class="kmeta">${tareas?(cumplimiento?'Revisiones de KYC y AML de solicitudes completas.':'Biometría propia de Crédito y seguimiento de KYC y AML en Cumplimiento.'):'Estado de las solicitudes listas para Crédito. La identidad verificada no equivale a aprobación del financiamiento.'}</p></div><button type="button" data-credit-refresh>Actualizar</button></header>
+  el.innerHTML=`<header><div><h2>${tareas?'Tareas':'Solicitudes'}</h2><p class="kmeta">${tareas?(cumplimiento?'Revisiones de KYC y AML de solicitudes completas.':'Revisión documental, biometría y seguimiento de KYC y AML en Cumplimiento.'):'Estado de las solicitudes listas para Crédito. La identidad verificada no equivale a aprobación del financiamiento.'}</p></div><button type="button" data-credit-refresh>Actualizar</button></header>
     <div data-credit-browse><div class="crsummary" data-credit-summary></div>
     <div class="crtoolbar"><input type="search" aria-label="Buscar expediente" placeholder="Buscar por nombre o expediente">
-      ${tareas?`<select aria-label="Estado de tarea"><option value="abiertas">Pendientes y escaladas</option><option value="">Todos los estados</option><option value="pendiente">Por revisar</option><option value="escalada">Escaladas</option><option value="resuelta">Resueltas</option></select>
+      ${tareas?`<select aria-label="Estado de tarea"><option value="abiertas">Pendientes y escaladas</option><option value="">Todos los estados</option><option value="pendiente">Por revisar</option><option value="escalada">Escaladas</option><option value="esperando">Esperando corrección</option><option value="resuelta">Resueltas</option></select>
       <div class="crswitch" role="group" aria-label="Responsable"><button type="button" data-credit-scope="todos" aria-pressed="true">Todas</button><button type="button" data-credit-scope="propias" aria-pressed="false">${cumplimiento?'De Cumplimiento':'De Crédito'}</button>${cumplimiento?'':'<button type="button" data-credit-scope="seguimiento" aria-pressed="false">Seguimiento</button>'}</div>`:
       `<select aria-label="Canal"><option value="">Todos los canales</option><option value="web">Registro directo</option><option value="lv">Aliados</option></select>
       <div class="crswitch" role="group" aria-label="Vista de solicitudes"><button type="button" data-credit-view="lista" aria-pressed="true">Lista</button><button type="button" data-credit-view="tablero" aria-pressed="false">Tablero</button></div>`}
     </div><p class="kmeta crstatusline" role="status" data-credit-status></p><div data-credit-results></div></div><div data-credit-detail hidden></div>`;
   const area=el.querySelector('[data-credit-browse]'), panel=el.querySelector('[data-credit-detail]'),search=el.querySelector('input'),filter=el.querySelector('select'),stats=el.querySelector('[data-credit-summary]'),result=el.querySelector('[data-credit-results]'),status=el.querySelector('[data-credit-status]'), refresh=el.querySelector('[data-credit-refresh]');
-  let rows=[],listo=false,view='lista',scope='todos',segmento='',hora='',seleccion=null,seq=0;
+  let rows=[],listo=false,view='lista',scope='todos',segmento='',hora='',seleccion=null,seq=0,expActual=null,docBusy=false;
   const secuencia=()=>++seq;
   function pintar(){
     if(!listo||!el.isConnected)return;
@@ -515,11 +532,12 @@ function montarCredito(root,vista,abrirAml){
   async function abrir(id){
     const fila=rows.find(x=>x.id===id);if(!fila)return;
     const token=secuencia();seleccion=id;area.hidden=true;panel.hidden=false;refresh.hidden=true;panel.innerHTML='<button type="button" data-credit-back>← Volver a solicitudes</button><p class="krow" role="status">Cargando expediente…</p>';
-    try{const x=await api('creditoExpediente',id);if(token!==seq||!el.isConnected||seleccion!==id)return;panel.innerHTML=detalleCredito(x,fila.tareas)}
+    try{const x=await api('creditoExpediente',id);if(token!==seq||!el.isConnected||seleccion!==id)return;expActual=x;panel.innerHTML=detalleCredito(x,fila.tareas)}
     catch(e){if(token===seq&&el.isConnected)panel.innerHTML=`<button type="button" data-credit-back>← Volver a solicitudes</button><p class="krow kerr" role="alert">${esc(e.message)}</p>`}
   }
   function verTarea(clave){
     const x=rows.find(t=>t.clave===clave);if(!x)return;
+    if(x.documental){abrir(x.id);return}
     secuencia();seleccion=clave;area.hidden=true;panel.hidden=false;refresh.hidden=true;
     panel.innerHTML=`<button type="button" data-credit-back>← Volver a tareas</button>
       <article class="krow"><div class="kline"><div><h2>${esc(x.tipo)}</h2><p class="kmeta">${esc(x.nombre||x.id)} · ${esc(x.id)}${esc(sesionCredito(x))}</p></div><span class="ktag ${x.estado==='resuelta'?'aprobado':'adicional'}">${esc(tareasEstado[x.estado]||'Por revisar')}</span></div>
@@ -529,11 +547,45 @@ function montarCredito(root,vista,abrirAml){
       ${cumplimiento&&x.coincidencias?`<div class="ktools"><button class="kp" type="button" data-credit-aml="${esc(x.id)}">Revisar coincidencias AML</button></div>`:''}
       <p class="kmeta">${x.propia?'La revisión se mantiene vinculada al resultado de Didit. No modifica el dictamen de crédito.':'El responsable de Cumplimiento realiza la revisión; Crédito solo consulta el avance.'}</p></article>`;
   }
+  async function guardarDocumento(tipo,file,estado,nota){
+    if(docBusy||!expActual)return;
+    const id=expActual.id, msg=panel.querySelector('[data-doc-msg]');docBusy=true;
+    panel.querySelectorAll('[data-doc-action],[data-doc-confirm]').forEach(b=>b.disabled=true);
+    if(msg)msg.textContent='Guardando revisión…';
+    try{
+      const r=await api('revisarDocumento',id,{tipo,i:file.i,version:file.version,clave:file.clave,estado,nota});
+      if(seleccion!==id)return;
+      expActual.revisionDocumental=r.revisionDocumental;
+      const fila=rows.find(x=>x.id===id);if(fila&&!tareas)fila.revisionDocumental=r.revisionDocumental;
+      panel.innerHTML=detalleCredito(expActual,fila?.tareas);
+      panel.querySelector('[data-doc-msg]').textContent=estado==='rechazado'?'Rechazo guardado. Avisos en cola.':'Archivo aprobado.';
+    }catch(err){if(msg)msg.textContent=err.message;panel.querySelectorAll('[data-doc-action],[data-doc-confirm]').forEach(b=>b.disabled=false)}
+    finally{docBusy=false}
+  }
   search.oninput=filter.onchange=pintar;
-  el.onclick=e=>{
+  el.onclick=async e=>{
     const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.docDownload||b.dataset.docAction){
+      if(docBusy||!expActual||!panel.contains(b))return;
+      const tipo=b.dataset.docDownload||b.dataset.docTipo, i=Number(b.dataset.docI);
+      const file=expActual.revisionDocumental?.docs.find(d=>d.tipo===tipo)?.archivos.find(a=>a.i===i);
+      if(!file)return;
+      const msg=panel.querySelector('[data-doc-msg]');
+      if(b.dataset.docDownload){try{await descargarRecaudo(file)}catch(err){msg.textContent=err.message}return}
+      const estado=b.dataset.docAction;
+      if(estado==='rechazado'){
+        const wrap=document.createElement('div');wrap.className='krow';
+        wrap.innerHTML='<label>Motivo del rechazo y qué debe corregir<textarea rows="3" maxlength="1000" required data-doc-nota></textarea></label><div class="ktools"><button type="button" data-doc-confirm>Confirmar rechazo y notificar</button><button type="button" data-doc-cancel>Cancelar</button></div><p role="alert"></p>';
+        b.closest('.kline').append(wrap);wrap.querySelector('textarea').focus();
+        b.disabled=true;
+        wrap.querySelector('[data-doc-cancel]').onclick=()=>{wrap.remove();b.disabled=false};
+        wrap.querySelector('[data-doc-confirm]').onclick=()=>{const nota=wrap.querySelector('textarea').value.trim();if(!nota){wrap.querySelector('[role=alert]').textContent='Escribe qué debe corregirse.';return} guardarDocumento(tipo,file,estado,nota);};
+        return;
+      }
+      await guardarDocumento(tipo,file,estado,'');return;
+    }
     if(b===refresh){cargar();return}
-    if(b.hasAttribute('data-credit-back')){secuencia();seleccion=null;area.hidden=false;panel.hidden=true;panel.replaceChildren();refresh.hidden=false;refresh.disabled=false;return}
+    if(b.hasAttribute('data-credit-back')){secuencia();seleccion=null;area.hidden=false;panel.hidden=true;panel.replaceChildren();refresh.hidden=false;refresh.disabled=false;expActual=null;cargar();return}
     if(b.dataset.creditTask){verTarea(b.dataset.creditTask);return}
     if(b.dataset.creditAml&&cumplimiento){abrirAml?.(b.dataset.creditAml);return}
     if(b.dataset.creditOpen){abrir(b.dataset.creditOpen);return}
