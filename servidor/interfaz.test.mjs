@@ -67,8 +67,8 @@ test('Cambiar entre Calculadora y Propuestas conserva las dos vistas originales'
 
 import {extraer} from './didit/informes.mjs';
 
-async function mostrarInforme(decision) {
-  const datos=extraer(decision);
+async function mostrarInforme(decision,aml) {
+  const datos={...extraer(decision),aml};
   let click;
   const panel={},error={},pdf={};
   const box={dataset:{kid:'WEB-1'},querySelector:s=>({'.kpanel':panel,'.kerr':error,'[data-kdo="pdf"]':pdf})[s]};
@@ -141,4 +141,29 @@ test('La bandeja AML es la entrada de Cumplimiento y permite cotejar, guardar y 
   assert.doesNotMatch(lista.innerHTML,/WEB-2/);
   await el.onclick({target:{closest:()=>({dataset:{filtro:'escalar'}})}});
   assert.match(lista.innerHTML,/Revisar fecha/);
+});
+
+test('La lista y el detalle muestran el mismo resumen AML para ambos orígenes',async()=>{
+  const base={estado:'Approved',total:0,riesgo:0,en:'2027-01-01T20:00:00Z'};
+  const pantalla=async complementario=>mostrarInforme({status:'Approved'},{...base,complementario});
+  const html=await pantalla(true);
+  assert.equal(html,await pantalla(false));
+  assert.match(html,/AML · Aprobada · Sin coincidencias · Riesgo 0\/100/);
+  assert.doesNotMatch(html,/complementario|del registro|después del registro/i);
+  const el={dataset:{}},nodos={};
+  el.querySelector=k=>nodos[k]??={value:''};
+  const lista=[true,false].map((complementario,i)=>({id:'WEB-'+i,aml:{...base,complementario},motivos:[],segmento:'aprobado'}));
+  const window={};
+  runInNewContext(fuente('centro-gestion/didit.js'),{window,document:{createElement:()=>el,addEventListener(){}},
+    firebase:{auth:()=>({currentUser:{uid:'demo',getIdToken:async()=>''}})},localStorage:{getItem:()=>''},
+    setTimeout,clearTimeout,AbortController,fetch:async()=>({ok:true,json:async()=>({lista})})});
+  window.CentroDidit.montar({replaceChildren(){}},'credito',()=>{});
+  await new Promise(r=>setImmediate(r));
+  const tarjetas=nodos['[data-kl]'].innerHTML;
+  assert.equal(tarjetas.match(/AML · Aprobada · Sin coincidencias · Riesgo 0\/100/g)?.length,2);
+  assert.doesNotMatch(tarjetas,/complementario|del registro/i);
+  const revision=await mostrarInforme({status:'Approved'},{estado:'In Review',total:2,riesgo:null,sinNacimiento:true});
+  assert.match(revision,/AML · En revisión · 2 posibles coincidencias · Sin fecha de nacimiento/);
+  assert.doesNotMatch(revision,/Riesgo 0/);
+  assert.doesNotMatch(await mostrarInforme({status:'Approved'},null),/Sin coincidencias/);
 });

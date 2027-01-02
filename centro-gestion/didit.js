@@ -228,9 +228,8 @@ async function consultar(accion,id,paso,signal) {
 }
 function estadoAml(a){
   if(!a)return '';
-  const origen=a.complementario?'AML complementario':'AML del registro';
   const total=a.total==null?'Sin total confirmado':a.total===0?'Sin coincidencias':a.total===1?'1 posible coincidencia':a.total+' posibles coincidencias';
-  const datos=[origen,traducir(a.estado),total,a.riesgo!=null?'Riesgo '+a.riesgo+'/100':'',fecha(a.en),
+  const datos=['AML',a.estado?traducir(a.estado):'',total,a.riesgo!=null?'Riesgo '+a.riesgo+'/100':'',fecha(a.en),
     a.sinNacimiento?'Sin fecha de nacimiento · Requiere revisión':''];
   return '<p class="kmeta">'+esc(datos.filter(Boolean).join(' · '))+'</p>';
 }
@@ -242,7 +241,6 @@ function detalle(d) {
   return `<div class="kdetalle"><h3>Didit · Sesión ${esc(d.numero||'—')} · ${esc(traducir(d.estado))}</h3>
     <div class="ktools">${d.controles.map(x=>`<span class="ktag">${esc(etiqueta(x.ruta))} · ${esc(traducir(x.estado))}</span>`).join('')}</div>
     ${estadoAml(d.aml)}
-    ${d.aml?.complementario?'<p class="kmeta">La consulta AML se realizó después del registro. El PDF de la sesión original conserva el resultado de esa fecha.</p>':''}
     <h4>Advertencias (${reales.length})</h4>${avisos||'<p class="kmeta">Didit no reportó advertencias.</p>'}
     <h4 style="margin-top:14px">Puntuaciones y métricas (${d.puntos.length})</h4>
     <p class="kmeta">Valores originales de cada control. Una coincidencia AML requiere revisión individual.</p>
@@ -337,7 +335,7 @@ function comparacion(d,total){
   const orden=[...d.registros].sort((a,b)=>Number(a.estado==='False Positive')-Number(b.estado==='False Positive'));
   const completo=orden.length===total;
   return `<div class="kdetalle"><h4>Datos consultados</h4>
-    <p class="kmeta">Control AML · ${esc(traducir(d.estado))}${d.riesgo!=null?' · Riesgo '+esc(d.riesgo)+'/100':''}</p>
+    ${estadoAml({estado:d.estado,riesgo:d.riesgo,total})}
     <p>${campos(persona.nombre,persona.fecha,persona.pais)||'Datos no disponibles'}</p>
     <p class="kmeta">Una similitud de nombre por sí sola no confirma la identidad. Compara también las fechas, los países y las fuentes.</p>
     ${orden.map((h,i)=>`<details ${!i?'open':''}><summary>${i+1}. ${esc(h.nombre||'Registro sin nombre')} · ${esc(estados[h.estado]||'Revisar estado')} · Similitud ${esc(h.similitud??'—')}</summary>
@@ -386,7 +384,7 @@ function montarAml(root){
         <div class="kmeta">${esWeb(x.id)?'Registro directo':'Aliados'} · ${esc(x.id)}${x.numero?' · S-'+esc(String(x.numero).padStart(4,'0')):''} · ${esc(fecha(a.en))}</div></div>
         <span class="ktag ${r?.estado==='descartada'?'aprobado':'adicional'}">${etiqueta}</span></div>
         <p><b>${a.abiertas===0?'Didit marcó todas las coincidencias como falsos positivos':a.abiertas>0?esc(a.abiertas)+' de '+esc(a.total)+' sin descartar en Didit':'Coincidencias por cotejar'}</b></p>
-        ${a.estado?estadoAml(a):'<p class="kmeta">Registros encontrados · '+esc(a.total)+'</p>'}
+        ${estadoAml(a)}
         ${r?`<p>${esc(r.nota)}</p><p class="kmeta">${esc(r.por)} · ${esc(fecha(r.en))}</p>`:''}
         <div class="ktools"><button type="button" class="kp" data-comparar aria-expanded="false">Revisar coincidencias</button>${informe(x.id)}</div>
         <div data-cotejo aria-live="polite"></div></article>`;
