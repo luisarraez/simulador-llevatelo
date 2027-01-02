@@ -13,15 +13,15 @@ const nombreCli = e => { const p = e.comprador || {}; return (e.tipo === 'juridi
 const nombreVeh = e => { const v = e.veh || {}, f = e.financiamiento || {}; return v.marca ? [v.marca, v.modelo, v.anio].filter(Boolean).join(' ') : f.vehiculo || (+f.precio > 0 ? 'Vehículo por definir' : 'Sin vehículo'); };
 const misRoles = () => S.actor.roles || [];
 const pruebaAliado=e=>S.modo==='aliado'&&S.uat?.[e.id]||null;
-const admitePrueba=e=>S.modo==='aliado'&&VT.config.sandbox===true&&/@llevatelo\.com\.ve$/i.test(S.actor.email||'')&&/PRUEBA UAT/i.test(e.comprador?.descIngreso||'');
+const admitePrueba=e=>S.modo==='aliado'&&/@llevatelo\.com\.ve$/i.test(S.actor.email||'')&&typeof e.id==='string';
 async function apiPrueba(e,accion='estadoPruebaCredito',vehiculo){
  const u=fb.auth().currentUser;if(!u||!admitePrueba(e))return null;
- const r=await fetch('https://us-central1-llevatelo-aliados.cloudfunctions.net/diditSesion',{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+await u.getIdToken(),'Content-Type':'application/json'},body:JSON.stringify({exp:e.id,org:S.actor.uid,asesor:e.asesorUid,accion,vehiculo}),signal:AbortSignal.timeout(12000)});
+ const r=await fetch('https://us-central1-llevatelo-aliados.cloudfunctions.net/diditSesion',{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+await u.getIdToken(),'Content-Type':'application/json'},body:JSON.stringify({exp:e.id,org:S.actor.uid,asesor:e.asesorUid,accion,vehiculo}),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):undefined});
  const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'No se pudo consultar el proceso de prueba.');
  return j.prueba?.modo==='SOLO_PRUEBA'&&j.prueba?.estado==='APROBADO'?j.prueba:null;
 }
 async function refrescarPrueba(inst){
- const candidatos=inst.lista.filter(admitePrueba);const pairs=await Promise.all(candidatos.map(async e=>[e.id,await apiPrueba(e).catch(()=>null)]));
+ const candidatos=inst.lista.filter(admitePrueba);const pairs=await Promise.all(candidatos.map(async e=>[e.id,await apiPrueba(e).catch(()=>{console.warn('No se pudo consultar el estado de simulación.');return null;})]));
  if(S!==inst||inst.desmontada)return;
  const map=Object.fromEntries(pairs.filter(x=>x[1]));if(JSON.stringify(inst.uat)!==JSON.stringify(map)){inst.uat=map;pintar();}
 }
@@ -141,7 +141,7 @@ async function abrirExp(id) {
   const instancia=S;
   const vigente=()=>instancia===S&&!S.desmontada&&S.exp===id;
   S.exp = id; S.vista = 'exp'; S.c = null; S.errExp = null; S.hist = null; S.com = null; S.resp = []; recordarExp(); pintar();
-  try { const c=await cargarConDidit(id);if(!vigente())return; S.c=c; S.errExp=null; S.R = VT.evaluar(S.c);
+  try { const c=await cargarConDidit(id);if(!vigente())return; S.c=c; S.errExp=null; S.R = VT.evaluar(S.c); if(admitePrueba({...c.exp,id:c.id}))refrescarPrueba(instancia);
     if (S.modo === 'interno') { VT.expRef(id).collection('resp').get().then(s => { if(!vigente())return; S.resp = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => {}); }
   } catch (e) { if(!vigente())return; S.errExp = e.message; } if(vigente())pintar(); }
 async function recargarExp() {
