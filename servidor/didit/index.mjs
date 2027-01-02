@@ -74,7 +74,7 @@ export const diditWebhook = onRequest({...http,secrets:[api,firma]},async (req,r
   if (req.method!=='POST') return res.sendStatus(405);
   if (!firmaValida(req.rawBody,req.headers,firma.value())) return res.sendStatus(401);
   const p=req.body;
-  if (!p?.session_id || !p.status) return res.sendStatus(204);
+  if (!p?.session_id || !p.status || String(p.vendor_data||'').startsWith('aml-centro:')) return res.sendStatus(204);
   try {
     const id=await vinculo(db,p.session_id);
     if (id) await actualizar(db,api.value(),id,p.session_id);

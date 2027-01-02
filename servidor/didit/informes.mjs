@@ -1,4 +1,5 @@
 import {normalizarClave} from './logica.mjs';
+import {combinar,resumenAML,tieneAML} from './aml.mjs';
 import {WORKFLOW,vinculo} from './aliados.mjs';
 
 const fail=(http,msg)=>{throw Object.assign(new Error(msg),{http})};
@@ -136,7 +137,7 @@ export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) 
       const a=x.data(),g=gestiones[i]?.data();
       if(!a.origenConfirmado)continue;
       lista.push({id:x.id,nombre:a.nombre,actualizado:a.actualizado,segmento:a.segmento,motivos:a.motivos,
-        ...(com?{telefono:a.telefono,correo:a.correo,paso:g?.paso||'',fecha:g?.en||''}:{sesion:true,numero:a.numero,estado:a.estado})});
+        ...(com?{telefono:a.telefono,correo:a.correo,paso:g?.paso||'',fecha:g?.en||''}:{sesion:true,numero:a.numero,estado:a.estado,aml:a.aml||null})});
     }
     return {lista:lista.sort((a,b)=>String(b.actualizado).localeCompare(String(a.actualizado)))};
   }
@@ -158,7 +159,10 @@ export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) 
   if(d.workflow_id!==WORKFLOW||d.vendor_data!==priv.vendor||(web?!esWeb(d,id):!priv.vendor.startsWith('aliados:'+id+':'))) mismatch();
   const disponible=['Approved','Declined','In Review','Kyc Expired','KYC Expired'].includes(d.status);
   if(accion==='pdf'&&!disponible) fail(409,'La sesión todavía no tiene informe disponible.');
-  const result=accion==='pdf'?await pedir(key,priv.sid,true,fetchImpl):{...extraer(d),disponible};
+  const extra=web&&accion==='detalle'&&!tieneAML(d)
+    ?(await db.collection('didit_centro').doc(id).collection('aml').doc(priv.sid).get()).data():null;
+  const result=accion==='pdf'?await pedir(key,priv.sid,true,fetchImpl):
+    {...extraer(combinar(d,extra)),disponible,aml:resumenAML(d,extra)};
   const current=await perfil();
   if(!current.informes || (rol.cumplimiento&&!current.cumplimiento)) deny();
   if(web) {
@@ -193,6 +197,16 @@ export function rutaWeb(d) {
   if(!d.status) motivos.push('Sin resultado confirmado');
   return motivos.length?{segmento:'adicional',motivos}:{segmento:'aprobado',motivos:['Identidad verificada sin advertencias']};
 }
+// El AML posterior no sustituye verificaciones del flujo original ni modifica el financiamiento.
+export function rutaConAml(d,extra){
+  const ruta=rutaWeb(combinar(d,extra)),aml=resumenAML(d,extra);
+  if(aml?.sinNacimiento&&['aprobado','adicional'].includes(ruta.segmento)){
+    if(ruta.segmento==='aprobado')ruta.motivos=[];
+    ruta.segmento='adicional';
+    ruta.motivos.push('Revisar AML sin fecha de nacimiento');
+  }
+  return {...ruta,aml};
+}
 function esWeb(d,id) {
   if(d.workflow_id!==WORKFLOW||idWeb(d.vendor_data)!==id) return false;
   try{return new URL(d.callback).origin==='https://cliente.llevatelo.com.ve'}catch{return false}
@@ -203,7 +217,8 @@ export async function guardarWeb(db,key,x,fetchImpl=fetch,evento=false) {
   const ref=db.collection('didit_centro').doc(id),prev=(await ref.get()).data();
   const sid=x.session_id;
   if(prev?.origenConfirmado && !evento && ((prev.sid!==sid && prev.numero>x.session_number)||
-    (prev.sid===sid && prev.estado===x.status && prev.comprobado && prev.avisoLista===(x.warnings_count||0)
+    (prev.sid===sid && prev.estado===x.status && prev.comprobado &&
+      !(prev.motivos?.includes('Sin resultado AML')&&x.additional_details?.aml?.total_hits!=null) && prev.avisoLista===(x.warnings_count||0)
       && prev.actualizadoMs>Date.now()-24*3600000))) return;
   // El listado comparte referencias entre ambientes. Verificar el dominio
   // incluso en abandonos, vencimientos e intentos sin iniciar.
@@ -218,7 +233,7 @@ export async function guardarWeb(db,key,x,fetchImpl=fetch,evento=false) {
   const numero=Number(d.session_number||x.session_number);
   if(!Number.isSafeInteger(numero)||numero<=0) return;
   const doc=d.id_verifications?.[0]||{};
-  const row={origenConfirmado:true,id,sid,numero,estado:d.status,vendor:x.vendor_data,...rutaWeb(d),
+  const row={origenConfirmado:true,id,sid,numero,estado:d.status,vendor:x.vendor_data,
     actualizado:d.created_at||x.created_at||new Date().toISOString(),actualizadoMs:Date.now(),
     comprobado:!evento, avisoLista:x.warnings_count||0,
     nombre:clean(x.full_name||doc.full_name||[doc.first_name,doc.last_name].filter(Boolean).join(' ')),
@@ -229,7 +244,8 @@ export async function guardarWeb(db,key,x,fetchImpl=fetch,evento=false) {
     if(act?.origenConfirmado && (act.numero>numero || (act.numero===numero && act.sid!==sid)||
       (act.sid===sid && act.actualizadoMs!==prev?.actualizadoMs))) return;
     if(act?.sid===sid) for(const k of ['nombre','correo','telefono']) row[k] ||= act[k];
-    t.set(ref,row);
+    const extra=tieneAML(d)||pendientes.includes(d.status)?null:(await t.get(ref.collection('aml').doc(sid))).data();
+    t.set(ref,{...row,...rutaConAml(d,extra)});
   });
 }
 export async function sincronizarWeb(db,key,xs,fetchImpl=fetch) {

@@ -31,7 +31,7 @@ export async function leerSesiones(key, opts = {}) { const { fetchImpl = fetch, 
     if (!r.ok) throw new Error('Didit HTTP ' + r.status);
     const j = await r.json();
     if (!Array.isArray(j.results)) throw new Error('Respuesta de sesiones incompleta');
-    out.push(...j.results.slice(0,max-out.length));
+    out.push(...j.results.filter(x=>!String(x.vendor_data||'').startsWith('aml-centro:')).slice(0,max-out.length));
     if (!j.next || out.length>=max) break;
     // Didit puede devolver next con HTTP. Nunca enviar la clave a esa URL.
     const next = new URL(j.next,endpoint), offset = Number(next.searchParams.get('offset'));

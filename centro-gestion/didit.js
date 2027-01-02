@@ -226,6 +226,14 @@ async function consultar(accion,id,paso,signal) {
   a.href=url;a.download='Didit-'+id+'.pdf';document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
+function estadoAml(a){
+  if(!a)return '';
+  const origen=a.complementario?'AML complementario':'AML del registro';
+  const total=a.total==null?'Sin total confirmado':a.total===0?'Sin coincidencias':a.total===1?'1 posible coincidencia':a.total+' posibles coincidencias';
+  const datos=[origen,traducir(a.estado),total,a.riesgo!=null?'Riesgo '+a.riesgo+'/100':'',fecha(a.en),
+    a.sinNacimiento?'Sin fecha de nacimiento · Requiere revisión':''];
+  return '<p class="kmeta">'+esc(datos.filter(Boolean).join(' · '))+'</p>';
+}
 function detalle(d) {
   // El servidor anterior también puede devolver el contador numérico como un aviso vacío.
   const reales=d.avisos.filter(a=>a.ruta!=='decision_trace.warning_counts'||a.codigo||a.titulo||a.detalle||a.nivel);
@@ -233,6 +241,8 @@ function detalle(d) {
   const puntos=d.puntos.map(x=>`<div><dt title="${esc(x.ruta)}">${esc(etiqueta(x.ruta))}</dt><dd>${esc(x.valor)}${/^(face_matches|liveness_checks)\.\d+\.score$/.test(x.ruta)&&!String(x.valor).includes('%')?' %':''}</dd></div>`).join('');
   return `<div class="kdetalle"><h3>Didit · Sesión ${esc(d.numero||'—')} · ${esc(traducir(d.estado))}</h3>
     <div class="ktools">${d.controles.map(x=>`<span class="ktag">${esc(etiqueta(x.ruta))} · ${esc(traducir(x.estado))}</span>`).join('')}</div>
+    ${estadoAml(d.aml)}
+    ${d.aml?.complementario?'<p class="kmeta">La consulta AML se realizó después del registro. El PDF de la sesión original conserva el resultado de esa fecha.</p>':''}
     <h4>Advertencias (${reales.length})</h4>${avisos||'<p class="kmeta">Didit no reportó advertencias.</p>'}
     <h4 style="margin-top:14px">Puntuaciones y métricas (${d.puntos.length})</h4>
     <p class="kmeta">Valores originales de cada control. Una coincidencia AML requiere revisión individual.</p>
@@ -300,6 +310,7 @@ function montar(root,role,abrir) {
       <h3>${esc(x.nombre||x.id)}</h3><div class="kmeta">${esWeb(x.id)?'Registro directo':'Aliados'} · ${esc(x.id)}${x.numero?' · S-'+esc(String(x.numero).padStart(4,'0')):''} · ${esc(fecha(x.actualizado))}</div></div>
       <span class="ktag ${esc(x.segmento)}">${esc(segmentos[x.segmento])}</span></div>
       <p>${(x.estado?"<b>Didit · "+esc(traducir(x.estado))+"</b> · ":"")+esc(x.motivos.join(' · '))}</p>
+      ${com?'':estadoAml(x.aml)}
       ${com?comercial(x):`<div class="ktools">${role==='credito'&&!esWeb(x.id)?`<button type="button" data-klv="${esc(x.id)}">Abrir expediente</button>`:''}
       ${x.sesion?informe(x.id):'<span class="kmeta">Sin sesión asociada</span>'}</div>`}</article>`).join('')||'<div class="krow">No hay solicitudes en este grupo.</div>';
   }
