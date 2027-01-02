@@ -95,6 +95,10 @@ test('Revisión con permisos verificados, nota, doble aviso y auditoría; repeti
   assert.equal(aprobados.length,2);
   assert.deepEqual(aprobados.map(a=>a.para[0]).sort(),['aliado@example.test','cliente@example.test']);
   assert.ok(aprobados.every(a=>a.cuerpo.includes('no significa que el financiamiento haya sido aprobado')));
+  for(const a of aprobados){
+    assert.match(a.cuerpo,/evaluación crediticia/);
+    assert.doesNotMatch(a.asunto+' '+a.cuerpo,/acredita/i);
+  }
   assert.match(aprobados.find(a=>a.rol==='ALIADO').asunto,/Persona Ficticia/);
   assert.match(aprobados.find(a=>a.rol==='ALIADO').cuerpo,/^Cliente: Persona Ficticia/);
   assert.doesNotMatch(aprobados.find(a=>a.rol==='CLIENTE').asunto,/Persona Ficticia/);
