@@ -198,7 +198,7 @@ const esWeb=id=>id.startsWith('WEB-');
 async function api(accion,id,paso) {
   if(!['ventas','seguimiento','coincidencias','cotejarAml','creditoSolicitudes','creditoTareas','creditoExpediente','cumplimientoTareas'].includes(accion))return consultar(accion,id,paso);
   const control=new AbortController();
-  const timer=setTimeout(()=>control.abort(),accion==='guardarSimulacion'?55000:20000);
+  const timer=setTimeout(()=>control.abort(),20000);
   try{return await consultar(accion,id,paso,control.signal)}
   catch(e){
     if(control.signal.aborted)throw Error('La consulta tardó demasiado. Pulsa Actualizar para reintentar.');
@@ -437,7 +437,7 @@ const dictamenCredito={APROBADO:'Aprobado (registrado)',APROBADO_COND:'Aprobado 
 const tareasEstado={pendiente:'Por revisar',escalada:'Escalada',esperando:'Esperando corrección',resuelta:'Resuelta'};
 const etiquetaCredito=x=>gruposCredito.find(g=>g[0]===x.segmento)?.[1]||'Sin estado confirmado';
 const revisionTexto=r=>({pendiente:'Revisión documental',correccion:'Documentos por corregir',aprobada:'Pendiente de Acredita'})[r?.estado]||'';
-const estadosEvaluacion={pendiente_conexion:'Pendiente de Acredita',revision_datos:'Revisión de datos para evaluación'};
+const estadosEvaluacion={pendiente_conexion:'Pendiente de conexión con Acredita',revision_datos:'Revisión de datos para evaluación',consultando_historial:'Consultando historial',enlace_pendiente:'Enlace pendiente',generando_enlace:'Generando enlace',test_pendiente:'Esperando evaluación del cliente',consulta_psicometrica:'Consulta psicométrica pendiente',consultando_psicometrico:'Consultando resultado psicométrico',resultado_historial:'Historial recibido',resultado_disponible:'Resultado psicométrico recibido',revision_operativa:'Revisión de evaluación',procesando_capacidad:'Conciliando ingresos y movimientos',revision_capacidad:'Revisión de capacidad de pago',capacidad_calculada:'Capacidad de pago calculada'};
 const creditoEstado=x=>dictamenCredito[x.dictamen]||(x.pruebaEvaluacion?.modo==='simulacion'?x.pruebaEvaluacion.titulo+' · PRUEBA':'')||estadosEvaluacion[x.evaluacion?.estado]||(x.revisionDocumental?.estado==='aprobada'&&x.evaluacion===null?'Documentación aprobada · verificar controles':revisionTexto(x.revisionDocumental))||'Sin dictamen de crédito';
 function panelRevision(id,r){
   if(!r||!['pendiente','correccion','aprobada'].includes(r.estado))return '';
@@ -454,13 +454,13 @@ function panelEvaluacion(x){
   const guardado=sim&&x.pruebaEvaluacion?.modo==='simulacion'?x.pruebaEvaluacion:null;
   return `<article class="krow cr-eval"><div class="kline"><div><h3>Evaluación crediticia · Acredita</h3>
   <p class="kmeta">Documentación aprobada · etapa de análisis</p></div><span class="ktag adicional">${esc(estadosEvaluacion[x.evaluacion.estado]||'Pendiente')}</span></div>
-  <p>${datos?'Crédito debe confirmar los datos o el tipo de documento antes de realizar una consulta.':'La solicitud está lista. La conexión de producción está pendiente de habilitación por Acredita.'}</p>
-  <p class="kmeta">No se ha registrado ningún resultado crediticio real ni se ha emitido un dictamen.</p>
-  ${guardado?`<div class="kaviso"><b>${esc(guardado.titulo)} · PRUEBA</b><p>Puntaje simulado: ${esc(guardado.score)}. Avance guardado solo para la prueba; el estado real permanece ${esc(estadosEvaluacion[x.evaluacion.estado]||'pendiente')}.</p></div>`:''}
+  <p>${esc(x.evaluacion.motivo||(datos?'Crédito debe confirmar los datos o el tipo de documento antes de realizar una consulta.':x.evaluacion.estado==='pendiente_conexion'?'La consulta se iniciará automáticamente cuando la conexión de producción esté habilitada.':estadosEvaluacion[x.evaluacion.estado]||'Evaluación en curso.'))}</p>
+  <p class="kmeta">El cálculo y la evaluación se realizan en el servidor. Las inconsistencias generan tareas para Crédito.</p>
+  ${guardado?`<div class="kaviso"><b>${esc(guardado.titulo)} · PRUEBA</b><p>Puntaje simulado: ${esc(guardado.score)}. ${guardado.resultado?.estado==='APROBADO'?'Capacidad comprobada en la simulación. Siguiente etapa: vincular el vehículo.':'Avance guardado solo para la prueba.'} No modifica el dictamen real.</p></div>`:''}
   ${sim?`<div class="cr-sim" data-credit-simulator ${guardado?`data-escenario="${esc(guardado.escenario)}"`:''}><div class="kline"><h4>Simulación del flujo</h4><span class="ktag adicional">Modo prueba</span></div>
-  <p class="kmeta">Ejemplos anonimizados. No modifican el dictamen real, no consultan al proveedor ni envían correos.</p>
+  <p class="kmeta">El servidor ejecuta la conciliación de prueba automáticamente. Los escenarios son ilustrativos; navegar por ellos no modifica el dictamen real.</p>
   <div class="crswitch" role="group" aria-label="Escenario de prueba"><button type="button" data-eval-route="conHistorial" aria-pressed="false">Con historial</button><button type="button" data-eval-route="sinHistorial" aria-pressed="${guardado?.escenario==='sinHistorial'}">Sin historial</button></div>
-  <div data-eval-preview aria-live="polite">${guardado?panelPasoEvaluacion(x.simulacionEvaluacion[guardado.escenario],guardado.paso,x.puedeGuardarPrueba,guardado.escenario,true):'<p class="kmeta">Selecciona un escenario para recorrer sus etapas.</p>'}</div><p data-eval-save-msg role="status"></p></div>`:''}</article>`;
+  <div data-eval-preview aria-live="polite">${guardado?panelPasoEvaluacion(x.simulacionEvaluacion[guardado.escenario],guardado.paso,x.puedeGuardarPrueba,guardado.escenario,true):'<p class="kmeta">Selecciona un escenario para recorrer sus etapas.</p>'}</div></div>`:''}</article>`;
 }
 function panelPasoEvaluacion(escenario,paso,puedeGuardar=false,ruta='',guardado=false){
   const e=escenario?.[paso];if(!e)return '';
@@ -476,7 +476,7 @@ function panelPasoEvaluacion(escenario,paso,puedeGuardar=false,ruta='',guardado=
     ${correo?`<div class="cr-sim-mail"><p class="kmeta">Vista previa del correo al cliente · no enviado</p><h4>${esc(correo.asunto)}</h4><p>${esc(correo.cuerpo)}</p><span class="ktag">${esc(correo.accion)} (sin enlace real)</span></div>`:''}
     ${(i||p)?'<p class="kaviso">Resultado simulado · no representa al titular del expediente ni es una decisión de financiamiento.</p>':''}
     <div class="ktools">${paso>0?`<button type="button" data-eval-step="${paso-1}">Anterior</button>`:''}
-    ${paso<escenario.length-1?`<button class="kp" type="button" data-eval-step="${paso+1}">Siguiente paso</button>`:'<button type="button" data-eval-step="0">Reiniciar escenario</button>'}${puedeGuardar&&ruta==='sinHistorial'&&paso===escenario.length-1&&(!guardado||e.titulo!=='Conciliación bancaria completada')?`<button class="kp" type="button" data-eval-save="${paso}">Ejecutar conciliación de prueba</button>`:''}</div>`;
+    ${paso<escenario.length-1?`<button class="kp" type="button" data-eval-step="${paso+1}">Siguiente paso</button>`:'<button type="button" data-eval-step="0">Reiniciar escenario</button>'}</div>`;
 }
 async function descargarRecaudo(a){
   const u=firebase.auth().currentUser;if(!u||!a?.path)throw Error('Vuelve a iniciar sesión.');
@@ -599,21 +599,6 @@ function montarCredito(root,vista,abrirAml){
   search.oninput=filter.onchange=pintar;
   el.onclick=async e=>{
     const b=e.target.closest('button');if(!b)return;
-    if(b.hasAttribute('data-eval-save')){
-      if(!expActual?.puedeGuardarPrueba||!panel.contains(b))return;
-      const id=expActual.id, wrap=b.closest('[data-credit-simulator]'), msg=wrap.querySelector('[data-eval-save-msg]');
-      b.disabled=true;msg.textContent='Analizando documentos ficticios, conciliando movimientos y verificando tasa BCV…';
-      try{
-        const r=await api('guardarSimulacion',id,{escenario:wrap.dataset.escenario,paso:Number(b.dataset.evalSave)});
-        if(seleccion!==id||expActual?.id!==id)return;
-        const actual=await api('creditoExpediente',id);
-        if(seleccion!==id||expActual?.id!==id)return;
-        expActual={...expActual,...actual,pruebaEvaluacion:r.pruebaEvaluacion};
-        const fila=rows.find(x=>x.id===id);if(fila)fila.pruebaEvaluacion=r.pruebaEvaluacion;
-        panel.innerHTML=detalleCredito(expActual,fila?.tareas);
-      }catch(err){msg.textContent=err.message;b.disabled=false;}
-      return;
-    }
     if(b.dataset.evalRoute||b.hasAttribute('data-eval-step')){
       if(!expActual?.evaluacion?.simulacion||!panel.contains(b))return;
       const wrap=b.closest('[data-credit-simulator]');if(!wrap)return;
