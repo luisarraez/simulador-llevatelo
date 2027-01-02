@@ -223,7 +223,7 @@ test('Aliados agrupa el expediente y presenta cada decisión documental una sola
   runInNewContext(fuente('ventas/vt-core.js'),sandbox);
   const VT=sandbox.window.VT=sandbox.VT;VT.config=VT.CONFIG_DEF;
   runInNewContext(fuente('ventas/vt-ui.js').replace('U.estado = () => S;',
-    'U.estado = () => S; U.qa=(modo,c)=>{S={modo,c,actor:{}};return {sol:expSolicitud(c,VT.evaluar(c)),docs:expDocs(c)};};'),sandbox);
+    'U.estado = () => S; U.qa=(modo,c)=>{S={modo,c,actor:{}};const Rr=VT.evaluar(c);return {sol:expSolicitud(c,Rr),docs:expDocs(c),proc:expProceso(c,Rr),tareas:expTareas(c,Rr)};};'),sandbox);
   const id='LV-2027-999999',c={id,exp:{tipo:'natural',comprador:{nombres:'Cliente',apellidos:'Ficticio',cedula:'00000000',nacimiento:'1990-01-01',email:'cliente@example.test',telefono:'000000000',ciudad:'Prueba',ingreso:2000,egreso:500,tipoIngreso:'empleado',rif:'PRUEBA',mismaDir:true,estadoCivil:'soltero',civilCoincide:true,dependientes:false,ref:{nombre:'Prueba',telefono:'0000000',relacion:'Ficticia',tiempo:'1 año'}},
     financiamiento:{cuota:200,precio:10000,plazo:48},didit:{proveedor:'Didit',estado:'VERIFICADA',revision:'r1'},acceso:{estado:'EXISTENTE'}},d:{kyc:{estado:'COMPLETADO',revision:'r1'},envio:{estado:'ENVIADA',revision:'r1',auto:true}},docs:{},firmas:{},config:VT.CONFIG_DEF,pagos:[],tablas:[],cotiz:{}};
   for(const d of VT.reqs(c,d=>d.credito))c.docs[d.tipo]={estado:'CARGADO',versiones:[{v:1,archivos:[{nombre:d.tipo+'-prueba.pdf',path:'ventas/'+c.id+'/'+d.tipo+'/v1-prueba.pdf',bytes:100}]}]};
@@ -236,7 +236,11 @@ test('Aliados agrupa el expediente y presenta cada decisión documental una sola
   let vista=sandbox.window.VTUI.qa('aliado',c);
   assert.match(vista.sol,/vtux-overview/);
   assert.match(vista.sol,/Información del cliente/);
-  assert.match(vista.sol,/Pendiente de Acredita/);
+  assert.match(vista.sol,/Pendiente de evaluación crediticia/);
+  assert.match(vista.proc,/Evaluación crediticia/);
+  assert.match(vista.tareas,/Resultado de la evaluación crediticia/);
+  for(const html of Object.values(vista))assert.doesNotMatch(html,/acredita/i);
+  assert.match(fuente('centro-gestion/didit.js'),/Pendiente de Acredita/);
   assert.match(vista.sol,/Archivos aprobados por Crédito/);
   for(const s of VT.secciones(c))assert.equal(vista.sol.split('data-sec="'+s.id+'"').length,2);
   for(const html of [vista.sol,vista.docs]){
@@ -253,5 +257,7 @@ test('Aliados agrupa el expediente y presenta cada decisión documental una sola
     assert.match(html,/data-vtreplace="EDO_CTA" data-vti="1"/);
     assert.doesNotMatch(html,/data-vtreplace="EDO_CTA" data-vti="0"/);
   }
-  assert.doesNotMatch(sandbox.window.VTUI.qa('cliente',c).sol,/vtux-overview|vtux-file/);
+  const cliente=sandbox.window.VTUI.qa('cliente',c);
+  assert.doesNotMatch(cliente.sol,/vtux-overview|vtux-file/);
+  for(const html of Object.values(cliente))assert.doesNotMatch(html,/acredita/i);
 });
