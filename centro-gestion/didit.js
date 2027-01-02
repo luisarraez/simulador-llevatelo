@@ -198,7 +198,7 @@ const esWeb=id=>id.startsWith('WEB-');
 async function api(accion,id,paso) {
   if(!['ventas','seguimiento','coincidencias','cotejarAml','creditoSolicitudes','creditoTareas','creditoExpediente','cumplimientoTareas'].includes(accion))return consultar(accion,id,paso);
   const control=new AbortController();
-  const timer=setTimeout(()=>control.abort(),20000);
+  const timer=setTimeout(()=>control.abort(),accion==='guardarSimulacion'?55000:20000);
   try{return await consultar(accion,id,paso,control.signal)}
   catch(e){
     if(control.signal.aborted)throw Error('La consulta tardó demasiado. Pulsa Actualizar para reintentar.');
@@ -476,7 +476,7 @@ function panelPasoEvaluacion(escenario,paso,puedeGuardar=false,ruta='',guardado=
     ${correo?`<div class="cr-sim-mail"><p class="kmeta">Vista previa del correo al cliente · no enviado</p><h4>${esc(correo.asunto)}</h4><p>${esc(correo.cuerpo)}</p><span class="ktag">${esc(correo.accion)} (sin enlace real)</span></div>`:''}
     ${(i||p)?'<p class="kaviso">Resultado simulado · no representa al titular del expediente ni es una decisión de financiamiento.</p>':''}
     <div class="ktools">${paso>0?`<button type="button" data-eval-step="${paso-1}">Anterior</button>`:''}
-    ${paso<escenario.length-1?`<button class="kp" type="button" data-eval-step="${paso+1}">Siguiente paso</button>`:'<button type="button" data-eval-step="0">Reiniciar escenario</button>'}${puedeGuardar&&ruta==='sinHistorial'&&paso===escenario.length-1&&!guardado?`<button class="kp" type="button" data-eval-save="${paso}">Guardar avance de prueba</button>`:''}</div>`;
+    ${paso<escenario.length-1?`<button class="kp" type="button" data-eval-step="${paso+1}">Siguiente paso</button>`:'<button type="button" data-eval-step="0">Reiniciar escenario</button>'}${puedeGuardar&&ruta==='sinHistorial'&&paso===escenario.length-1&&(!guardado||e.titulo!=='Conciliación bancaria completada')?`<button class="kp" type="button" data-eval-save="${paso}">Ejecutar conciliación de prueba</button>`:''}</div>`;
 }
 async function descargarRecaudo(a){
   const u=firebase.auth().currentUser;if(!u||!a?.path)throw Error('Vuelve a iniciar sesión.');
@@ -602,11 +602,13 @@ function montarCredito(root,vista,abrirAml){
     if(b.hasAttribute('data-eval-save')){
       if(!expActual?.puedeGuardarPrueba||!panel.contains(b))return;
       const id=expActual.id, wrap=b.closest('[data-credit-simulator]'), msg=wrap.querySelector('[data-eval-save-msg]');
-      b.disabled=true;msg.textContent='Guardando avance de prueba…';
+      b.disabled=true;msg.textContent='Analizando documentos ficticios, conciliando movimientos y verificando tasa BCV…';
       try{
         const r=await api('guardarSimulacion',id,{escenario:wrap.dataset.escenario,paso:Number(b.dataset.evalSave)});
         if(seleccion!==id||expActual?.id!==id)return;
-        expActual.pruebaEvaluacion=r.pruebaEvaluacion;
+        const actual=await api('creditoExpediente',id);
+        if(seleccion!==id||expActual?.id!==id)return;
+        expActual={...expActual,...actual,pruebaEvaluacion:r.pruebaEvaluacion};
         const fila=rows.find(x=>x.id===id);if(fila)fila.pruebaEvaluacion=r.pruebaEvaluacion;
         panel.innerHTML=detalleCredito(expActual,fila?.tareas);
       }catch(err){msg.textContent=err.message;b.disabled=false;}
