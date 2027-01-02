@@ -158,7 +158,7 @@
 .credit .crlist-none{font-size:11px;color:var(--mute)}
 .credit .crlist-table .crlist-date{display:table-cell;font-size:12px}
 .credit .crlist-table .crlist-open{vertical-align:middle;text-align:right;padding-left:4px}
-.credit .crlist-table .crlist-open button{display:inline-flex;gap:5px;align-items:center;justify-content:center;padding:7px 9px;font-size:11.5px;line-height:1.3;white-space:normal;text-align:left;min-height:36px;border-radius:8px}
+.credit .crlist-table .crlist-open button{display:inline-flex;gap:5px;align-items:center;justify-content:center;padding:7px 9px;font-size:11.5px;line-height:1.3;white-space:nowrap;text-align:left;min-height:36px;border-radius:8px}
 .credit .crlist-open button span{font-size:20px;line-height:1}
 .credit .crlist-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media(max-width:1060px){.credit .crlist-table .crlist-col-client{width:24%}.credit .crlist-table .crlist-col-state{width:24%}.credit .crlist-table .crlist-col-next{width:28%}.credit .crlist-table .crlist-col-date{width:12%}.credit .crlist-table .crlist-col-open{width:12%}.credit .crlist-table td{padding:14px 10px}.credit .crlist-table th{padding:12px 10px}}
