@@ -57,10 +57,11 @@ export async function revisarDocumento(db,u,perfil,id,paso){
         const idAviso=id+'_'+clave+'_'+rol,rr=db.collection('vta_outbox').doc(idAviso);
         const para=[...new Set(VT.destinatarios(c,rol).filter(mail))];
         const previo=await t.get(rr);
-        if(!previo.exists)avisos.push({rr,data:{exp:id,plantilla:'DOCUMENTO_POR_CORREGIR',rol,clave,para,
-          asunto:'[Llévatelo] Corrige un documento de tu solicitud - '+id,
-          cuerpo:'Necesitamos que sustituyas un archivo de tu solicitud.\n\nDocumento: '+d.nombre+'\nArchivo: '+String(a.nombre).slice(0,180)+'\nMotivo y corrección solicitada: '+nota+'\n\n'+
-           (rol==='ALIADO'?'Ingresa en Aliados para cargar el archivo corregido: https://aliadosllevatelo.com/?exp='+id:'Comunícate con tu concesionario para cargar el archivo corregido. Tu solicitud continuará cuando se valide.'),
+        const texto=VT.correoPorRol(c,rol,{
+          asunto:'[Llévatelo] '+(rol==='ALIADO'?'Documento por corregir':'Corrige un documento de tu solicitud')+' - '+id,
+          cuerpo:(rol==='ALIADO'?'Crédito requiere sustituir un archivo de la solicitud del cliente.':'Necesitamos que sustituyas un archivo de tu solicitud.')+'\n\nDocumento: '+d.nombre+'\nArchivo: '+String(a.nombre).slice(0,180)+'\nMotivo y corrección solicitada: '+nota+'\n\n'+
+           (rol==='ALIADO'?'Ingresa en Aliados para cargar el archivo corregido: https://aliadosllevatelo.com/?exp='+id:'Comunícate con tu concesionario para cargar el archivo corregido. Tu solicitud continuará cuando se valide.')});
+        if(!previo.exists)avisos.push({rr,data:{exp:id,plantilla:'DOCUMENTO_POR_CORREGIR',rol,clave,para,...texto,
           estado:para.length?'PENDIENTE':'SIN_DESTINATARIO',intentos:0,error:para.length?'':'No hay correo configurado para '+rol,creado:en,creadoPor:por}});
       }
     }
@@ -71,10 +72,11 @@ export async function revisarDocumento(db,u,perfil,id,paso){
         const rr=db.collection('vta_outbox').doc(id+'_'+claveOk+'_'+rol);
         const para=[...new Set(VT.destinatarios(c,rol).filter(mail))];
         const previo=await t.get(rr);
-        if(!previo.exists)avisos.push({rr,data:{exp:id,plantilla:'DOCUMENTACION_APROBADA',rol,clave:claveOk,para,
+        const texto=VT.correoPorRol(c,rol,{
           asunto:'[Llévatelo] Documentación aprobada - '+id,
-          cuerpo:'Todos los documentos de tu solicitud de financiamiento fueron revisados y aprobados por Crédito. La solicitud continúa a la evaluación crediticia con Acredita. Este aviso no significa que el financiamiento haya sido aprobado. Te informaremos cuando haya novedades.\n\n'+
-            (rol==='ALIADO'?'Consulta el expediente en Aliados: https://aliadosllevatelo.com/?exp='+id:'Tu concesionario podrá informarte sobre los próximos pasos.'),
+          cuerpo:(rol==='ALIADO'?'Todos los documentos de la solicitud de financiamiento del cliente fueron revisados y aprobados por Crédito.':'Todos los documentos de tu solicitud de financiamiento fueron revisados y aprobados por Crédito.')+' La solicitud continúa a la evaluación crediticia con Acredita. Este aviso no significa que el financiamiento haya sido aprobado. Te informaremos cuando haya novedades.\n\n'+
+            (rol==='ALIADO'?'Consulta el expediente en Aliados: https://aliadosllevatelo.com/?exp='+id:'Tu concesionario podrá informarte sobre los próximos pasos.')});
+        if(!previo.exists)avisos.push({rr,data:{exp:id,plantilla:'DOCUMENTACION_APROBADA',rol,clave:claveOk,para,...texto,
           estado:para.length?'PENDIENTE':'SIN_DESTINATARIO',intentos:0,error:para.length?'':'No hay correo configurado para '+rol,creado:en,creadoPor:por}});
       }
     }
