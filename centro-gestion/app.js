@@ -233,7 +233,7 @@ function concTab(){const ad=S.role==='admin',b=$('nconc');$('alqlb').textContent
 
 /* Contador en Administración: solo las tareas activas del área, no otros departamentos. */
 let ventaAdminUn=null,ventaAdminN=0;
-function ventaAdminCuenta(rows){return rows.reduce((n,e)=>{const r=e.resumen||{};return n+(r.estado==='CANCELADA'?0:Object.values(r.tareas||{}).filter(t=>t.r==='ADMIN'&&VT.ABIERTA(t.e)).length)},0)}
+function ventaAdminCuenta(rows){return VT.cuentaAdmin(rows)}
 function ventasBadge(){
   const b=$('nventas'),ad=S.role==='admin'&&(S.super||S.mods.includes('admin'));
   if(!b)return;
