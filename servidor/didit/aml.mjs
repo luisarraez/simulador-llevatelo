@@ -25,10 +25,18 @@ export function combinar(d,registro){
   if(!extra)return d;
   return {...d,aml_screenings:[extra.aml]};
 }
+export function conteoAml(a){
+  if(!a)return null;
+  const total=Math.max(a.total_hits||0,a.hits?.length||0);
+  if(!total)return null;
+  if(!Array.isArray(a.hits)||a.hits.length!==total||a.hits.some(h=>!h.review_status))
+    return Number.isInteger(a.abiertas)&&a.abiertas>=0&&a.abiertas<=total?a.abiertas:null;
+  return a.hits.filter(h=>h.review_status!=='False Positive').length;
+}
 export function resumenAML(d,registro){
   const extra=complemento(d,registro),a=extra?.aml||d.aml_screenings?.[0];
   if(!a)return null;
   return {complementario:!!extra,en:extra?.fecha||a.created_at||d.created_at||'',
     estado:a.status||'Pending',total:a.hits?.length?Math.max(a.total_hits||0,a.hits.length):a.total_hits??null,riesgo:a.score??null,
-    sinNacimiento:!!extra?.sinNacimiento};
+    abiertas:conteoAml(a),sinNacimiento:!!extra?.sinNacimiento};
 }

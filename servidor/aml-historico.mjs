@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {normalizarClave} from './didit/logica.mjs';
 import {WORKFLOW} from './didit/aliados.mjs';
-import {huella,identidad,referencia,tieneAML} from './didit/aml.mjs';
+import {huella,identidad,referencia,tieneAML,conteoAml} from './didit/aml.mjs';
 import {idWeb,rutaWeb,extraer,rutaConAml} from './didit/informes.mjs';
 const require=createRequire(new URL('./didit/package.json',import.meta.url));
 const {initializeApp}=require('firebase-admin/app'),{getFirestore}=require('firebase-admin/firestore');
@@ -54,7 +54,7 @@ async function procesar(sid){
   if(!uuid.test(j.request_id)||j.vendor_data!==vendor_data||!a||!Number.isInteger(a.total_hits)||a.total_hits<0||
      !['Approved','Declined','In Review'].includes(a.status))throw Error('Respuesta sin confirmar');
   const avisos=extraer({aml_screenings:[a]}).avisos;
-  const aml={status:a.status,total_hits:Math.max(a.total_hits,a.hits?.length||0),score:a.score??null,
+  const aml={abiertas:conteoAml(a),status:a.status,total_hits:Math.max(a.total_hits,a.hits?.length||0),score:a.score??null,
     warnings:avisos.map(x=>({risk:x.codigo,log_type:x.nivel})),hits:(a.hits||[]).map(h=>({match_score:h.match_score??null,risk_score:h.risk_score??null}))};
   const info={sid,origen:vendor_data,requestId:j.request_id,fecha:j.created_at||new Date().toISOString(),
     huella:huella(d),sinNacimiento:!persona.date_of_birth,aml};

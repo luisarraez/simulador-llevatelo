@@ -84,3 +84,13 @@ test('Rechaza evidencia modificada, notas vacías y sesiones ajenas',async()=>{
   consulta.vendor_data='aml-centro:'+request;
   await assert.rejects(call('cotejarAml'),{http:409});
 });
+
+import {conteoAml} from './didit/aml.mjs';
+test('Cuenta alertas sin descartar sin confundir ausencia de información con falso positivo',()=>{
+  const fp={review_status:'False Positive'}, pendiente={review_status:'Unreviewed'};
+  assert.equal(conteoAml({total_hits:2,hits:[fp,pendiente]}),1);
+  assert.equal(conteoAml({hits:[fp]}),0);
+  assert.equal(conteoAml({total_hits:1,hits:[{}]}),null);
+  assert.equal(conteoAml({total_hits:2,hits:[fp]}),null);
+  assert.equal(conteoAml({total_hits:2,abiertas:1,hits:[{},{}]}),1);
+});

@@ -24,7 +24,7 @@ function caso(id,d,e,p){
     if(!v||'WEB-'+v[1]!==id||!d.origenConfirmado||d.segmento==='pendiente'||!d.sid)return null;
   }else if(!lv(id)||!p?.sid||!p.vendor?.startsWith('aliados:'+id+':')||
     !d.revision||d.revision!==e?.didit?.revision)return null;
-  const aml=directo?d.aml:{total:d.coincidencias,en:d.en};
+  const aml=directo?d.aml:{total:d.coincidencias,abiertas:d.abiertas??null,en:d.en};
   if(!Number.isSafeInteger(aml?.total)||aml.total<=0)return null;
   const {sid,vendor}=directo?d:p;
   const clave=hash([id,sid,vendor,d.revision,aml.en,aml.total,aml.riesgo,aml.estado,!!aml.complementario]);
@@ -47,7 +47,8 @@ export async function listarCasos(db){
   if(!validos.length)return [];
   const prev=await db.getAll(...validos.map(x=>doc(db,revisiones,x.fila.id)));
   return validos.map(({fila,clave},i)=>({...fila,revision:resumen(prev[i].data(),clave)}))
-    .sort((a,b)=>String(b.aml.en).localeCompare(String(a.aml.en)));
+    .sort((a,b)=>Number(a.aml.abiertas===0)-Number(b.aml.abiertas===0)||
+      String(b.aml.en).localeCompare(String(a.aml.en)));
 }
 
 async function leerCaso(db,id,get){

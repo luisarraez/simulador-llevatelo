@@ -142,7 +142,8 @@ export async function actualizar(db,key,id,sid,fetchImpl=fetch) {
     const e=(await t.get(ref(db,id))).data(), info=resultado(e,d);
     const huella=JSON.stringify(info),avisos=contieneAvisos(d);
     if (huella!==act.huella) {
-      await publicar(t,db,id,e,{...info,coincidencias:resumenAML(d)?.total??info.coincidencias});
+      const aml=resumenAML(d);
+      await publicar(t,db,id,e,{...info,coincidencias:aml?.total??info.coincidencias,abiertas:aml?.abiertas??null});
       t.update(priv,{huella,avisos,version:(act.version||0)+1,
         ...(['VERIFICADA','REVISION_AML','VENCIDA'].includes(info.estado)?{url:null}:{})});
     } else if(act.avisos!==avisos) t.update(priv,{avisos});
