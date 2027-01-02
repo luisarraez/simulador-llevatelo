@@ -74,7 +74,7 @@ export async function revisarDocumento(db,u,perfil,id,paso){
         const previo=await t.get(rr);
         const texto=VT.correoPorRol(c,rol,{
           asunto:'[Llévatelo] Documentación aprobada - '+id,
-          cuerpo:(rol==='ALIADO'?'Todos los documentos de la solicitud de financiamiento del cliente fueron revisados y aprobados por Crédito.':'Todos los documentos de tu solicitud de financiamiento fueron revisados y aprobados por Crédito.')+' La solicitud continúa a la evaluación crediticia con Acredita. Este aviso no significa que el financiamiento haya sido aprobado. Te informaremos cuando haya novedades.\n\n'+
+          cuerpo:(rol==='ALIADO'?'Todos los documentos de la solicitud de financiamiento del cliente fueron revisados y aprobados por Crédito.':'Todos los documentos de tu solicitud de financiamiento fueron revisados y aprobados por Crédito.')+' La solicitud continúa a la etapa de evaluación crediticia. Este aviso no significa que el financiamiento haya sido aprobado. Te informaremos cuando haya novedades.\n\n'+
             (rol==='ALIADO'?'Consulta el expediente en Aliados: https://aliadosllevatelo.com/?exp='+id:'Tu concesionario podrá informarte sobre los próximos pasos.')});
         if(!previo.exists)avisos.push({rr,data:{exp:id,plantilla:'DOCUMENTACION_APROBADA',rol,clave:claveOk,para,...texto,
           estado:para.length?'PENDIENTE':'SIN_DESTINATARIO',intentos:0,error:para.length?'':'No hay correo configurado para '+rol,creado:en,creadoPor:por}});
