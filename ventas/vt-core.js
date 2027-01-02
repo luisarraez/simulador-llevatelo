@@ -37,6 +37,9 @@ VT.rolesDeMods = mods => [...new Set((mods || []).flatMap(m => VT.MOD_ROLES[m] |
    rev: rol que valida (null = basta la presencia del soporte). aplica(c): si el requisito aplica al expediente. */
 const D = (tipo, nombre, o) => Object.assign({tipo, nombre, parte: 'COMPRADOR', solicita: 'Llévatelo', rev: null, vence: false, multi: false, grupo: 'comprador', aplica: () => true, vis: ['ALIADO']}, o);
 const nat = c => (c.exp.tipo || 'natural') === 'natural', jur = c => c.exp.tipo === 'juridica';
+/* Reglas de etapas únicamente para expedientes originados en Aliados. */
+const esCanalAliado = c => c.exp?.canal === 'aliado';
+const recaudoPosteriorAliado = d => ['ISLR', 'CARTA_ISLR', 'REF_BANC'].includes(d.tipo);
 const comp = c => c.exp.comprador || {}, vend = c => c.exp.vendedor || {}, cond = c => (c.exp.veh || {}).condicion || {usado: 'USADO', nuevo: 'NUEVO', nuevo_cb: 'NUEVO'}[(c.exp.financiamiento || {}).cond];
 /* edad cumplida a hoy (hora de Venezuela) */
 VT.edad = f => { const m = String(f || '').match(/^(\d{4})-(\d\d)-(\d\d)/); if (!m) return null; const h = VT.hoyVE().split('-').map(Number); let e = h[0] - +m[1]; if (h[1] < +m[2] || (h[1] === +m[2] && h[2] < +m[3])) e--; return e; };
@@ -321,10 +324,13 @@ def('B02', {fase: 'B', rol: 'SISTEMA', auto: true, nombre: 'Verificar identidad 
   deps: c => faltaRegistro(c),
   est: c => { const k = identidad(c) && vigente(c,'kyc') ? dec(c,'kyc') : {}; return k.estado === 'COMPLETADO' ? 'COMPLETADA' : k.estado === 'FALLIDO' ? 'OBSERVADA' : null; }});
 def('B04', {fase: 'B', rol: 'CLIENTE', nombre: 'Firmar declaraciones juradas',
+  // La firma digital separada solo genera tarea cuando el requisito está activo.
+  aplica: c => !esCanalAliado(c) || config(c).envioCredito?.requiereDeclaraciones === true || VT.DECL.every(x => firmaDecl(c, x.id)),
   deps: c => compMin(c) ? [] : [F('Datos mínimos del cliente', 'ALIADO')],
   est: c => VT.DECL.every(x => firmaDecl(c, x.id)) ? 'COMPLETADA' : null});
 /* cuenta aprobada del concesionario donde Llévatelo le paga el saldo del vehículo (lo que no cubre la inicial, que recibe el concesionario) */
-def('B05', {fase: 'B', rol: 'ALIADO', nombre: 'Elegir la cuenta donde Llévatelo te pagará el saldo del vehículo',
+def('B05', {fase: c => esCanalAliado(c) ? 'D' : 'B', rol: 'ALIADO', nombre: 'Elegir la cuenta donde Llévatelo te pagará el saldo del vehículo',
+  deps: c => esCanalAliado(c) ? [!aprobado(c) && F('Crédito aprobado', 'CREDITO'), aprobado(c) && !aceptada(c) && F('Aprobación final', 'ALIADO'), aprobado(c) && !revOk(c) && F('Revisión mecánica e INTT aprobadas', 'OPERACIONES')].filter(Boolean) : [],
   est: c => c.exp.metodoPago && c.exp.metodoPago.cuenta ? 'COMPLETADA' : null});
 /* datos y documentos del vehículo: se piden en el trámite para firma, después de la aprobación final */
 const trasAprobFinal = c => [!aceptada(c) && F('Aprobación final del concesionario o del cliente', 'ALIADO'), !revOk(c) && F('Revisión mecánica e INTT aprobadas', 'OPERACIONES')].filter(Boolean);
@@ -433,14 +439,19 @@ VT.FASES = {B: 'Registro y crédito', C: 'Seguros y tabla oficial', R: 'Revisió
 const tareasDoc = c => { const out = [];
   VT.reqs(c, d => d.grupo !== 'proceso').forEach(d => {
     const e = VT.docEstado(c, d.tipo);
-    const fase = d.grupo === 'vehiculo' || d.grupo === 'vendedor' ? 'D' : 'B';
+    const posterior = esCanalAliado(c) && recaudoPosteriorAliado(d);
+    const fase = posterior ? 'C' : d.grupo === 'vehiculo' || d.grupo === 'vendedor' ? 'D' : 'B';
+    const esperaCredito = posterior && !aprobado(c);
     const espera = fase === 'D' && e === 'FALTANTE' && (!aceptada(c) || !revOk(c));
-    out.push({code: 'B03.' + d.tipo, fase, rol: 'ALIADO', nombre: 'Cargar: ' + d.nombre, doc: d.tipo, solicita: d.solicita, faltan: espera ? trasAprobFinal(c) : [],
-      estado: espera ? 'BLOQUEADA' : e === 'FALTANTE' ? 'PENDIENTE' : e === 'OBSERVADO' ? 'OBSERVADA' : 'COMPLETADA', motivo: e === 'OBSERVADO' ? ((c.docs[d.tipo] || {}).obs || '') : ''});
+    const bloqueada = espera || (esperaCredito && (e === 'FALTANTE' || e === 'OBSERVADO'));
+    out.push({code: 'B03.' + d.tipo, fase, rol: 'ALIADO', nombre: 'Cargar: ' + d.nombre, doc: d.tipo, solicita: d.solicita,
+      faltan: esperaCredito && bloqueada ? [F('Crédito aprobado', 'CREDITO')] : espera ? trasAprobFinal(c) : [],
+      estado: bloqueada ? 'BLOQUEADA' : e === 'FALTANTE' ? 'PENDIENTE' : e === 'OBSERVADO' ? 'OBSERVADA' : 'COMPLETADA', motivo: e === 'OBSERVADO' ? ((c.docs[d.tipo] || {}).obs || '') : ''});
     /* las revisiones de Crédito ocurren dentro de B08; las demás áreas tienen su tarea de revisión */
     if (d.rev && d.rev !== 'CREDITO' && e !== 'FALTANTE' && (!VT.esRecaudoInicial(d)||aprobado(c)))
-      out.push({code: 'R.' + d.tipo, fase: d.grupo === 'vehiculo' || d.grupo === 'vendedor' ? 'D' : 'B', rol: d.rev, nombre: 'Revisar: ' + d.nombre, doc: d.tipo,
-        estado: e === 'VALIDADO' ? 'COMPLETADA' : e === 'OBSERVADO' ? 'COMPLETADA' : 'EN_REVISION'});
+      out.push({code: 'R.' + d.tipo, fase, rol: d.rev, nombre: 'Revisar: ' + d.nombre, doc: d.tipo,
+        faltan: esperaCredito && e !== 'VALIDADO' && e !== 'OBSERVADO' ? [F('Crédito aprobado', 'CREDITO')] : [],
+        estado: e === 'VALIDADO' || e === 'OBSERVADO' ? 'COMPLETADA' : esperaCredito ? 'BLOQUEADA' : 'EN_REVISION'});
   });
   return out; };
 
@@ -450,6 +461,7 @@ VT.evaluar = c => {
   const res = {}; const cancel = !!dec(c, 'cancel'), rech = credito(c).estado === 'RECHAZADO';
   for (const t of Object.values(T)) {
     const rol = typeof t.rol === 'function' ? t.rol(c) : t.rol;
+    const fase = typeof t.fase === 'function' ? t.fase(c) : t.fase;
     let estado, motivo = '', faltan = [];
     if (!t.aplica(c)) estado = 'NO_APLICA';
     else {
@@ -458,10 +470,10 @@ VT.evaluar = c => {
       else { faltan = t.deps(c) || []; estado = e === 'OBSERVADA' ? 'OBSERVADA' : e === 'EN_REVISION' ? 'EN_REVISION' : faltan.length ? 'BLOQUEADA' : 'PENDIENTE'; }
       if (estado === 'OBSERVADA') motivo = t.code === 'B08' ? 'Crédito pidió más documentación' : t.code === 'B02' ? 'El KYC no se completó' : 'Requiere corrección';
     }
-    if ((cancel || (rech && t.fase !== 'B')) && estado !== 'COMPLETADA' && estado !== 'NO_APLICA') estado = 'CANCELADA';
-    res[t.code] = {code: t.code, fase: t.fase, rol: estado === 'EN_REVISION' && t.revisor ? t.revisor : rol, rolBase: rol, nombre: typeof t.nombre === 'function' ? t.nombre(c) : t.nombre, estado, motivo, faltan, auto: !!t.auto, externo: !!t.externo, opcional: !!t.opcional, pendiente: t.pendiente || '', integracion: t.integracion || ''};
+    if ((cancel || (rech && fase !== 'B')) && estado !== 'COMPLETADA' && estado !== 'NO_APLICA') estado = 'CANCELADA';
+    res[t.code] = {code: t.code, fase, rol: estado === 'EN_REVISION' && t.revisor ? t.revisor : rol, rolBase: rol, nombre: typeof t.nombre === 'function' ? t.nombre(c) : t.nombre, estado, motivo, faltan, auto: !!t.auto, externo: !!t.externo, opcional: !!t.opcional, pendiente: t.pendiente || '', integracion: t.integracion || ''};
   }
-  for (const t of tareasDoc(c)) { let estado = t.estado; if (cancel && estado !== 'COMPLETADA') estado = 'CANCELADA';
+  for (const t of tareasDoc(c)) { let estado = t.estado; if ((cancel || (esCanalAliado(c) && rech && t.fase !== 'B')) && estado !== 'COMPLETADA') estado = 'CANCELADA';
     if (t.code.startsWith('B03.') && dec(c, 'envio') && VT.DOC[t.doc].credito && estado === 'PENDIENTE') { /* sigue pendiente */ }
     res[t.code] = Object.assign({faltan: [], auto: false, externo: false, opcional: false, pendiente: VT.DOC[t.doc].pendiente || '', integracion: '', motivo: ''}, t, {estado, rolBase: t.rol}); }
   return res;
@@ -499,6 +511,29 @@ const ANALISIS = ['B02', 'B04', 'B07', 'B07D', 'B07A', 'B08'];
 VT.ETAPAS = [['Registro', t => t.fase === 'B' && !ANALISIS.includes(t.code)], ['Análisis de crédito', t => ANALISIS.includes(t.code)],
   ['Crédito aprobado', t => t.fase === 'C'], ['Revisión del vehículo', t => t.fase === 'R', c => esUsado(c)], ['Trámite para firma', t => ['D', 'E'].includes(t.fase) || (t.fase === 'H' && t.code !== 'H05')], ['Cerrada', t => t.code === 'H05']];
 
+/* Registro requiere todos los requisitos vigentes y envío efectivo. No da un dictamen. */
+VT.estadoRegistro = c => {
+  if (!esCanalAliado(c)) return null;
+  const ss = VT.secciones(c), total = ss.length, completas = ss.filter(x => x.ok).length;
+  const faltantes = VT.faltaRegistro(c).length;
+  const declara = !config(c).envioCredito?.requiereDeclaraciones || VT.DECL.every(x => firmaDecl(c,x.id));
+  const enviada = enviado(c);
+  return {total, completas, faltantes, identidad: bioOk(c), enviada, declaraciones: declara,
+    completada: total === completas && faltantes === 0 && declara && enviada};
+};
+VT.etapasProceso = (c, R = VT.evaluar(c)) => {
+  const registro = VT.estadoRegistro(c);
+  return VT.ETAPAS.map(([nom, en, ap], i) => {
+    if (ap && !ap(c)) return {f:i,nom,n:0,ok:0,na:true,completa:false,abierta:false};
+    const ts = Object.values(R).filter(t => en(t) && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.') && !t.opcional);
+    const ok=ts.filter(t=>t.estado==='COMPLETADA').length, n=ts.length;
+    const r=i===0?registro:null;
+    return {f:i,nom,n:r?.total?r.total:n,ok:r?.total?r.completas:ok,
+      registro:!!r?.total,enviada:r?.enviada??false,
+      completa:r?r.completada:n>0&&ok===n,abierta:ts.some(t=>VT.ABIERTA(t.estado))};
+  });
+};
+
 /* resumen compacto que se guarda en el expediente (para listados, "Mis tareas" y el portal del aliado) */
 VT.resumen = c => { const R = VT.evaluar(c), est = VT.estadoGeneral(c, R), t = {}, ab = {};
   for (const x of Object.values(R)) { if (x.estado === 'NO_APLICA') continue; t[x.code] = {e: x.estado, r: x.rol, n: x.nombre, f: x.fase, m: x.motivo || (x.faltan || []).slice(0, 3).map(f => f.t).join(' · ')};
@@ -506,7 +541,7 @@ VT.resumen = c => { const R = VT.evaluar(c), est = VT.estadoGeneral(c, R), t = {
   const pl = pagosDe(c, 'LIQUIDACION').find(p => p.estado === 'VALIDADO'), v = c.exp.veh || {};
   const liq = pl ? {estado: 'PAGADO', monto: pl.monto, fecha: pl.fecha, ref: pl.ref} : ventaLista(c) ? {estado: 'POR_PAGAR', monto: v.recibe != null ? v.recibe : v.precio} : null;
   const revision=VT.revisionDocumental(c); const {estado,total,aprobados,rechazados,pendientes}=revision;
-  return {estado: est, tareas: t, abiertas: ab, roles: Object.keys(ab), liq, revisionDocumental:{estado,total,aprobados,rechazados,pendientes}, en: nowIso()}; };
+  return {estado: est, tareas: t, abiertas: ab, roles: Object.keys(ab), liq, revisionDocumental:{estado,total,aprobados,rechazados,pendientes}, ...(esCanalAliado(c)?{registro:VT.estadoRegistro(c)}:{}), en: nowIso()}; };
 
 /* ---------- acceso a datos (Firestore + Storage) ---------- */
 let fb = null, db = null, st = null, actor = null;
