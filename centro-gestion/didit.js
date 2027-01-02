@@ -582,7 +582,7 @@ function tablaCredito(xs){
     <td class="crlist-status" data-label="Estado actual">${mostrarEtapa?`<span class="crlist-stage">${esc(etiqueta)}</span>`:''}<div class="crlist-badges"><span class="crflow-state ${esc(f.tono)}"><span class="crlist-dot" aria-hidden="true"></span>${esc(estado)}</span>${f.prueba?'<span class="crlist-test">PRUEBA</span>':''}</div>${detalle?`<p class="crlist-note" title="${esc(detalle)}">${esc(detalle)}</p>`:''}</td>
     <td class="crlist-next" data-label="Próximo paso"><strong>${esc(f.accion)}</strong><div class="crlist-owner"><span>${esc(f.responsable)}</span>${ts.length?`<span class="crlist-task" title="${esc(textoTareas(ts))}">${ts.length} ${ts.length===1?'tarea abierta':'tareas abiertas'}</span>`:'<span class="crlist-none">Sin tareas internas</span>'}</div></td>
     <td class="crlist-date" data-label="Actualizado"><time>${esc(fecha(x.actualizado))}</time></td>
-    <td class="crlist-open"><button type="button" data-credit-open="${esc(x.id)}" aria-label="Ver expediente ${esc(x.id)}">Ver expediente <span aria-hidden="true">›</span></button></td></tr>`}).join('')}</tbody></table></div>`;
+    <td class="crlist-open"><button type="button" data-credit-open="${esc(x.id)}" aria-label="Ver expediente ${esc(x.id)}">Abrir <span aria-hidden="true">›</span></button></td></tr>`}).join('')}</tbody></table></div>`;
 }
 function detalleCredito(x,tareas){
   const flujo=flujoCredito({...x,tareas});
