@@ -574,10 +574,15 @@ function tarjetaCredito(x){
     <div class="crcardfoot"><span class="kmeta" title="Última actualización del expediente">${esc(fecha(x.actualizado))}</span><button type="button" data-credit-open="${esc(x.id)}">Ver expediente</button></div></article>`;
 }
 function tablaCredito(xs){
-  return `<div class="crtable"><table><thead><tr><th scope="col">Cliente / expediente</th><th scope="col">Etapa y estado</th><th scope="col">Responsable</th><th scope="col">Próximo paso</th><th scope="col">Tareas abiertas</th><th scope="col">Actualización del expediente</th><th scope="col">Expediente</th></tr></thead><tbody>${xs.map(x=>{const f=flujoCredito(x),ts=tareasAbiertas(x.tareas);return `<tr>
-    <td><b>${esc(x.nombre||x.id)}</b><div class="kmeta">${esc(x.id)}${esc(sesionCredito(x))} · ${esc(canalCredito(x))}</div></td>
-    <td><div class="kmeta">${esc(etiquetaEtapa(f))}</div>${estadoFlujo(f)}${f.detalle?`<div class="kmeta">${esc(f.detalle)}</div>`:''}</td>
-    <td>${esc(f.responsable)}</td><td>${esc(f.accion)}</td><td>${ts.length?esc(textoTareas(ts)):'—'}</td><td class="kmeta">${esc(fecha(x.actualizado))}</td><td><button type="button" data-credit-open="${esc(x.id)}">Ver expediente</button></td></tr>`}).join('')}</tbody></table></div>`;
+  return `<div class="crtable crlist-table"><table><colgroup><col class="crlist-col-client"><col class="crlist-col-state"><col class="crlist-col-next"><col class="crlist-col-date"><col class="crlist-col-open"></colgroup><thead><tr><th scope="col">Cliente / expediente</th><th scope="col">Estado actual</th><th scope="col">Próximo paso</th><th scope="col">Actualizado</th><th scope="col"><span class="crlist-sr">Abrir expediente</span></th></tr></thead><tbody>${xs.map(x=>{
+    const f=flujoCredito(x),ts=tareasAbiertas(x.tareas),estado=f.estado.replace(/ · PRUEBA$/i,''),etiqueta=etiquetaEtapa(f),detalle=f.prueba&&f.etapa==='aprobado'?'Sin dictamen real':f.detalle;
+    const mostrarEtapa=normCredito(estado)!==normCredito(etiqueta)&&!normCredito(estado).startsWith(normCredito(etiqueta));
+    return `<tr class="crlist-row">
+    <td class="crlist-client"><strong>${esc(x.nombre||x.id)}</strong><span class="crlist-meta">${esc(x.id)}${esc(sesionCredito(x))}</span><span class="crlist-channel">${esc(canalCredito(x))}</span></td>
+    <td class="crlist-status" data-label="Estado actual">${mostrarEtapa?`<span class="crlist-stage">${esc(etiqueta)}</span>`:''}<div class="crlist-badges"><span class="crflow-state ${esc(f.tono)}"><span class="crlist-dot" aria-hidden="true"></span>${esc(estado)}</span>${f.prueba?'<span class="crlist-test">PRUEBA</span>':''}</div>${detalle?`<p class="crlist-note" title="${esc(detalle)}">${esc(detalle)}</p>`:''}</td>
+    <td class="crlist-next" data-label="Próximo paso"><strong>${esc(f.accion)}</strong><div class="crlist-owner"><span>${esc(f.responsable)}</span>${ts.length?`<span class="crlist-task" title="${esc(textoTareas(ts))}">${ts.length} ${ts.length===1?'tarea abierta':'tareas abiertas'}</span>`:'<span class="crlist-none">Sin tareas internas</span>'}</div></td>
+    <td class="crlist-date" data-label="Actualizado"><time>${esc(fecha(x.actualizado))}</time></td>
+    <td class="crlist-open"><button type="button" data-credit-open="${esc(x.id)}" aria-label="Ver expediente ${esc(x.id)}">Ver expediente <span aria-hidden="true">›</span></button></td></tr>`}).join('')}</tbody></table></div>`;
 }
 function detalleCredito(x,tareas){
   const flujo=flujoCredito({...x,tareas});
