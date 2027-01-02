@@ -12,6 +12,14 @@ function muestra(){
   docs.ISLR={estado:'CARGADO',versiones:[{v:1,archivos:[archivo('ISLR',1)]}]};
   return {id,exp:e,d,docs,firmas:{},config:VT.CONFIG_DEF,pagos:[],tablas:[],cotiz:{}};
 }
+test('Comparación de versiones tolera claves reordenadas, pero no cambios concurrentes',()=>{
+  const a=[{v:1,archivos:[{path:'a',nombre:'b',bytes:100}],por:'u'}];
+  const b=[{por:'u',archivos:[{bytes:100,nombre:'b',path:'a'}],v:1}];
+  assert.equal(VT.mismasVersionesDocumentales(a,b),true);
+  assert.equal(VT.mismasVersionesDocumentales(a,[{...b[0],v:2}]),false);
+  assert.equal(VT.mismasVersionesDocumentales(a,[{...b[0],archivos:[{...b[0].archivos[0],bytes:101}]}]),false);
+  assert.equal(VT.mismasVersionesDocumentales(a,[...b,...b]),false);
+});
 const paso=(c,t,i,estado='aprobado',nota='')=>({...VT.archivosRevision(c,t)[i],tipo:t,estado,nota});
 test('Inicia solo después de completar y enviar; Acredita queda bloqueado y se revisan todos los documentos cargados',()=>{
   const c=muestra();assert.equal(VT.revisionDocumental(c).estado,'pendiente');
@@ -67,4 +75,22 @@ test('Revisión con permisos verificados, nota, doble aviso y auditoría; repeti
   await assert.rejects(f(),/ya fue revisado/);
   assert.equal(Object.keys(data).filter(k=>k.startsWith('vta_outbox/')).length,2);
   assert.equal(tareaDocumental({id,revisionDocumental:r.revisionDocumental}).responsable,'Crédito');
+  // Sustituir un rechazado por una nueva versión reactiva solamente Crédito.
+  const reemplazado=archivo('EDO_CTA',3);
+  data[exp+'/docs/EDO_CTA'].versiones.push({v:2,archivos:[c.docs.EDO_CTA.versiones[0].archivos[0],reemplazado]});
+  const recargar=()=>({...c,d:{...c.d,revisionDocumental:data[exp+'/d/revisionDocumental']}});
+  assert.equal(VT.revisionDocumental(recargar()).estado,'pendiente');
+  assert.equal(Object.keys(data).filter(k=>k.startsWith('vta_outbox/')).length,2);
+  const pendientes=VT.revisionDocumental(recargar()).docs.flatMap(d=>d.archivos.filter(a=>a.estado==='pendiente').map(a=>[d.tipo,a.i]));
+  for(const [i,[tipo,idx]] of pendientes.entries()){
+    const resultado=await revisarDocumento(db,u,async()=>({credito:true}),id,paso(recargar(),tipo,idx));
+    const todos=i===pendientes.length-1;
+    assert.equal(resultado.revisionDocumental.estado,todos?'aprobada':'pendiente');
+    assert.equal(Object.keys(data).filter(k=>k.startsWith('vta_outbox/')).length,todos?4:2);
+  }
+  const aprobados=Object.entries(data).filter(([k,v])=>k.startsWith('vta_outbox/')&&v.plantilla==='DOCUMENTACION_APROBADA').map(([,v])=>v);
+  assert.equal(aprobados.length,2);
+  assert.deepEqual(aprobados.map(a=>a.para[0]).sort(),['aliado@example.test','cliente@example.test']);
+  assert.ok(aprobados.every(a=>a.cuerpo.includes('no significa que el financiamiento haya sido aprobado')));
+
 });
