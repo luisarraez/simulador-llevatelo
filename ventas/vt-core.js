@@ -91,8 +91,8 @@ VT.DOCS = [
   D('VEND_CED_REP', 'Cédula vigente del representante del vendedor', {parte: 'VENDEDOR', grupo: 'vendedor', solicita: 'Legal', rev: 'LEGAL', vence: true, aplica: c => cond(c) === 'USADO' && vend(c).tipo === 'juridica', legal: true}),
   D('VEND_PODER', 'Poder del representante del vendedor', {parte: 'VENDEDOR', grupo: 'vendedor', solicita: 'Legal', rev: 'LEGAL', aplica: c => cond(c) === 'USADO' && vend(c).tipo === 'juridica' && vend(c).conPoder === true, legal: true}),
   /* documentos del proceso (los cargan las áreas) */
-  D('COT_VEH', 'Cotización formal del seguro del vehículo', {parte: 'SEGURO', grupo: 'proceso', solicita: 'Comercial', aplica: () => false, vis: []}),
-  D('COT_VIDA', 'Cotización formal del seguro de vida', {parte: 'SEGURO', grupo: 'proceso', solicita: 'Comercial', aplica: () => false, vis: []}),
+  D('COT_VEH', 'Cotización formal del seguro del vehículo', {parte: 'SEGURO', grupo: 'proceso', solicita: 'Administración', aplica: () => false, vis: []}),
+  D('COT_VIDA', 'Cotización formal del seguro de vida', {parte: 'SEGURO', grupo: 'proceso', solicita: 'Administración', aplica: () => false, vis: []}),
   D('TABLA_DEF', 'Tabla de amortización definitiva', {parte: 'OPERACION', grupo: 'proceso', aplica: () => false, vis: ['ALIADO', 'CLIENTE']}),
   D('COMP_INICIAL', 'Comprobante de pago de la inicial', {parte: 'PAGO', grupo: 'proceso', aplica: () => false, vis: ['ALIADO', 'CLIENTE']}),
   D('CONST_CONTRAT', 'Constancia de contratación de seguros', {parte: 'SEGURO', grupo: 'proceso', aplica: () => false, vis: []}),
@@ -363,7 +363,8 @@ def('B07A',{fase:'B',rol:'SISTEMA',nombre:'Evaluación crediticia',
 def('C04', {fase: 'C', rol: 'ALIADO', nombre: 'Vincular el vehículo: elegirlo del inventario o cargarlo',
   deps: c => aprobado(c) ? [] : [F('Crédito aprobado', 'CREDITO')],
   est: c => conVeh(c) ? 'COMPLETADA' : null});
-def('C05', {fase: 'C', rol: 'ADMIN', nombre: 'Cotizar los seguros y cargar los montos definitivos en la tabla',
+VT.cotizacionesCargadas = c => ['COT_VIDA','COT_VEH'].every(t => VT.docCargado(c,t) && (c.docs[t]?.versiones||[]).slice(-1)[0]?.archivos?.some(a=>a.tipo==='application/pdf'));
+def('C05', {fase: 'C', rol: 'ADMIN', nombre: c => VT.cotizacionesCargadas(c) ? 'Preparar tabla definitiva' : 'Cargar cotizaciones de seguros',
   deps: c => [!aprobado(c) && F('Crédito aprobado', 'CREDITO'), !conVeh(c) && F('Vehículo vinculado', 'ALIADO')].filter(Boolean),
   est: c => { const t = tablaVigente(c); if (!t) return null; if (!aceptada(c) && ['aceptacion', 'aprobcli'].some(n => { const a = dec(c, n); return a && a.estado === 'RECHAZADA' && a.version === t.version; })) return 'OBSERVADA'; return 'COMPLETADA'; }});
 def('C06', {fase: 'C', rol: 'ALIADO', nombre: 'Aprobación final',
@@ -393,7 +394,7 @@ def('D02', {fase: 'D', rol: 'ALIADO', nombre: 'Cargar la documentación de la ve
 /* E · Tareas en paralelo: Administración, Legal y Operaciones */
 const trasInicial = c => inicialOk(c) ? [] : [F('Inicial confirmada', receptor(c) === 'LLEVATELO' ? 'ADMIN' : 'ALIADO')];
 const trasVenta = c => ventaLista(c) ? [] : inicialOk(c) ? [F('Documentación de la venta completa', 'ALIADO')] : trasInicial(c);
-def('E02', {fase: 'E', rol: 'ADMIN', nombre: 'Pagar los seguros y cargar las pólizas', deps: trasInicial,
+def('E02', {fase: 'E', rol: 'ADMIN', nombre: 'Pagar los seguros y cargar las pólizas', deps: c => [...(esCanalAliado(c) && !aceptada(c) ? [F('Tabla definitiva aceptada', 'ALIADO')] : []), ...trasInicial(c)],
   est: c => segListo(c) ? 'COMPLETADA' : null});
 def('E07G', {fase: 'E', rol: 'ADMIN', nombre: 'Contratar Tu Gruero y cargar la tarjeta', aplica: usado, deps: trasVenta,
   est: c => tugrueroOk(c) && VT.docCargado(c, 'TARJETA_GRUERO') ? 'COMPLETADA' : null});
@@ -541,7 +542,23 @@ VT.resumen = c => { const R = VT.evaluar(c), est = VT.estadoGeneral(c, R), t = {
   const pl = pagosDe(c, 'LIQUIDACION').find(p => p.estado === 'VALIDADO'), v = c.exp.veh || {};
   const liq = pl ? {estado: 'PAGADO', monto: pl.monto, fecha: pl.fecha, ref: pl.ref} : ventaLista(c) ? {estado: 'POR_PAGAR', monto: v.recibe != null ? v.recibe : v.precio} : null;
   const revision=VT.revisionDocumental(c); const {estado,total,aprobados,rechazados,pendientes}=revision;
-  return {estado: est, tareas: t, abiertas: ab, roles: Object.keys(ab), liq, revisionDocumental:{estado,total,aprobados,rechazados,pendientes}, ...(esCanalAliado(c)?{registro:VT.estadoRegistro(c)}:{}), en: nowIso()}; };
+  return {estado: est, tareas: t, abiertas: ab, roles: Object.keys(ab), liq, segurosCotizados: VT.cotizacionesCargadas(c), revisionDocumental:{estado,total,aprobados,rechazados,pendientes}, ...(esCanalAliado(c)?{registro:VT.estadoRegistro(c)}:{}), en: nowIso()}; };
+
+/* Administración: una tarjeta por proceso activo; las esperas no generan tareas ni notificaciones. */
+VT.ADMIN_PROCESOS = [['C05','Cotizar seguros'],['TABLA','Tabla definitiva por preparar'],['ESPERA','En espera'],['D01V','Confirmar inicial'],['E02','Pagar seguros'],['E07G','Contratar Tu Gruero'],['F03','Pagar al concesionario']];
+VT.procesosAdmin = e => {
+  const r=e.resumen||{}, ts=r.tareas||{};
+  if(['CANCELADA','RECHAZADA','CERRADA_TRASPASO_A_COBRANZA'].includes(r.estado))return [];
+  const out=Object.entries(ts).filter(([,t])=>t.r==='ADMIN'&&VT.ABIERTA(t.e)).map(([code,t])=>{
+    const tabla=code==='C05'&&(r.segurosCotizados===true);
+    return {key:tabla?'TABLA':code,code,t,n:tabla?'Revisar tabla definitiva':code==='C05'?'Cargar cotizaciones de seguros':t.n,active:true};
+  });
+  if(!out.some(x=>x.code==='C05') && ts.C05?.e==='COMPLETADA' && ['PENDIENTE_ACEPTACION','PENDIENTE_INICIAL','EN_REVISION_VEHICULO'].includes(r.estado) && !out.some(x=>x.code==='D01V')){
+    out.push({key:'ESPERA',code:'',active:false,n:r.estado==='PENDIENTE_ACEPTACION'?'Esperando aceptación de la tabla':r.estado==='EN_REVISION_VEHICULO'?'Esperando revisión del vehículo e inicial':'Esperando confirmación de la inicial'});
+  }
+  return out;
+};
+VT.cuentaAdmin = rows => rows.reduce((n,e)=>n+VT.procesosAdmin(e).filter(x=>x.active).length,0);
 
 /* ---------- acceso a datos (Firestore + Storage) ---------- */
 let fb = null, db = null, st = null, actor = null;
@@ -669,8 +686,8 @@ const plant = {
     }
     return {asunto: '[Llévatelo] Resultado de solicitud - ' + c.id, cuerpo: 'Estado: ' + ({APROBADO: 'Aprobada', APROBADO_COND: 'Aprobada con condiciones', RECHAZADO: 'Rechazada', OBSERVADO: 'Se solicita más documentación'}[k.estado] || k.estado) + '. ' + (VT.APROBADOS.includes(k.estado) ? 'Monto aprobado ' + money(k.monto, k.moneda) + ', plazo ' + VT.plazoTxt(k.plazo) + '. ' + (k.condiciones ? 'Condiciones: ' + k.condiciones + '. ' : '') + 'Administración cotiza ahora los seguros para emitir la tabla oficial. ' : k.motivo || '') + '\n\nRevisa el detalle en la plataforma.\n\n' + url}; },
   TABLA_DISPONIBLE: (c, t, url) => ({asunto: '[Llévatelo] Tabla oficial disponible - ' + c.id, cuerpo: 'Administración cargó los seguros definitivos y la tabla de amortización oficial ya está disponible. Revísala con el cliente y confírmala en la plataforma; después recibe la inicial y confirma que la recibiste.\n\n' + url}),
-  ADMIN_COTIZAR_SEGUROS: (c,t,url) => ({asunto: '[Llévatelo] Cotizar seguros de vida y vehículo - ' + c.id, cuerpo: 'El vehículo fue seleccionado y la solicitud está aprobada. Cotiza el seguro de vida y el seguro del vehículo. Registra las cotizaciones definitivas en el expediente para preparar la tabla oficial y enviarla al concesionario y al cliente para su aprobación. No corresponde solicitar el pago de la inicial antes de la aprobación final.\n\n'+url}),
-  ADMIN_SEGUROS: (c, t, url) => ({asunto: '[Llévatelo] Inicial confirmada: pagar los seguros - ' + c.id, cuerpo: 'El concesionario confirmó la inicial. Paga ya los seguros para que la aseguradora emita la póliza y haga el videoperitaje, y carga las pólizas en la plataforma.\n\n' + url}),
+  ADMIN_COTIZAR_SEGUROS: (c,t,url) => ({asunto: '[Llévatelo] Tarea pendiente: cotizar seguros de vida y vehículo - ' + c.id, cuerpo: 'La solicitud fue aprobada y el vehículo ya está seleccionado.\n\nCliente: '+(jur(c)?comp(c).razonSocial||'':[comp(c).nombres,comp(c).apellidos].filter(Boolean).join(' '))+'\nVehículo: '+[c.exp.veh?.marca,c.exp.veh?.modelo,c.exp.veh?.anio].filter(Boolean).join(' ')+'\n\nSolicita ambas cotizaciones a la aseguradora y carga los dos PDF en Administración → Ventas → Mis tareas. No pagues aún los seguros. La tabla definitiva se presenta al cliente para su aprobación.\n\n'+url}),
+  ADMIN_SEGUROS: (c, t, url) => ({asunto: '[Llévatelo] Inicial confirmada: pagar los seguros - ' + c.id, cuerpo: 'La tabla definitiva fue aceptada y la inicial está confirmada. Paga los seguros para que la aseguradora emita las pólizas y haga el videoperitaje. Registra el pago y carga las pólizas en Administración → Ventas.\n\n' + url}),
   FIRMANTE_FIRMA: (c, t, url) => { const ci = legal(c).cita || {}; return {asunto: '[Llévatelo] Tienes una firma en notaría - ' + c.id, cuerpo: 'Fuiste designado como firmante de Llévatelo.\n\nFecha: ' + dmy(ci.fecha) + '\nHora: ' + (ci.hora || '') + '\nLugar: ' + (ci.lugar || '') + '\nCiudad: ' + (ci.ciudad || '') + '\n' + (ci.instrucciones || '') + '\n\nExpediente: ' + url}; },
   PAGO_CONCESIONARIO: (c, t, url) => ({asunto: '[Llévatelo] Liquidación registrada - ' + c.id, cuerpo: 'Administración registró el pago correspondiente a tu vehículo. Consulta el detalle y descarga el comprobante en la plataforma. Si hay alguna diferencia, regístrala allí.\n\n' + url}),
   FIRMA_AGENDADA: (c, t, url) => { const ci = legal(c).cita || {}; return {asunto: '[Llévatelo] Firma coordinada - ' + c.id, cuerpo: 'Avísales al comprador y al vendedor cuándo y dónde deben ir a la firma.\n\nLugar: ' + (ci.lugar || '') + '\nFecha: ' + dmy(ci.fecha) + '\nHora: ' + (ci.hora || '') + '\nCiudad: ' + (ci.ciudad || '') + '\n' + (ci.instrucciones || '') + '\n\nDetalle: ' + url}; },
