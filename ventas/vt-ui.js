@@ -216,17 +216,24 @@ function vistaExp() {
   if (esAse() && !tabs.some(x => x[0] === S.tabE)) S.tabE = 'proc';
   if (S.modo === 'interno') tabs.push(['hist', 'Historial'], ['com', 'Avisos']);
   const fases = VT.ETAPAS.map(([nom, en, ap], i) => { if (ap && !ap(c)) return {f: i, nom, n: 0, ok: 0, na: true}; const ts = Object.values(Rr).filter(t => en(t) && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.') && !t.opcional); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f: i, nom, n: ts.length, ok}; });
+  // En Aliados, Registro usa exactamente las secciones de la solicitud.
+  // La etapa solo finaliza cuando se confirma el envío a Crédito.
+  if (esAse()) {
+    const secciones = VT.secciones(c);
+    if (secciones.length) fases[0] = {...fases[0], registro: true, n: secciones.length,
+      ok: secciones.filter(x => x.ok).length, enviada: VT.enviado(c)};
+  }
+  const completa = x => x.n > 0 && x.ok === x.n && (!x.registro || x.enviada);
   const rech = est === 'RECHAZADA' || est === 'CANCELADA';
-  // Etapa actual: la primera fase con tareas pendientes
-  const cur = rech ? -1 : (fases.find(x => x.n && x.ok < x.n) || {}).f;
+  const cur = rech ? -1 : (fases.find(x => x.n && !completa(x)) || {}).f;
   const fecha = e.creado ? ' · Creada el ' + dmy(String(e.creado).slice(0, 10)) : '';
   const veh = (e.veh || {}).marca || (e.financiamiento || {}).vehiculo ? nombreVeh(e) : 'Vehículo por asignar';
   const volver = S.modo === 'aliado' ? 'Mis solicitudes' : 'Expedientes';
   const head = `<nav class="vtcrumb" aria-label="Ruta"><button type="button" data-vtv="exps">${ico.back}<span>${volver}</span></button><span aria-hidden="true">/</span><span aria-current="page">${esc(c.id)}</span></nav>
     <div class="vthead"><div class="vtht"><span class="vtcid">Expediente ${esc(c.id)}</span><h2>${esc(nombreCli(e))}</h2><p>${esc(veh)}${S.modo !== 'aliado' ? ' · ' + esc((e.org || {}).nombre || '') : ''}${esc(fecha)}</p></div>
     <div class="vthe"><div class="vtest"><span>Estado</span>${chip(est, VT.etiquetaRevision(VT.revisionDocumental(c))||VT.ESTADOS[est])}</div>${S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN')) && est !== 'CANCELADA' && !VT.dec(c, 'entrega') ? '<button class="vtb o sm" data-vtcancel>Cancelar venta</button>' : ''}</div></div>
-    <ol class="vtstep" aria-label="Etapas del proceso">${fases.map((x, i) => { const done = x.n && x.ok === x.n, now = x.f === cur;
-      return `<li class="${x.na ? 'na' : done ? 'done' : now ? 'cur' : ''}"${now ? ' aria-current="step"' : ''}><span class="vtsn" aria-hidden="true">${done ? '✓' : i + 1}</span><div><b>${esc(x.nom)}</b><small>${x.na ? 'No aplica (vehículo nuevo)' : done ? 'Completada' : rech ? '—' : x.n ? x.ok + ' de ' + x.n + ' tareas' : 'Sin tareas'}</small><i style="--p:${x.n ? Math.round(x.ok / x.n * 100) : 0}%"></i></div></li>`; }).join('')}</ol>
+    <ol class="vtstep" aria-label="Etapas del proceso">${fases.map((x, i) => { const done = completa(x), now = x.f === cur;
+      return `<li class="${x.na ? 'na' : done ? 'done' : now ? 'cur' : ''}"${now ? ' aria-current="step"' : ''}><span class="vtsn" aria-hidden="true">${done ? '✓' : i + 1}</span><div><b>${esc(x.nom)}</b><small>${x.na ? 'No aplica (vehículo nuevo)' : x.registro ? x.ok + ' de ' + x.n + ' secciones' + (!rech && x.ok === x.n && !x.enviada ? ' · pendiente de envío' : '') : done ? 'Completada' : rech ? '—' : x.n ? x.ok + ' de ' + x.n + ' tareas' : 'Sin tareas'}</small><i style="--p:${x.n ? Math.round(x.ok / x.n * 100) : 0}%"></i></div></li>`; }).join('')}</ol>
     ${c.parcial && S.modo === 'interno' ? nota('Parte del expediente no se pudo leer. Revisa que las reglas de seguridad estén publicadas.', 'warn') : ''}
     <div class="vttabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${S.tabE === k}" data-vttab="${k}">${t}</button>`).join('')}</div>`;
   let b = '';
