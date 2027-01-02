@@ -191,3 +191,68 @@ body.vtpage{margin:0;background:#F2F2F2;font-family:'Montserrat',system-ui,-appl
 .vtsn{width:30px;height:30px;border-radius:10px;background:var(--vs);color:var(--vn);display:grid;place-items:center;font-weight:800;font-size:14px;flex:none}
 .vtscard.ok .vtsn{background:var(--vob);color:var(--vo)}.vtsn svg{width:16px;height:16px}
 .vtscard .vtdl{margin:6px 0 4px}.vtscard .vttl{margin-top:8px}
+
+/* Aliados · expediente: jerarquía, información agrupada y archivos alineados.
+   Los selectores se limitan a la nueva presentación del portal de Aliados. */
+.vtux-sol,.vtux-docs{display:grid;gap:16px;min-width:0}
+.vtux-overview{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:center;background:#fff;border:1px solid var(--vl);border-radius:16px;padding:22px 24px;box-shadow:0 2px 8px rgba(25,25,91,.035)}
+.vtux-overview-main{min-width:0}
+.vtux-eyebrow{display:block;color:var(--vm);font-weight:600;font-size:12px;margin-bottom:5px}
+.vtux-overview h3{font-size:20px;line-height:1.3;font-weight:750}
+.vtux-overview p{margin:8px 0 4px;font-size:14px;color:var(--vm)}
+.vtux-overview small{font-size:12px;color:var(--vm)}
+.vtux-metrics{display:grid;gap:14px;border-left:1px solid var(--vl);padding-left:24px}
+.vtux-progress{min-width:0;display:grid;gap:6px}
+.vtux-progress>div{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--vm)}
+.vtux-progress b{font-size:13px;color:var(--vn);white-space:nowrap;font-variant-numeric:tabular-nums}
+.vtux-progress progress{display:block;width:100%;height:7px;appearance:none;border:0;border-radius:8px;overflow:hidden;color:var(--vb);background:#edf0f7}
+.vtux-progress progress::-webkit-progress-bar{background:#edf0f7;border-radius:8px}
+.vtux-progress progress::-webkit-progress-value{background:var(--vb);border-radius:8px}
+.vtux-progress progress::-moz-progress-bar{background:var(--vb);border-radius:8px}
+.vtux-panel,.vtux-docs>.vtsec{background:#fff;border:1px solid var(--vl);border-radius:16px;padding:20px 24px;min-width:0;margin:0;box-shadow:0 2px 8px rgba(25,25,91,.025)}
+.vtux-panel>h3,.vtux-docs>.vtsec>h3,.vtux-section>header>h3{font-size:18px;color:var(--vn);letter-spacing:-.01em;text-transform:none;font-weight:750;margin:0}
+.vtux-panel>h3{padding-bottom:14px;border-bottom:1px solid var(--vl)}
+.vtux-pending h3{padding-bottom:10px}
+.vtux-section{min-width:0;padding:16px 0;border-bottom:1px solid var(--vl)}
+.vtux-section:last-child{border-bottom:0;padding-bottom:0}
+.vtux-panel>.vtux-section:first-child{padding-top:0}
+.vtux-section>header,.vtux-doc-head{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+.vtux-section>header{margin-bottom:12px}
+.vtux-section h4{font-size:14px;font-weight:700;line-height:1.35;margin:0;color:var(--vn)}
+.vtux-section .vtdl{grid-template-columns:repeat(3,minmax(0,1fr));gap:15px 25px;margin:0}
+.vtux-section[data-sec="financiamiento"] .vtdl{grid-template-columns:repeat(3,minmax(0,1fr));}
+.vtux-section[data-sec="financiamiento"] .vtdl div:nth-child(5),.vtux-section[data-sec="financiamiento"] .vtdl div:nth-child(7){background:var(--vs);padding:12px 14px;border-radius:10px}
+.vtux-section[data-sec="financiamiento"] .vtdl div:nth-child(5) dd,.vtux-section[data-sec="financiamiento"] .vtdl div:nth-child(7) dd{font-size:19px;font-weight:750}
+.vtux-section[data-sec="ingreso"] .vtdl{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.vtux-section .vtdl dt{font-weight:500;font-size:12px;line-height:1.4;margin-bottom:3px}
+.vtux-section .vtdl dd{font-size:14px;line-height:1.5;font-weight:600}
+.vtux-section>p{margin:0 0 10px}
+.vtux-section>.vtdocs{margin-top:6px}
+.vtux-sol .vttl>li.vtux-doc,.vtux-docs .vttl>li.vtux-doc{display:grid;gap:9px;border-bottom:1px solid var(--vl);padding:13px 0}
+.vtux-sol .vttl>li.vtux-doc:last-child,.vtux-docs .vttl>li.vtux-doc:last-child{border-bottom:0;padding-bottom:0}
+.vtux-doc-head{align-items:flex-start}
+.vtux-doc-head>div:first-child{min-width:0;flex:1 1 180px}
+.vtux-doc-head b{font-size:13px;font-weight:650;display:block;line-height:1.4}
+.vtux-doc-head small,.vtux-version{display:block;color:var(--vm);font-size:12px;margin-top:2px}
+.vtux-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vtux-sol .vtb.o.sm,.vtux-docs .vtb.o.sm{border-width:1px;border-radius:8px;font-weight:600;font-size:12px;min-height:36px;padding:0 12px}
+.vtux-docs>.vtsec>h3{margin-bottom:8px}
+.vtux-files{list-style:none;margin:0;padding:0;display:grid;gap:6px;min-width:0}
+.vtux-file{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px 12px;padding:8px 12px;background:#f8f9fc;border:1px solid #e8eaf2;border-radius:9px;min-width:0}
+.vtux-file.rejected{border-color:#eed4aa;background:#fffaf2}
+.vt .vtux-download{display:flex;align-items:center;gap:9px;text-align:left;min-height:34px;min-width:0;border:0;padding:0;background:none;color:var(--vb);font-weight:600;font-size:13px}
+.vtux-download:hover span{text-decoration:underline;text-underline-offset:3px}
+.vtux-download span{overflow-wrap:anywhere;min-width:0}
+.vtux-download svg{width:16px;height:16px;flex:none}
+.vtux-file .vtc{font-size:11px;font-weight:650;justify-self:end;white-space:normal}
+.vtux-reason{grid-column:1/-1;padding:9px 11px;border-left:3px solid #c88a1c;border-radius:4px;background:var(--vwb);color:var(--vw);font-size:13px;overflow-wrap:anywhere}
+.vtux-reason b,.vtux-reason span{display:block}
+.vtux-replace{grid-column:1/-1;justify-self:start}
+.vtux-support{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.vtux-support .vtscard{margin:0;border-color:var(--vl);background:#fff;border-radius:16px;padding:18px 20px}
+.vtux-support .vtscard header h3{min-width:0;font-size:15px}
+.vtux-support .vtscard p{overflow-wrap:anywhere;margin-bottom:0}
+.vtux-support .vtscard .vtb{white-space:normal}
+@media(max-width:1000px){.vtux-overview{grid-template-columns:1fr;gap:14px}.vtux-metrics{border-left:0;border-top:1px solid var(--vl);padding:15px 0 0;grid-template-columns:repeat(2,minmax(0,1fr))}.vtux-section .vtdl,.vtux-section[data-sec="financiamiento"] .vtdl{grid-template-columns:repeat(2,minmax(0,1fr))}.vtux-support{grid-template-columns:1fr}}
+@media(max-width:600px){.vtux-panel,.vtux-overview,.vtux-docs>.vtsec{padding:16px}.vtux-metrics{grid-template-columns:1fr}.vtux-section .vtdl,.vtux-section[data-sec="financiamiento"] .vtdl,.vtux-section[data-sec="ingreso"] .vtdl{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.vtux-section[data-sec="ingreso"] .vtdl>div:last-child{grid-column:1/-1}.vtux-doc-head>div:first-child{flex-basis:100%}.vtux-file{grid-template-columns:minmax(0,1fr);gap:4px}.vtux-file .vtc{justify-self:start;margin-left:25px}.vtux-actions .vtb{white-space:normal}}
+@media(max-width:380px){.vtux-section .vtdl,.vtux-section[data-sec="financiamiento"] .vtdl,.vtux-section[data-sec="ingreso"] .vtdl{grid-template-columns:1fr}}
