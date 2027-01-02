@@ -190,10 +190,10 @@ const esAse = () => S.modo === 'aliado' && !!(S.actor && S.actor.asesor);
 const ADMIN_ALI = ['B05', 'D01', 'D02', 'F04'], DOCS_ADMIN = ['COMP_INICIAL', 'COMP_LIQ'];
 const tareaAdmin = code => ADMIN_ALI.includes(code) || DOCS_ADMIN.some(d => code === 'B03.' + d);
 /* Un solo criterio para «Mis tareas» y para el contador de cada tarjeta */
-const esTareaMia = t => !(esAse() && tareaAdmin(t.code)) && (S.modo === 'aliado' ? t.r === 'ALIADO' : S.modo === 'cliente' ? t.r === 'CLIENTE' : esMio(t.r) && t.r !== 'ALIADO' && t.r !== 'CLIENTE');
+const esTareaMia = t => !(esAse() && tareaAdmin(t.code)) && (S.modo === 'aliado' ? t.r === 'ALIADO' : S.modo === 'cliente' ? t.r === 'CLIENTE' : (S.actor.modulo==='admin'?t.r==='ADMIN':esMio(t.r)) && t.r !== 'ALIADO' && t.r !== 'CLIENTE');
 const mias = () => { const out = [];
   S.lista.forEach(e => { if ((e.resumen || {}).estado === 'CANCELADA') return; tareasAbiertas(e).forEach(t => { if (esTareaMia(t)) out.push({e, t}); }); });
-  if (S.modo === 'interno' && (esMio('MERCADEO'))) S.veh.filter(v => v.estado === 'EN_REVISION').forEach(v => out.push({v, t: {code: 'A02', r: 'MERCADEO', n: 'Revisar publicación del vehículo', e: 'EN_REVISION'}}));
+  if (S.modo === 'interno' && S.actor.modulo!=='admin' && (esMio('MERCADEO'))) S.veh.filter(v => v.estado === 'EN_REVISION').forEach(v => out.push({v, t: {code: 'A02', r: 'MERCADEO', n: 'Revisar publicación del vehículo', e: 'EN_REVISION'}}));
   return out; };
 const contarMias = () => mias().length;
 
