@@ -1,5 +1,6 @@
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onRequest } from 'firebase-functions/v2/https';
+import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -7,6 +8,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { leerSesiones,sincronizar, firmaValida, aplicarWebhook } from './logica.mjs';
 import { iniciar, actualizar, vinculo } from './aliados.mjs';
 import './vt-core.js';
+import {ingresarCredito,conciliarIngresos} from './ingreso.mjs';
 import {gestion,guardarWeb,idWeb,sincronizarWeb} from './informes.mjs';
 
 const api = defineSecret('DIDIT_API_KEY');
@@ -56,6 +58,7 @@ export const diditGestion=onRequest({...http,cors,timeoutSeconds:60},async(req,r
 export const diditEstados = onSchedule({...runtime,schedule:'every 30 minutes',timeZone:'America/Caracas',
   timeoutSeconds:300,maxInstances:1,retryCount:0},async ()=>{
   let fallos=0;
+  try {await conciliarIngresos(db)} catch {fallos++}
   await sincronizar(api.value(),db,{conciliar:async s=>{
     try {
       const id=await vinculo(db,s.session_id);
@@ -93,4 +96,14 @@ export const diditRegistro=onSchedule({...runtime,schedule:'every 15 minutes',ti
   timeoutSeconds:480,maxInstances:1,retryCount:0},async()=>{
   const key=api.value();
   await sincronizarWeb(db,key,await leerSesiones(key));
+});
+
+// Recalcular al cambiar la solicitud, al completar Didit o al cargar recaudos.
+// No hace llamadas a Didit, no consulta el registro directo ni Dashmin.
+const ingresoOpts={region:'us-central1',memory:'256MiB',timeoutSeconds:60,retry:false,maxInstances:5};
+export const ingresoCreditoExp=onDocumentWritten({...ingresoOpts,document:'vta_exp/{id}'},async e=>{
+  if(e.data?.after.exists && e.data.after.data()?.didit?.estado==='VERIFICADA')await ingresarCredito(db,e.params.id);
+});
+export const ingresoCreditoRecaudos=onDocumentWritten({...ingresoOpts,document:'vta_exp/{id}/{grupo}/{doc}'},async e=>{
+  if(['docs','firmas'].includes(e.params.grupo))await ingresarCredito(db,e.params.id);
 });

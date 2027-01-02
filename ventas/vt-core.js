@@ -282,7 +282,7 @@ def('B01', {fase: 'B', rol: 'ALIADO', nombre: 'Cargar información del cliente',
 def('B01B', {fase: 'B', rol: 'CLIENTE', nombre: 'Verificación de identidad (biometría)',
   deps: c => compMin(c) ? [] : [F('Datos mínimos del cliente', 'ALIADO')],
   est: c => identidad(c) ? 'COMPLETADA' : ['RECHAZADA','EN_REVISION','INCOMPLETA','REVISAR_DOCUMENTO'].includes(bio(c).estado) ? 'EN_REVISION' : null});
-def('B02', {fase: 'B', rol: 'CREDITO', nombre: 'Análisis de cumplimiento (compliance)',
+def('B02', {fase: 'B', rol: 'SISTEMA', auto: true, nombre: 'Verificar identidad y cumplimiento con Didit',
   deps: c => faltaRegistro(c),
   est: c => { const k = identidad(c) && vigente(c,'kyc') ? dec(c,'kyc') : {}; return k.estado === 'COMPLETADO' ? 'COMPLETADA' : k.estado === 'FALLIDO' ? 'OBSERVADA' : null; }});
 def('B04', {fase: 'B', rol: 'CLIENTE', nombre: 'Firmar declaraciones juradas',
@@ -297,9 +297,10 @@ def('B06U', {fase: 'D', rol: 'ALIADO', nombre: 'Persona que recibe al instalador
   est: c => ubicOk(c) ? 'COMPLETADA' : null});
 def('B06V', {fase: 'D', rol: 'ALIADO', nombre: 'Datos de quien sale en el título (correo y teléfono)', aplica: c => conVeh(c), deps: trasAprobFinal,
   est: c => { const v = vend(c); return v.tipo && v.nombre && v.email && v.telefono ? 'COMPLETADA' : null; }});
-def('B07', {fase: 'B', rol: 'ALIADO', nombre: 'Enviar la solicitud a análisis de crédito',
+def('B07', {fase: 'B', rol: 'SISTEMA', auto: true, nombre: 'Enviar automáticamente la solicitud a Crédito',
   deps: c => { const cf = config(c), f = faltaRegistro(c);
-    if ((cf.envioCredito.requiereKyc !== false || bio(c).estado === 'REVISION_MANUAL' || dec(c,'kyc')) && !apto(c)) f.push(F('Análisis de cumplimiento (compliance) apto', 'CREDITO'));
+    for (const x of VT.secciones(c)) if (!x.ok && !f.some(a => a.t === 'Solicitud: ' + x.t)) f.push(F('Solicitud: ' + x.t, 'ALIADO'));
+    if (!f.length && !apto(c)) f.push(F(bio(c).estado === 'VERIFICADA' ? 'Confirmación automática de Didit' : 'Verificación adicional en el Centro de Gestión', 'SISTEMA'));
     if (cf.envioCredito.requiereDeclaraciones && !VT.DECL.every(x => firmaDecl(c, x.id))) f.push(F('Declaraciones juradas firmadas', 'CLIENTE'));
     return f; },
   est: c => enviado(c) ? 'COMPLETADA' : null});
@@ -439,7 +440,7 @@ VT.estadoGeneral = (c, R) => {
   if (compMin(c)) return faltaRegistro(c).length ? 'PENDIENTE_DE_ACTIVACION_O_RECAUDOS' : 'EN_ACTIVACION';
   return 'BORRADOR_REGISTRO';
 };
-VT.ESTADOS = {BORRADOR_REGISTRO: 'Borrador', PENDIENTE_DE_ACTIVACION_O_RECAUDOS: 'Registro en curso', EN_ACTIVACION: 'Análisis de cumplimiento', EN_CREDITO: 'En análisis de crédito', OBSERVADA: 'Crédito pidió más documentación', RECHAZADA: 'Rechazada',
+VT.ESTADOS = {BORRADOR_REGISTRO: 'Borrador', PENDIENTE_DE_ACTIVACION_O_RECAUDOS: 'Registro en curso', EN_ACTIVACION: 'Verificación de identidad en revisión', EN_CREDITO: 'En análisis de crédito', OBSERVADA: 'Crédito pidió más documentación', RECHAZADA: 'Rechazada',
   APROBADA_SIN_VEHICULO: 'Aprobada · falta vincular el vehículo', EN_COTIZACION: 'Aprobada · Administración cotiza los seguros', PENDIENTE_ACEPTACION: 'Aprobación final pendiente', EN_REVISION_VEHICULO: 'Revisión mecánica e INTT',
   PENDIENTE_INICIAL: 'Pendiente de la inicial', INICIAL_CONFIRMADA_PREPARACION: 'Inicial recibida · documentos de la venta', EN_LEGAL: 'Trámite para firma', FIRMA_PROGRAMADA: 'Lista para la firma y entrega',
   PENDIENTE_LIBERACION_DE_ENTREGA: 'Firma y entrega en confirmación', ENTREGADA: 'Entregada', ENTREGADA_CON_EVIDENCIA_PENDIENTE: 'Entregada', CERRADA_TRASPASO_A_COBRANZA: 'En cartera activa (Cobranza)', CANCELADA: 'Cancelada'};
@@ -560,6 +561,7 @@ VT.descargar = async (id, tipo, a, v) => { if (!st) throw new Error('El almacena
    Se guardan en vta_outbox; un proceso de Apps Script los envía. En modo prueba no salen a destinatarios reales. */
 const plant = {
   TAREA: (c, t, url) => ({asunto: '[Llévatelo] Tienes una tarea: ' + t.nombre + ' - ' + c.id, cuerpo: 'Hay una tarea pendiente para ' + (VT.ROLES[t.rol] || t.rol) + ' en el expediente ' + c.id + ' (' + VT.ESTADOS[VT.estadoGeneral(c)] + ').\n\nTarea: ' + t.nombre + '\n\nIngresa para completarla: ' + url}),
+  CLIENTE_SOLICITUD_EN_CREDITO: (c, t, url) => ({asunto: '[Llévatelo] Recibimos tu solicitud completa - ' + c.id, cuerpo: '¡Hola! Recibimos tu solicitud y los recaudos. Tu identidad ya fue verificada y tu solicitud se encuentra en análisis de crédito.\n\nEsto no significa que el financiamiento esté aprobado. Te avisaremos cuando tengamos novedades o necesitemos información adicional.\n\nConsulta el estado de tu solicitud:\n' + url}),
   CREDITO_NUEVA_SOLICITUD: (c, t, url) => ({asunto: '[Llévatelo] Nueva solicitud para evaluar - ' + c.id, cuerpo: 'Se encuentra lista la solicitud de ' + ((c.exp.org || {}).nombre || 'un aliado') + '. Ingresa para consultar los recaudos y registrar aprobación, observación o rechazo.\n\n' + url}),
   ALIADO_RESULTADO_CREDITO: (c, t, url) => { const k = credito(c); return {asunto: '[Llévatelo] Resultado de solicitud - ' + c.id, cuerpo: 'Estado: ' + ({APROBADO: 'Aprobada', APROBADO_COND: 'Aprobada con condiciones', RECHAZADO: 'Rechazada', OBSERVADO: 'Se solicita más documentación'}[k.estado] || k.estado) + '. ' + (VT.APROBADOS.includes(k.estado) ? 'Monto aprobado ' + money(k.monto, k.moneda) + ', plazo ' + VT.plazoTxt(k.plazo) + '. ' + (k.condiciones ? 'Condiciones: ' + k.condiciones + '. ' : '') + 'Administración cotiza ahora los seguros para emitir la tabla oficial. ' : k.motivo || '') + '\n\nRevisa el detalle en la plataforma.\n\n' + url}; },
   TABLA_DISPONIBLE: (c, t, url) => ({asunto: '[Llévatelo] Tabla oficial disponible - ' + c.id, cuerpo: 'Administración cargó los seguros definitivos y la tabla de amortización oficial ya está disponible. Revísala con el cliente y confírmala en la plataforma; después recibe la inicial y confirma que la recibiste.\n\n' + url}),
@@ -670,6 +672,8 @@ VT.sincronizar = async id => {
     if (primerAviso) await VT.avisar(c2, 'CLIENTE_INVITACION', 'CLIENTE', 'CLIENTE_INICIO_1');
     for (const x of nuevas) { ciclos[x.code] = (ciclos[x.code] || 0) + 1;
       if (primerAviso && inicioCliente.includes(x.code)) continue;
+      // El ingreso automático y sus dos correos se registran en la misma transacción del servidor.
+      if (x.code === 'B08' && dec(c2,'envio')?.auto === true) continue;
       const pl = x.code === 'B08' ? 'CREDITO_NUEVA_SOLICITUD' : x.code === 'C06' ? 'TABLA_DISPONIBLE' : x.code === 'E02' ? 'ADMIN_SEGUROS' : x.code === 'B04' ? 'CLIENTE_DECLARACIONES' : x.code === 'C06C' ? 'CLIENTE_APROBACION_FINAL' : x.code === 'B01B' ? 'CLIENTE_BIOMETRIA' : 'TAREA';
       if (x.externo && x.rol !== x.revisor) continue; /* a los proveedores les llega la orden con su enlace */
       if (x.code.startsWith('B03.') && prev[x.code]) { /* reapertura por observación: avisar */ }

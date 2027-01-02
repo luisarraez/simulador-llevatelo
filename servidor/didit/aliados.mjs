@@ -145,7 +145,7 @@ export async function actualizar(db,key,id,sid,fetchImpl=fetch) {
     const {incidencias,...dictamen}=info;
     const huella=JSON.stringify(dictamen),avisos=contieneAvisos(d);
     const anterior=(await t.get(detalle(db,id))).data();
-    if (huella!==act.huella) {
+    if (huella!==act.huella || (typeof act.avisos==='boolean' && act.avisos!==avisos)) {
       const aml=resumenAML(d);
       await publicar(t,db,id,e,{...info,coincidencias:aml?.total??info.coincidencias,abiertas:aml?.abiertas??null});
       t.update(priv,{huella,avisos,version:(act.version||0)+1,

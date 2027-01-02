@@ -242,7 +242,7 @@ function vistaExp() {
 }
 const accionable = t => VT.ABIERTA(t.estado) && ACC[accKey(t.code)] && puedeAccion(t);
 const accKey = code => code.startsWith('B03.') ? 'B03' : code.startsWith('R.') ? 'R' : code;
-function puedeAccion(t) { const a = ACC[accKey(t.code)]; if (!a) return false;
+function puedeAccion(t) { const a = ACC[accKey(t.code)]; if (!a || t.rol==='SISTEMA') return false;
   if (t.code==='B01B' && t.estado==='EN_REVISION') return false;
   if (S.modo === 'aliado') return t.rol === 'ALIADO' && !(esAse() && tareaAdmin(t.code)); if (S.modo === 'cliente') return t.rol === 'CLIENTE';
   if (t.rol === 'ALIADO' || t.rol === 'CLIENTE') return false;
@@ -360,9 +360,9 @@ function expSolicitud(c, Rr) { const e = c.exp;
   if (S.modo!=='cliente') h += cardBio(c);
   const b7 = Rr.B07;
   if (env) h += nota('Solicitud enviada a evaluación el ' + esc(fh(env.en)) + '.', 'ok');
-  else if (b7 && accionable(b7)) h += `<div class="vtfoot"><button class="vtb" data-vtacc="B07">Enviar a revisión</button></div>`;
+  else if (b7 && !b7.faltan.length) h += nota('La solicitud se enviará automáticamente a Crédito cuando se confirmen todos los controles.');
   else if (b7 && b7.faltan && b7.faltan.length && S.modo !== 'cliente') h += `<section class="vtsec"><h3>Para enviar a revisión falta</h3><ul class="vtchk">${b7.faltan.map(f => `<li><i></i><span>${esc(f.t)}</span><small>${esc(R[f.r] || f.r)}</small></li>`).join('')}</ul></section>`;
-  else if (S.modo === 'cliente') h += nota('Cuando todo esté completo, tu concesionario envía la solicitud a evaluación.');
+  else if (S.modo === 'cliente') h += nota('Cuando todo esté completo y la identidad esté verificada, tu solicitud pasa automáticamente a evaluación.');
   return h; }
 function cardAcceso(c) { const a = c.exp.acceso || {}, em = (c.exp.comprador || {}).email || '';
   const url = (VT.config.urlBase || location.origin) + '/cliente/';
