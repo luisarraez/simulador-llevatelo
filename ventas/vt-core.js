@@ -201,7 +201,7 @@ VT.revisionDocumental = c => {
   const estado=!completa?'no_iniciada':rechazados?'correccion':(!faltantes&&ar.length&&aprobados===ar.length)?'aprobada':'pendiente';
   return {estado,docs,total:ar.length,aprobados,rechazados,pendientes,faltantes};
 };
-VT.etiquetaRevision = r=>({pendiente:'Revisión documental',correccion:'Documentos por corregir',aprobada:'Pendiente de Acredita',no_iniciada:'',no_aplica:''})[r?.estado]||'';
+VT.etiquetaRevision = r=>({pendiente:'Revisión documental',correccion:'Documentos por corregir',aprobada:'Pendiente de evaluación crediticia',no_iniciada:'',no_aplica:''})[r?.estado]||'';
 VT.docOk = (c, t) => VT.docEstado(c, t) === 'VALIDADO';
 VT.docCargado = (c, t) => ['CARGADO', 'VALIDADO'].includes(VT.docEstado(c, t));
 VT.reqs = (c, filtro) => VT.DOCS.filter(d => d.aplica(c) && (!filtro || filtro(d)));
@@ -341,7 +341,7 @@ def('B07', {fase: 'B', rol: 'SISTEMA', auto: true, nombre: 'Enviar automáticame
   est: c => enviado(c) ? 'COMPLETADA' : null});
 def('B08', {fase: 'B', rol: 'CREDITO', nombre: 'Análisis de crédito (underwriting) y decisión',
   deps: c => !enviado(c) ? [F('Solicitud enviada a análisis', 'ALIADO')] :
-    VT.revisionDocumental(c).estado !== 'aprobada' ? [F('Revisión documental aprobada', 'CREDITO')] : [F('Resultado de Acredita (integración pendiente)', 'SISTEMA')],
+    VT.revisionDocumental(c).estado !== 'aprobada' ? [F('Revisión documental aprobada', 'CREDITO')] : [F('Resultado de la evaluación crediticia', 'SISTEMA')],
   est: c => { const k = credito(c); if (aprobado(c) || k.estado === 'RECHAZADO') return 'COMPLETADA';
     if (k.estado === 'OBSERVADO') return (k.obs || []).some(o => o.doc ? VT.docEstado(c, o.doc) === 'OBSERVADO' : !o.resuelta) ? 'OBSERVADA' : null; return null; }});
 
@@ -349,7 +349,7 @@ def('B07D', {fase:'B',rol:'CREDITO',nombre:'Revisión documental',
   aplica:c=>!['no_aplica','no_iniciada'].includes(VT.revisionDocumental(c).estado),
   deps:c=>VT.revisionDocumental(c).estado==='correccion'&&!VT.revisionDocumental(c).pendientes?[F('Nuevos archivos del concesionario', 'ALIADO')]:[],
   est:c=>VT.revisionDocumental(c).estado==='aprobada'?'COMPLETADA':null});
-def('B07A',{fase:'B',rol:'SISTEMA',nombre:'Validación crediticia con Acredita',
+def('B07A',{fase:'B',rol:'SISTEMA',nombre:'Evaluación crediticia',
   aplica:c=>!['no_aplica','no_iniciada'].includes(VT.revisionDocumental(c).estado),
   deps:c=>VT.revisionDocumental(c).estado==='aprobada'?[]:[F('Todos los archivos aprobados','CREDITO')]});
 
@@ -616,7 +616,7 @@ VT.descargar = async (id, tipo, a, v) => { if (!st) throw new Error('El almacena
 const plant = {
   TAREA: (c, t, url) => ({asunto: '[Llévatelo] Tienes una tarea: ' + t.nombre + ' - ' + c.id, cuerpo: 'Hay una tarea pendiente para ' + (VT.ROLES[t.rol] || t.rol) + ' en el expediente ' + c.id + ' (' + VT.ESTADOS[VT.estadoGeneral(c)] + ').\n\nTarea: ' + t.nombre + '\n\nIngresa para completarla: ' + url}),
   CLIENTE_SOLICITUD_EN_CREDITO: (c, t, url) => ({asunto: '[Llévatelo] Recibimos tu solicitud completa - ' + c.id, cuerpo: '¡Hola! Recibimos tu solicitud y los recaudos. Tu identidad ya fue verificada y el equipo de Crédito revisará la validez de tus documentos antes de la evaluación crediticia.\n\nEsto no significa que el financiamiento esté aprobado. Te avisaremos cuando tengamos novedades o necesitemos información adicional.\n\nConsulta el estado de tu solicitud:\n' + url}),
-  CREDITO_NUEVA_SOLICITUD: (c, t, url) => ({asunto: '[Llévatelo] Nueva solicitud para evaluar - ' + c.id, cuerpo: 'Se encuentra lista la solicitud de ' + ((c.exp.org || {}).nombre || 'un aliado') + '. Ingresa al expediente para revisar cada archivo. La evaluación de Acredita solo podrá comenzar cuando todos los recaudos estén aprobados.\n\n' + url}),
+  CREDITO_NUEVA_SOLICITUD: (c, t, url) => ({asunto: '[Llévatelo] Nueva solicitud para evaluar - ' + c.id, cuerpo: 'Se encuentra lista la solicitud de ' + ((c.exp.org || {}).nombre || 'un aliado') + '. Ingresa al expediente para revisar cada archivo. La evaluación crediticia solo podrá comenzar cuando todos los recaudos estén aprobados.\n\n' + url}),
   ALIADO_RESULTADO_CREDITO: (c, t, url) => { const k = credito(c); return {asunto: '[Llévatelo] Resultado de solicitud - ' + c.id, cuerpo: 'Estado: ' + ({APROBADO: 'Aprobada', APROBADO_COND: 'Aprobada con condiciones', RECHAZADO: 'Rechazada', OBSERVADO: 'Se solicita más documentación'}[k.estado] || k.estado) + '. ' + (VT.APROBADOS.includes(k.estado) ? 'Monto aprobado ' + money(k.monto, k.moneda) + ', plazo ' + VT.plazoTxt(k.plazo) + '. ' + (k.condiciones ? 'Condiciones: ' + k.condiciones + '. ' : '') + 'Administración cotiza ahora los seguros para emitir la tabla oficial. ' : k.motivo || '') + '\n\nRevisa el detalle en la plataforma.\n\n' + url}; },
   TABLA_DISPONIBLE: (c, t, url) => ({asunto: '[Llévatelo] Tabla oficial disponible - ' + c.id, cuerpo: 'Administración cargó los seguros definitivos y la tabla de amortización oficial ya está disponible. Revísala con el cliente y confírmala en la plataforma; después recibe la inicial y confirma que la recibiste.\n\n' + url}),
   ADMIN_SEGUROS: (c, t, url) => ({asunto: '[Llévatelo] Inicial confirmada: pagar los seguros - ' + c.id, cuerpo: 'El concesionario confirmó la inicial. Paga ya los seguros para que la aseguradora emita la póliza y haga el videoperitaje, y carga las pólizas en la plataforma.\n\n' + url}),
