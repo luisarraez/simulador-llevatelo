@@ -573,10 +573,14 @@ const plant = {
   TRACKER_ORDEN_GPS: (c, t, url) => ({asunto: '[Llévatelo] Solicitud de instalación GPS - ' + c.id, cuerpo: 'Solicitud de instalación de GPS. Vehículo, años de servicio, ubicación y contacto en el enlace seguro (incluye el certificado de origen si es 0 km):\n\n' + url + '\n\nPor ese enlace puedes proponer la fecha de instalación.'}),
   CLIENTE_BIOMETRIA: (c, t, url) => ({asunto: '[Llévatelo] Verifica tu identidad para seguir con tu solicitud - ' + c.id, cuerpo: 'Para seguir con tu solicitud de financiamiento necesitamos verificar tu identidad: ten a mano tu documento y tu teléfono para la selfie y la confirmación por SMS.\n\nEntra aquí y pulsa «Verificar mi identidad»:\n' + url}),
   CLIENTE_APROBACION_FINAL: (c, t, url) => ({asunto: '[Llévatelo] Tu crédito fue aprobado: revisa y da tu aprobación final - ' + c.id, cuerpo: 'Tu crédito con Llévatelo fue aprobado y ya está la tabla definitiva con la cuota, el plazo y la inicial.\n\nRevísala y da tu aprobación final para seguir con el trámite para la firma:\n' + url + '\n\nSi algo no te cuadra, puedes indicarlo en el mismo lugar y tu concesionario te contactará.'}),
+  CLIENTE_DECLARACIONES: (c, t, url) => ({asunto: '[Llévatelo] Completa tus declaraciones para seguir con tu solicitud - ' + c.id, cuerpo: 'Para seguir con tu solicitud de financiamiento, ingresa a tu expediente y completa las declaraciones pendientes.\n\n' + url}),
   CLIENTE_INVITACION: (c, t, url) => { const a = c.exp.acceso || {}, org = (c.exp.org || {}).nombre || 'Tu concesionario';
-    const como = a.estado === 'CREADO' ? 'Entra con tu correo y, como clave, tu número de cédula (solo los números). Al entrar te pediremos crear una clave nueva y personal.'
-      : 'Entra con tu correo y tu clave de Llévatelo. Si no la recuerdas, usa «¿Olvidaste tu clave?» en la misma página.';
-    return {asunto: '[Llévatelo] Tu solicitud de financiamiento ya está en marcha - ' + c.id, cuerpo: 'Hola. ' + org + ' adelantó tu solicitud de financiamiento con Llévatelo: ya cargó tus datos y documentos.\n\n' + como + '\n\n' + url + '\n\nAllí ves todo lo que se ha cargado, completas lo que falte y sigues cada paso de tu proceso.'}; }
+    const como = a.estado === 'CREADO' ? 'Ingresa con tu correo y, como clave inicial, tu número de cédula (solo los números). Al entrar te pediremos crear una clave nueva y personal.'
+      : 'Ingresa con tu correo y tu clave de Llévatelo. Si no la recuerdas, usa «¿Olvidaste tu clave?» en la misma página.';
+    const pendiente = !identidad(c);
+    const accion = pendiente ? 'Para continuar con el proceso, necesitamos que verifiques tu identidad. Ten a mano tu documento de identidad y tu teléfono.' : 'Para continuar, completa la información y las declaraciones pendientes.';
+    return {asunto: '[Llévatelo] Tu solicitud está en marcha' + (pendiente ? ': verifica tu identidad para continuar' : ': completa tu registro') + ' - ' + c.id,
+      cuerpo: '¡Hola! ' + org + ' registró tu solicitud de financiamiento con Llévatelo. Ya está en marcha.\n\n' + accion + '\n\n' + como + '\n\n' + (pendiente ? 'Entra a tu solicitud y pulsa «Verificar mi identidad»:' : 'Entra a tu solicitud:') + '\n' + url + '\n\nLuego podrás completar lo que falte, firmar tus declaraciones y consultar el estado de tu solicitud.'}; }
 };
 VT.PLANTILLAS = plant;
 const destinatarios = (c, rol) => { const cf = config(c);
@@ -658,8 +662,15 @@ VT.sincronizar = async id => {
     /* tareas que acaban de habilitarse → avisos (una vez por ciclo) */
     const ciclos = Object.assign({}, (c2.exp.resumen || {}).ciclos || {});
     const nuevas = Object.values(VT.evaluar(c2)).filter(x => VT.ABIERTA(x.estado) && !(prev[x.code] && VT.ABIERTA(prev[x.code].e) && prev[x.code].r === x.rol) && x.rol !== 'SISTEMA');
+    // B01B y B04 nacen juntas cuando se completa el registro mínimo. Un solo correo inicial,
+    // con ID fijo aunque dos sesiones sincronicen a la vez; los avisos de reapertura siguen separados.
+    const inicioCliente = ['B01B', 'B04'];
+    const primerAviso = nuevas.some(x => inicioCliente.includes(x.code)) &&
+      inicioCliente.every(code => !ciclos[code] && !(prev[code] && VT.ABIERTA(prev[code].e)));
+    if (primerAviso) await VT.avisar(c2, 'CLIENTE_INVITACION', 'CLIENTE', 'CLIENTE_INICIO_1');
     for (const x of nuevas) { ciclos[x.code] = (ciclos[x.code] || 0) + 1;
-      const pl = x.code === 'B08' ? 'CREDITO_NUEVA_SOLICITUD' : x.code === 'C06' ? 'TABLA_DISPONIBLE' : x.code === 'E02' ? 'ADMIN_SEGUROS' : x.code === 'B04' ? 'CLIENTE_INVITACION' : x.code === 'C06C' ? 'CLIENTE_APROBACION_FINAL' : x.code === 'B01B' ? 'CLIENTE_BIOMETRIA' : 'TAREA';
+      if (primerAviso && inicioCliente.includes(x.code)) continue;
+      const pl = x.code === 'B08' ? 'CREDITO_NUEVA_SOLICITUD' : x.code === 'C06' ? 'TABLA_DISPONIBLE' : x.code === 'E02' ? 'ADMIN_SEGUROS' : x.code === 'B04' ? 'CLIENTE_DECLARACIONES' : x.code === 'C06C' ? 'CLIENTE_APROBACION_FINAL' : x.code === 'B01B' ? 'CLIENTE_BIOMETRIA' : 'TAREA';
       if (x.externo && x.rol !== x.revisor) continue; /* a los proveedores les llega la orden con su enlace */
       if (x.code.startsWith('B03.') && prev[x.code]) { /* reapertura por observación: avisar */ }
       else if (x.code.startsWith('B03.')) continue; /* los recaudos iniciales no generan un correo por documento */
