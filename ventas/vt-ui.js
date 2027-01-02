@@ -317,7 +317,7 @@ function avisoRevision(c){
   const r=VT.revisionDocumental(c), label=VT.etiquetaRevision(r);
   if(!label)return '';
   return nota('<b>'+esc(label)+'</b> · '+r.aprobados+' de '+r.total+' archivos aprobados.'+
-    (r.rechazados?' Revisa los motivos y sustituye los archivos rechazados en Documentos.':r.estado==='aprobada'?' La solicitud está lista para la evaluación de Acredita.':' Crédito está revisando los recaudos.'),r.rechazados?'warn':r.estado==='aprobada'?'ok':'');
+    (r.rechazados?' Revisa los motivos y sustituye los archivos rechazados en Documentos.':r.estado==='aprobada'?' La documentación fue aprobada. Crédito continuará con el análisis de la solicitud.':' Crédito está revisando los recaudos.'),r.rechazados?'warn':r.estado==='aprobada'?'ok':'');
 }
 function puedeSubir(d) { if (S.modo === 'cliente') return (d.vis || []).includes('CLIENTE') && ['comprador', 'fiador'].includes(d.grupo) && !(S.c && VT.dec(S.c, 'envio') && VT.docEstado(S.c, d.tipo) !== 'OBSERVADO');
   if (S.modo === 'aliado' && S.c && VT.esRecaudoInicial(d) && VT.enviado(S.c) && (S.c.docs[d.tipo]?.versiones||[]).length && !VT.aprobado(S.c)) return false;
@@ -415,7 +415,7 @@ function expSolicitudAliado(c,Rr){
   const secs=VT.secciones(c), ok=secs.filter(x=>x.ok).length, env=VT.enviado(c)&&VT.dec(c,'envio'), rev=VT.revisionDocumental(c), b7=Rr.B07;
   const progress=(n,total,label)=>`<div class="vtux-progress"><div><span>${label}</span><b>${n} de ${total}</b></div><progress value="${n}" max="${Math.max(total,1)}" aria-label="${label}"></progress></div>`;
   const status=env?(VT.etiquetaRevision(rev)||'Solicitud enviada a evaluación'):ok===secs.length?'Datos y recaudos cargados':'Solicitud en preparación';
-  const next=env?(rev.rechazados?'Sustituye los archivos rechazados.':rev.estado==='aprobada'?'La solicitud está lista para la evaluación de Acredita.':rev.estado==='pendiente'?'Crédito está revisando la documentación.':'Consulta el proceso del cliente para ver el siguiente paso.'):b7?.faltan?.length?'Completa los controles pendientes para enviar a revisión.':'La solicitud se enviará automáticamente a Crédito cuando se confirmen todos los controles.';
+  const next=env?(rev.rechazados?'Sustituye los archivos rechazados.':rev.estado==='aprobada'?'La documentación fue aprobada. Crédito continuará con el análisis de la solicitud.':rev.estado==='pendiente'?'Crédito está revisando la documentación.':'Consulta el proceso del cliente para ver el siguiente paso.'):b7?.faltan?.length?'Completa los controles pendientes para enviar a revisión.':'La solicitud se enviará automáticamente a Crédito cuando se confirmen todos los controles.';
   const overview=`<section class="vtux-overview"><div class="vtux-overview-main"><span class="vtux-eyebrow">Estado de la solicitud</span><h3>${esc(status)}</h3><p>${esc(next)}</p>${env?`<small>Enviada el ${esc(fh(env.en))}</small>`:''}</div><div class="vtux-metrics">${progress(ok,secs.length,'Secciones completas')}${env&&rev.total?progress(rev.aprobados,rev.total,'Archivos aprobados por Crédito'):''}</div></section>`;
   const control=x=>x.id==='financiamiento'?(x.dep?'':finBtn(c)):SEC_EDIT.includes(x.id)&&puedeSol(c)?`<button class="vtb o sm" data-vtsol="${x.id}">${x.ok?'Editar':'Completar'}</button>`:'';
   const section=(x,solo=false)=>`<section class="vtux-section" data-sec="${esc(x.id)}"><header><${solo?'h3':'h4'}>${esc(x.t)}</${solo?'h3':'h4'}><div class="vtux-actions">${!x.ok?chip('PENDIENTE','Pendiente'):''}${control(x)}</div></header>
