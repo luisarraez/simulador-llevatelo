@@ -172,6 +172,10 @@ VT.docEstado = (c, tipo) => {
    Las decisiones se vinculan a cada objeto inmutable de Storage, no a un nombre. */
 VT.esRecaudoInicial = d => !!d && ['comprador','fiador','tercero'].includes(d.grupo);
 VT.archivoClave = a => JSON.stringify([a.path||'', a.sha256||'', a.nombre||'', a.bytes||0, a.tipo||'']);
+// Firestore no garantiza el orden de las claves de los mapas entre lecturas.
+const ordenarMapaDocumento = x => Array.isArray(x) ? x.map(ordenarMapaDocumento) :
+  x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map(k=>[k,ordenarMapaDocumento(x[k])])) : x;
+VT.mismasVersionesDocumentales = (a,b) => JSON.stringify(ordenarMapaDocumento(a||[])) === JSON.stringify(ordenarMapaDocumento(b||[]));
 VT.archivosRevision = (c,t) => {
   const vs=c.docs?.[t]?.versiones,v=Array.isArray(vs)?vs.at(-1):null, r=c.d?.revisionDocumental?.docs?.[t]||[];
   if(!Array.isArray(v?.archivos))return [];
@@ -586,7 +590,7 @@ VT.subirDoc = async (id, tipo, files, extra, reemplazo) => {
   const meta = VT.DOC[tipo] || {};
   await db.runTransaction(async tx=>{
     const actual=(await tx.get(ref)).data();
-    if(JSON.stringify(actual?.versiones||[])!==JSON.stringify(prev?.versiones||[]))throw new Error('El expediente cambió mientras se cargaba. Actualiza e inténtalo de nuevo.');
+    if(!VT.mismasVersionesDocumentales(actual?.versiones,prev?.versiones))throw new Error('El expediente cambió mientras se cargaba. Actualiza e inténtalo de nuevo.');
     tx.set(ref,{tipo, parte: meta.parte || '', versiones: ((prev && prev.versiones) || []).concat([ver]), vigente: v, estado: meta.rev ? 'CARGADO' : 'VALIDADO', obs: '', validadoPor: meta.rev ? '' : 'automático (basta el soporte)', validadoEn: meta.rev ? '' : nowIso(), vis: meta.vis || []}, {merge: true});
   });
   await VT.evento(id, prev ? 'DOCUMENTO_SUSTITUIDO' : 'DOCUMENTO_CARGADO', (meta.nombre || tipo) + ' · versión ' + v + ' · ' + arch.map(a => a.nombre).join(', '), 'docs/' + tipo);
@@ -724,6 +728,7 @@ VT.sincronizar = async id => {
       if (primerAviso && inicioCliente.includes(x.code)) continue;
       // El ingreso automático y sus dos correos se registran en la misma transacción del servidor.
       if (['B08','B07D'].includes(x.code) && dec(c2,'envio')?.auto === true) continue;
+      if (x.code === 'B07D' && prev[x.code]) continue; /* una corrección recibida solo reactiva la tarea: sin correo */
       const pl = x.code === 'B08' ? 'CREDITO_NUEVA_SOLICITUD' : x.code === 'C06' ? 'TABLA_DISPONIBLE' : x.code === 'E02' ? 'ADMIN_SEGUROS' : x.code === 'B04' ? 'CLIENTE_DECLARACIONES' : x.code === 'C06C' ? 'CLIENTE_APROBACION_FINAL' : x.code === 'B01B' ? 'CLIENTE_BIOMETRIA' : 'TAREA';
       if (x.externo && x.rol !== x.revisor) continue; /* a los proveedores les llega la orden con su enlace */
       if (x.code.startsWith('B03.') && prev[x.code]) { /* reapertura por observación: avisar */ }
