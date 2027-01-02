@@ -34,3 +34,18 @@ const out=recalcularSeguros(input);assert.equal(out.estado,'CALCULADO');assert.e
 assert.equal(recalcularSeguros({...input,identidadesVerificadas:false}).estado,'REVISION');assert.equal(recalcularSeguros({...input,capacidadMensual:320}).estado,'REVISION');
 assert.equal(recalcularSeguros({...input,rows:rows.slice(0,2)}).estado,'REVISION');
 console.log('Pruebas de título, seguro y tabla: OK');
+
+const mapfrePages=[
+ 'MAPFRE LA SEGURIDAD\nPOLIZA CAPITAL MUERTE\n000000000001 9.000,00\nFRECUENCIA DE PAGO VENCIMIENTO POLIZA TIPO DE MONEDA\nANUAL PRORROGABLE USD',
+ 'POLIZA SUMA ASEGURADA MUERTE\n000000000001 9.000,00\nPRIMAS ANUALES\nPRIMA 101,20\nTOTAL PRIMA 101,20',
+ 'RECIBO DE PAGO 0000001 01/01/2026\nDE PRIMA\nN° POLIZA MONEDA TOMADOR\n000000000001 USD FICTICIO\nNOTA: SI PAGA EL RECIBO EN DIVISA CONVERTIBLE, DEBE ADICIONAR EL 3% POR IGTF\nVIDA RIESGOS PRIMA 101,20\nFIRMA AUTORIZADA MONTO NETO A PAGAR 101,20\nCONTROL PAGO\nVIDA RIESGOS PRIMA 30,36\nFIRMA AUTORIZADA MONTO NETO A PAGAR 101,20'
+];
+const mapfre=pagoDivisa=>extraerPrima({tipo:'vida',pages:mapfrePages,pagoDivisa});
+assert.equal(mapfre(undefined).estado,'REVISION');
+assert.equal(mapfre(undefined).primaBase,101.2);
+assert.equal(mapfre(false).importe,101.2);
+assert.equal(mapfre(true).importe,104.24);
+assert.equal(mapfre(true).igtfAplicado,3.04);
+assert.equal(extraerPrima({tipo:'vida',pages:mapfrePages.map((p,i)=>i===2?p.replace('000000000001','000000000002'):p),pagoDivisa:true}).estado,'REVISION');
+assert.equal(extraerPrima({tipo:'vida',pages:mapfrePages.map((p,i)=>i===1?p.replace('TOTAL PRIMA 101,20','TOTAL PRIMA 102,20'):p),pagoDivisa:true}).estado,'REVISION');
+console.log('Pruebas de póliza anual con IGTF condicional: OK');
