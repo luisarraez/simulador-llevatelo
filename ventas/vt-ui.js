@@ -300,6 +300,12 @@ function archivosRevisionHtml(c,t,cur){
   if(!cur)return '';
   const r=VT.revisionDocumental(c), activos=['pendiente','correccion','aprobada'].includes(r.estado)&&VT.esRecaudoInicial(VT.DOC[t]);
   const rev=activos?VT.archivosRevision(c,t):[];
+  if(S.modo==='aliado')return `<ul class="vtux-files" aria-label="Archivos cargados">${cur.archivos.map((a,i)=>{
+    const x=rev[i], estado=x?.estado, label={aprobado:'Aprobado por Crédito',rechazado:'Rechazado por Crédito',pendiente:'Por revisar'}[estado];
+    return `<li class="vtux-file${estado==='rechazado'?' rejected':''}"><button type="button" class="vtux-download" data-vtdl="${esc(t)}" data-vti="${i}" title="Descargar archivo">${ico.dl}<span>${esc(a.nombre)}</span></button>${label?chip(estado==='aprobado'?'VALIDADO':estado==='rechazado'?'OBSERVADO':'CARGADO',label):''}
+      ${x?.nota?'<div class="vtux-reason"><b>Motivo del rechazo</b><span>'+esc(x.nota)+'</span></div>':''}
+      ${estado==='rechazado'&&!VT.dec(c,'cancel')?`<button type="button" class="vtb o sm vtux-replace" data-vtreplace="${esc(t)}" data-vti="${i}">${ico.up}Sustituir archivo</button>`:''}</li>`;
+  }).join('')}</ul>`;
   return `<span class="vtfiles">${cur.archivos.map((a,i)=>{
     const x=rev[i];
     return `<span style="display:block;margin:4px 0"><button type="button" class="vtlink" data-vtdl="${esc(t)}" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>${x?' '+chip(x.estado==='aprobado'?'VALIDADO':x.estado==='rechazado'?'OBSERVADO':'CARGADO',({aprobado:'Aprobado por Crédito',rechazado:'Rechazado por Crédito',pendiente:'Por revisar'})[x.estado]):''}
@@ -328,6 +334,7 @@ function expDocs(c) {
     const e=activa&&archivos.length?(archivos.some(a=>a.estado==='rechazado')?'OBSERVADO':archivos.every(a=>a.estado==='aprobado')?'VALIDADO':'CARGADO'):e0;
     const ver = S.modo === 'interno' || (d.vis || []).includes(S.modo === 'aliado' ? 'ALIADO' : 'CLIENTE');
     const rev = !activa && S.modo === 'interno' && e === 'CARGADO' && d.rev && (S.actor.super || misRoles().includes(d.rev));
+    if(S.modo==='aliado')return filaDocAliado(c,d,{x,cur,e,archivos,ver,vs,detalle:true,subir:puedeSubir(d)&&!VT.dec(c,'cancel')});
     return `<li><div class="vtrm"><b>${esc(d.nombre)}</b><small>Lo solicita: ${esc(d.solicita)}${d.rev ? ' · valida ' + esc(R[d.rev] || d.rev) : ''}${d.vence ? ' · debe estar vigente' : ''}${d.periodo ? ' · últimos 3 meses' : ''}</small>
       ${x.obs && e === 'OBSERVADO' ? `<small class="vtwhy">Corregir: ${esc(x.obs)}</small>` : ''}
       ${cur && ver ? archivosRevisionHtml(c,d.tipo,cur)+`<small class="vtmut">v${cur.v} · ${esc(fh(cur.en))}${vs.length > 1 ? ` · <button class="vtlink" data-vtvers="${esc(d.tipo)}">${vs.length} versiones</button>` : ''}</small>` : ''}</div>
@@ -335,7 +342,7 @@ function expDocs(c) {
   let h = Object.entries(porParte).map(([p, ds]) => `<section class="vtsec"><h3>${esc(VT.PARTES[p] || p)}</h3><ul class="vttl vtdocs">${ds.map(fila).join('')}</ul></section>`).join('');
   if (proc.length) h += `<section class="vtsec"><h3>Documentos del proceso</h3><ul class="vttl vtdocs">${proc.map(fila).join('')}</ul></section>`;
   if (!VT.conVeh(c)) h += nota('Cuando se vincule el vehículo aparecerán los documentos del vehículo y del vendedor.');
-  return avisoRevision(c)+h;
+  return S.modo==='aliado'?'<div class="vtux-docs">'+avisoRevision(c)+h+'</div>':avisoRevision(c)+h;
 }
 /* ---------- solicitud de crédito (lo mismo que el cliente completa en la plataforma de Llévatelo) ---------- */
 const SIN = v => v === true ? 'Sí' : v === false ? 'No' : '';
@@ -345,8 +352,20 @@ const puedeSol = c => !VT.dec(c, 'cancel') && (S.modo !== 'cliente' || !VT.dec(c
 function docMini(c, t) { const d = VT.DOC[t], x = c.docs[t] || {}, cur = (x.versiones || []).slice(-1)[0];
   const rr = VT.revisionDocumental(c), a = VT.esRecaudoInicial(d) && ['pendiente','correccion','aprobada'].includes(rr.estado) ? VT.archivosRevision(c,t) : [];
   const e = a.length ? (a.some(x=>x.estado==='rechazado')?'OBSERVADO':a.every(x=>x.estado==='aprobado')?'VALIDADO':'CARGADO') : VT.docEstado(c,t);
+  if(S.modo==='aliado')return filaDocAliado(c,d,{x,cur,e,archivos:a,ver:true,subir:puedeSubir(d)&&(puedeSol(c)||e==='OBSERVADO')});
   return `<li><div class="vtrm"><b>${esc(d.nombre)}</b><small>${d.vence ? 'Vigente y legible · ' : ''}${d.periodo ? 'Últimos 3 meses, puedes subir varios archivos · ' : ''}PDF o imagen, máximo ${VT.MAX_MB} MB</small>${x.obs && e === 'OBSERVADO' ? `<small class="vtwhy">Corregir: ${esc(x.obs)}</small>` : ''}
     ${archivosRevisionHtml(c,t,cur)}</div>${chip(e)}<span class="vtacts">${puedeSubir(d) && puedeSol(c) || (puedeSubir(d) && e === 'OBSERVADO') ? `<button class="vtb o sm" data-vtup="${esc(t)}">${ico.up}${cur ? 'Sustituir' : 'Cargar'}</button>` : ''}</span></li>`; }
+/* Aliados: una fila por recaudo, con el estado individual de cada archivo.
+   Los permisos y los controles proceden de los mismos predicados del flujo. */
+function filaDocAliado(c,d,{x,cur,e,archivos,ver,vs=[],detalle=false,subir=false}){
+  const formato=[d.vence?'Vigente y legible':'',d.periodo?'Últimos 3 meses · varios archivos':'',`PDF o imagen · máx. ${VT.MAX_MB} MB`].filter(Boolean).join(' · ');
+  const meta=detalle?`Lo solicita: ${esc(d.solicita)}${d.rev?' · valida '+esc(R[d.rev]||d.rev):''}${d.vence?' · debe estar vigente':''}${d.periodo?' · últimos 3 meses':''}`:(!cur||subir)?esc(formato):'';
+  const accion=subir?`<button class="vtb o sm" data-vtup="${esc(d.tipo)}">${ico.up}${cur?'Sustituir':'Cargar archivo'}</button>`:'';
+  return `<li class="vtux-doc"><div class="vtux-doc-head"><div><b>${esc(d.nombre)}</b>${meta?`<small>${meta}</small>`:''}</div><div class="vtux-actions">${(!ver||!cur||!archivos.length)?chip(e):''}${accion}</div></div>
+    ${x.obs&&e==='OBSERVADO'?`<div class="vtux-reason"><b>Corregir</b><span>${esc(x.obs)}</span></div>`:''}
+    ${cur&&ver?archivosRevisionHtml(c,d.tipo,cur):''}
+    ${detalle&&cur&&ver?`<small class="vtux-version">Versión ${esc(cur.v)} · ${esc(fh(cur.en))}${vs.length>1?` · <button class="vtlink" data-vtvers="${esc(d.tipo)}">Ver ${vs.length} versiones</button>`:''}</small>`:''}</li>`;
+}
 const dlS = arr => { const xs = arr.filter(x => x[1] != null && x[1] !== ''); return xs.length ? `<dl class="vtdl">${xs.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''; };
 function solDatos(c, id) { const p = c.exp.comprador || {}, r = p.ref || {}, f = c.exp.fiador || {}, cap = VT.capacidad(p);
   if (id === 'basicos') return dlS([['Nombre y apellido', [p.nombres, p.apellidos].filter(Boolean).join(' ')], ['Documento', p.cedula ? (p.tipoDoc || 'V') + '-' + String(p.cedula).replace(/^[VEP]-?/i, '') : ''], ['Fecha de nacimiento', dmy(p.nacimiento) + (VT.edad(p.nacimiento) != null ? ' · ' + VT.edad(p.nacimiento) + ' años' : '')], ['Correo', p.email], ['Teléfono', p.telefono], ['Ciudad', p.ciudad], ['Empresa donde trabaja', p.empresa], ['Ingreso mensual', p.ingreso ? money(p.ingreso) : ''], ['Egresos mensuales', p.egreso ? money(p.egreso) : ''], ['Capacidad de pago estimada', cap != null ? money(cap) + ' al mes' : '']])
@@ -372,6 +391,7 @@ const finBtn = c => S.modo === 'aliado' && puedeSol(c) && !VT.dec(c, 'envio') &&
 const SEC_EDIT = ['basicos', 'ingreso', 'rif', 'civil', 'dependientes', 'referencia', 'fiador'];
 function expSolicitud(c, Rr) { const e = c.exp;
   if (e.tipo === 'juridica') return `<section class="vtscard${VT.finOk(c) ? ' ok' : ''}"><header><span class="vtsn">${VT.finOk(c) ? ico.ok : '1'}</span><h3>Financiamiento solicitado</h3>${chip(VT.finOk(c) ? 'COMPLETADA' : 'PENDIENTE', VT.finOk(c) ? 'Completa' : 'Pendiente')}${finBtn(c)}</header>${finDatos(c)}</section>` + nota('Para persona jurídica la solicitud se arma con los datos del comprador y los recaudos de la pestaña Documentos.') + cardBio(c) + expDocs(c);
+  if (S.modo === 'aliado') return expSolicitudAliado(c,Rr);
   const secs = VT.secciones(c), ok = secs.filter(x => x.ok).length, env = VT.enviado(c) && VT.dec(c, 'envio'), kyc = VT.dec(c, 'kyc') || {};
   let h = '';
   if (S.modo === 'cliente') h += nota(`<b>${esc((e.org || {}).nombre || 'Tu concesionario')}</b> adelantó tu solicitud de crédito. Aquí ves todo lo que se cargó${env ? '. Ya está en evaluación: si Llévatelo te pide corregir algo, lo verás marcado aquí.' : ' y puedes completar lo que falte.'}`);
@@ -389,6 +409,31 @@ function expSolicitud(c, Rr) { const e = c.exp;
   else if (b7 && b7.faltan && b7.faltan.length && S.modo !== 'cliente') h += `<section class="vtsec"><h3>Para enviar a revisión falta</h3><ul class="vtchk">${b7.faltan.map(f => `<li><i></i><span>${esc(f.t)}</span><small>${esc(R[f.r] || f.r)}</small></li>`).join('')}</ul></section>`;
   else if (S.modo === 'cliente') h += nota('Cuando todo esté completo y la identidad esté verificada, tu solicitud pasa automáticamente a evaluación.');
   return h; }
+/* Expediente de Aliados: resumen operativo y grupos de información.
+   Secciones y acciones usan las mismas validaciones, requisitos y controladores. */
+function expSolicitudAliado(c,Rr){
+  const secs=VT.secciones(c), ok=secs.filter(x=>x.ok).length, env=VT.enviado(c)&&VT.dec(c,'envio'), rev=VT.revisionDocumental(c), b7=Rr.B07;
+  const progress=(n,total,label)=>`<div class="vtux-progress"><div><span>${label}</span><b>${n} de ${total}</b></div><progress value="${n}" max="${Math.max(total,1)}" aria-label="${label}"></progress></div>`;
+  const status=env?(VT.etiquetaRevision(rev)||'Solicitud enviada a evaluación'):ok===secs.length?'Datos y recaudos cargados':'Solicitud en preparación';
+  const next=env?(rev.rechazados?'Sustituye los archivos rechazados.':rev.estado==='aprobada'?'La solicitud está lista para la evaluación de Acredita.':rev.estado==='pendiente'?'Crédito está revisando la documentación.':'Consulta el proceso del cliente para ver el siguiente paso.'):b7?.faltan?.length?'Completa los controles pendientes para enviar a revisión.':'La solicitud se enviará automáticamente a Crédito cuando se confirmen todos los controles.';
+  const overview=`<section class="vtux-overview"><div class="vtux-overview-main"><span class="vtux-eyebrow">Estado de la solicitud</span><h3>${esc(status)}</h3><p>${esc(next)}</p>${env?`<small>Enviada el ${esc(fh(env.en))}</small>`:''}</div><div class="vtux-metrics">${progress(ok,secs.length,'Secciones completas')}${env&&rev.total?progress(rev.aprobados,rev.total,'Archivos aprobados por Crédito'):''}</div></section>`;
+  const control=x=>x.id==='financiamiento'?(x.dep?'':finBtn(c)):SEC_EDIT.includes(x.id)&&puedeSol(c)?`<button class="vtb o sm" data-vtsol="${x.id}">${x.ok?'Editar':'Completar'}</button>`:'';
+  const section=(x,solo=false)=>`<section class="vtux-section" data-sec="${esc(x.id)}"><header><${solo?'h3':'h4'}>${esc(x.t)}</${solo?'h3':'h4'}><div class="vtux-actions">${!x.ok?chip('PENDIENTE','Pendiente'):''}${control(x)}</div></header>
+    ${x.dep?`<p class="vtmut">${esc(x.depTxt||'Primero indica el tipo de ingreso.')}</p>`:solDatos(c,x.id)}${x.docs.length?`<ul class="vttl vtdocs">${x.docs.map(t=>docMini(c,t)).join('')}</ul>`:''}</section>`;
+  const groups=[['Financiamiento',['financiamiento']],['Información del cliente',['basicos','identidad','rif','civil','dependientes','referencia']],['Ingresos y capacidad de pago',['ingreso','validacion']],['Recaudos y declaraciones',['conducir','planillas','fiador']]];
+  const grouped=new Set(groups.flatMap(g=>g[1]));
+  const panel=(title,xs)=>xs.length?`<div class="vtux-panel">${xs.length===1?section(xs[0],true):`<h3>${esc(title)}</h3>${xs.map(x=>section(x)).join('')}`}</div>`:'';
+  const soporte=`<div class="vtux-support">${cardBio(c)}${cardAcceso(c)}</div>`;
+  const mostrarSoporte=!VT.bioOk(c)||!c.exp.acceso?.estado;
+  let h=overview;
+  if(!env&&b7?.faltan?.length)h+=`<section class="vtux-panel vtux-pending"><h3>Para enviar a revisión falta</h3><ul class="vtchk">${b7.faltan.map(f=>`<li><i></i><span>${esc(f.t)}</span><small>${esc(R[f.r]||f.r)}</small></li>`).join('')}</ul></section>`;
+  if(mostrarSoporte)h+=soporte;
+  h+=groups.map(([title,ids])=>panel(title,ids.map(id=>secs.find(x=>x.id===id)).filter(Boolean))).join('');
+  h+=panel('Información adicional',secs.filter(x=>!grouped.has(x.id)));
+  const usados=new Set(secs.flatMap(x=>x.docs)), otros=VT.reqs(c,d=>d.grupo==='comprador'&&!usados.has(d.tipo)&&d.tipo!=='CED_COMP');
+  if(otros.length)h+=`<section class="vtux-panel"><section class="vtux-section"><header><h3>Otros recaudos del expediente</h3>${puedeSol(c)?'<button class="vtb o sm" data-vtsol="islr">ISLR</button>':''}</header><p class="vtmut">Los piden Seguros y Legal más adelante; puedes cargarlos desde ya.</p><ul class="vttl vtdocs">${otros.map(d=>docMini(c,d.tipo)).join('')}</ul></section></section>`;
+  return `<div class="vtux-sol">${h}${mostrarSoporte?'':soporte}</div>`;
+}
 function cardAcceso(c) { const a = c.exp.acceso || {}, em = (c.exp.comprador || {}).email || '';
   const url = (VT.config.urlBase || location.origin) + '/cliente/';
   const txt = {CREADO: `El cliente entra en <b>${esc(url)}</b> con su correo y su cédula (solo números) como clave. En su primer ingreso debe crear una clave nueva.${a.cambiada ? ' <b>Ya entró y cambió su clave.</b>' : ''}`,
