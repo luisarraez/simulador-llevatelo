@@ -6,7 +6,7 @@
 const PT = window.PT = {};
 const VT = window.VT;
 const esc = VT.esc, money = VT.money, dmy = VT.dmy, fh = VT.fh, num = VT.num, nowIso = VT.nowIso, norm = VT.norm;
-let S = null, fb = null, db = null, st = null, unsubs = [], fotoCache = {};
+let S = null, fb = null, db = null, st = null, unsubs = [], fotoCache = {}, limpiarSolicitudes = null;
 
 /* ---------- catálogos ---------- */
 PT.MARCAS = ['Toyota', 'Chevrolet', 'Ford', 'Hyundai', 'Kia', 'Mitsubishi', 'Nissan', 'Renault', 'Suzuki', 'Chery', 'JAC', 'GAC', 'Jetour', 'BYD', 'Great Wall', 'Haval', 'Changan', 'Geely', 'DFSK', 'MG', 'Dongfeng', 'BAIC', 'JMC', 'Foton', 'Volkswagen', 'Fiat', 'Peugeot', 'Jeep', 'Dodge', 'RAM', 'Mazda', 'Honda', 'Subaru', 'Mercedes-Benz', 'BMW', 'Audi', 'Lexus', 'Land Rover', 'Otra'];
@@ -80,6 +80,7 @@ PT.montar = o => {
   pintar();
 };
 PT.desmontar = () => { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = [];
+  if (limpiarSolicitudes) limpiarSolicitudes();
   devolverVistas(); if (window.VTUI) VTUI.desmontar(); S = null; document.body.classList.remove('pt-on', 'pt-menu'); const el = document.getElementById('pt'); if (el) el.remove(); window.removeEventListener('popstate', onPop); };
 const SECS = ['panel', 'solicitudes', 'flota', 'balance', 'calculadora', 'propuestas', 'perfil', 'equipo', 'notif'];
 function secInicial() { const h = location.hash.replace('#', ''); if (new URLSearchParams(location.search).get('exp')) return 'solicitudes'; return SECS.includes(h.split('/')[0]) ? h.split('/')[0] : 'panel'; }
@@ -125,19 +126,49 @@ function devolverVistas(actual = null) {
     if (v && v !== actual && !home.contains(v)) { v.hidden = true; home.appendChild(v); }
   }
 }
+// Una suscripción rechazada termina en Firebase. Un remonte vuelve a consultar
+// con la MISMA sesión y alcance; no cambia permisos ni muestra datos de caché.
+function montarSolicitudes(el, opciones) {
+  if (limpiarSolicitudes) limpiarSolicitudes();
+  const sesion = S;
+  let viva = true, intento = 0, espera = null, observador;
+  const vigente = () => viva && S === sesion && S.sec === 'solicitudes' && el.isConnected;
+  function mostrarError() {
+    if (!vigente() || espera !== null || el.querySelector('[data-pt-reintentar]')) return;
+    VTUI.desmontar();
+    if (intento === 0) {
+      intento++;
+      el.innerHTML = '<div class="vtload" role="status">Reconectando las solicitudes…</div>';
+      espera = setTimeout(() => { espera = null; arrancar(); }, 1200);
+      return;
+    }
+    el.innerHTML = '<div class="vtempty" role="alert"><b>No se pudieron cargar las solicitudes</b><p>No fue posible consultar la bandeja. Reintenta; si el problema continúa, solicita que revisen el acceso de tu cuenta.</p><button type="button" class="pt-btn sec" data-pt-reintentar>Reintentar</button></div>';
+    el.querySelector('[data-pt-reintentar]').addEventListener('click', () => { if (vigente()) { intento = 0; arrancar(); } }, {once:true});
+  }
+  function arrancar() {
+    if (!vigente()) return;
+    Promise.resolve(VTUI.montar(el, opciones)).catch(mostrarError);
+  }
+  observador = new MutationObserver(() => {
+    if (vigente() && el.querySelector('.vtempty > b')?.textContent === 'Ventas no está disponible') mostrarError();
+  });
+  observador.observe(el, {childList:true,subtree:true});
+  limpiarSolicitudes = () => { viva = false; if (espera !== null) clearTimeout(espera); observador.disconnect(); limpiarSolicitudes = null; };
+  arrancar();
+}
 function pintar() {
   if (!S) return; pintarSide();
   const m = document.getElementById('ptmain'); if (!m) return;
   /* la calculadora y las propuestas son vistas existentes de la página: se mueven aquí */
   const v = S.sec === 'calculadora' ? document.getElementById('v-sim') : S.sec === 'propuestas' ? document.getElementById('v-mis') : null;
   devolverVistas(v);
-  if (S.sec !== 'solicitudes' && window.VTUI && m.querySelector('#ptvt')) VTUI.desmontar();
+  if (S.sec !== 'solicitudes' && window.VTUI && m.querySelector('#ptvt')) { if (limpiarSolicitudes) limpiarSolicitudes(); VTUI.desmontar(); }
   if (v) {
     if (!m.contains(v)) { m.innerHTML = head(S.sec === 'calculadora' ? 'Calculadora' : 'Mis propuestas', S.sec === 'calculadora' ? 'Simula el financiamiento: precio del vehículo, lo que tiene el cliente y el plazo.' : 'Las propuestas que guardaste y en qué estado va cada una.'); m.appendChild(v); }
     S.go && S.go(S.sec === 'calculadora' ? 'v-sim' : 'v-mis'); return;
   }
   if (S.sec === 'solicitudes') { if (!m.querySelector('#ptvt')) { m.innerHTML = head('Solicitudes de financiamiento', 'Registra a tus clientes, carga sus recaudos y sigue cada solicitud hasta la entrega. El equipo de Llévatelo las recibe al instante.', `<button class="pt-btn" data-ptnuevasol>${I('plus')}Nueva solicitud</button>`) + '<div class="pt-card"><div id="ptvt"></div></div>';
-      VTUI.montar(document.getElementById('ptvt'), {modo: 'aliado', firebase: fb, vista: 'exps', vistas: ['tareas', 'exps'], actor: {tipo: 'aliado', uid: S.uid, yo: S.yo, asesor: S.asesor, miNombre: S.miNombre || S.dealer.contacto || '', email: S.email, nombre: S.miNombre || S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.orgEmail}}}); }
+      montarSolicitudes(document.getElementById('ptvt'), {modo: 'aliado', firebase: fb, vista: 'exps', vistas: ['tareas', 'exps'], actor: {tipo: 'aliado', uid: S.uid, yo: S.yo, asesor: S.asesor, miNombre: S.miNombre || S.dealer.contacto || '', email: S.email, nombre: S.miNombre || S.dealer.contacto || S.dealer.nombre || '', roles: ['ALIADO'], org: {nombre: S.dealer.nombre, email: S.orgEmail}}}); }
     return; }
   const a = document.activeElement, aid = a && a.id, pos = a && a.selectionStart;
   m.innerHTML = S.sec === 'flota' ? (S.form ? vFormVeh() : vFlota()) : S.sec === 'balance' ? vBalance() : S.sec === 'perfil' ? vPerfil() : S.sec === 'equipo' ? vEquipo() : S.sec === 'notif' ? vNotif() : vPanel();
