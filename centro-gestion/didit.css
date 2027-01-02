@@ -73,3 +73,17 @@
 .credit .crchecks{padding:0;list-style:none;margin:10px 0}.credit .crchecks li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
 .credit [data-credit-detail]>.krow .kgrid dd{font-size:15px}
 @media(max-width:720px){.credit .crsummary{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.credit .crstat{padding:10px 12px;min-height:72px}.credit .crstat b{font-size:24px}.credit .crtoolbar input{flex-basis:100%;min-width:0}.credit .crswitch{max-width:100%;overflow-x:auto}.credit .crswitch button{white-space:nowrap;padding:7px 9px}.credit .crboard{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}.credit th,.credit td{padding:11px}.equipo-admin{padding:7px 9px;min-height:40px}}
+
+/* Panel de simulación exclusivo de Crédito / superadministración. */
+.credit .cr-eval>p{margin-top:10px}
+.credit .cr-sim{margin-top:18px;border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--soft)}
+.credit .cr-sim .crswitch{margin:14px 0;background:white;width:fit-content;max-width:100%}
+.credit .cr-sim [data-eval-preview]{background:white;border:1px solid var(--line);border-radius:12px;padding:16px}
+.credit .cr-eval-progress{display:flex;gap:5px;margin-bottom:12px}
+.credit .cr-eval-progress span{height:5px;flex:1;border-radius:5px;background:var(--line)}
+.credit .cr-eval-progress span.done{background:var(--blue)}
+.credit .cr-sim h3{margin:6px 0;font-size:19px}
+.credit .cr-sim .kgrid{margin-top:14px}
+.credit .cr-sim .ktools{margin-bottom:0}
+
+.credit .cr-sim-mail{margin-top:14px;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.credit .cr-sim-mail h4{margin:7px 0}.credit .cr-sim-mail .ktag{margin-top:12px;background:white}

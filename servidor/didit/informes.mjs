@@ -1,6 +1,8 @@
 import {clasificar,solicitudWeb,aptaRuta,contextoAliado,COLECCION_WEB} from './solicitud.mjs';
 import {estadoDocumental,tareaDocumental,revisarDocumento} from './documentos.mjs';
 import {incidenciasDidit} from './incidencias.mjs';
+import {vistaEvaluacion} from './evaluacion.mjs';
+import {simularEvaluacion} from './evaluacion-simulacion.mjs';
 export {clasificar} from './solicitud.mjs';
 import {atenderAml,listarCasos} from './revision-aml.mjs';
 import {normalizarClave} from './logica.mjs';
@@ -23,7 +25,7 @@ export function permisos(u,p) {
   const superadmin=corp&&p.superadmin===true;
   const cumplimiento=superadmin || (mods.includes('cumplimiento') && (corp || (mods.length===1 && p.superadmin===false)));
   const credito=superadmin || (corp && mods.includes('credito'));
-  return {informes:credito || cumplimiento,credito,
+  return {informes:credito || cumplimiento,credito,superadmin,
     cumplimiento, comercial:superadmin || (corp && mods.includes('comercial'))};
 }
 
@@ -142,6 +144,7 @@ async function recopilarSolicitudes(db,key,{com=false,tareas=false}={},fetchImpl
     }else{
       row.sesion=!!c.exp.didit?.revision;row.estado=c.exp.didit?.estado||'';
       row.revisionDocumental=estadoDocumental(c);
+      row.evaluacion= creditView(row.revisionDocumental,c,ruta,priv);
       if(tareas){row.dictamen=dictamenRegistrado(c);if(ruta.segmento==='adicional')inc.set(c.id,await detalleIncidencias(db,key,c,priv,ruta,fetchImpl))}
     }
     lista.push(row);
@@ -188,6 +191,9 @@ async function recopilarSolicitudes(db,key,{com=false,tareas=false}={},fetchImpl
     }
   }
   return {lista:lista.sort((a,b)=>String(b.actualizado).localeCompare(String(a.actualizado))),tareas:todas};
+}
+function creditView(revision,c,ruta,priv){
+  return revision?.estado==='aprobada'?vistaEvaluacion(c,ruta,priv):null;
 }
 function expedienteCredito(c,ruta){
   const VT=globalThis.VT,e=c.exp,p=e.comprador||{},f=e.financiamiento||{},v=e.veh||{};
@@ -238,13 +244,17 @@ export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) 
     let datos=web?{id,nombre:w.nombre,actualizado:w.actualizado,segmento:ruta.segmento,motivos:ruta.motivos,estado:w.estado,
       numero:w.numero,sesion:true,aml:w.aml||null,dictamen:null}:expedienteCredito(c,ruta);
     if(!web){
+      datos.evaluacion=vistaEvaluacion(c,ruta,priv,{simulacion:rol.superadmin&&config.sandbox===true});
+      if(datos.evaluacion?.simulacion)datos.simulacionEvaluacion=simularEvaluacion();
       const d=await read(db,'vta_didit',id);
       if(d?.revision===c.exp.didit?.revision&&c.exp.didit?.revision){
         datos.numero=d.numero;
         if(d.coincidencias!=null)datos.aml={total:d.coincidencias,abiertas:d.abiertas??null,en:d.en};
       }
     }
-    if(!(await perfil()).credito)deny();
+    const actual=await perfil();
+    if(!actual.credito)deny();
+    if(!actual.superadmin){delete datos.simulacionEvaluacion;if(datos.evaluacion)datos.evaluacion.simulacion=false;}
     return datos;
   }
   if(com) {

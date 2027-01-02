@@ -437,15 +437,44 @@ const dictamenCredito={APROBADO:'Aprobado (registrado)',APROBADO_COND:'Aprobado 
 const tareasEstado={pendiente:'Por revisar',escalada:'Escalada',esperando:'Esperando corrección',resuelta:'Resuelta'};
 const etiquetaCredito=x=>gruposCredito.find(g=>g[0]===x.segmento)?.[1]||'Sin estado confirmado';
 const revisionTexto=r=>({pendiente:'Revisión documental',correccion:'Documentos por corregir',aprobada:'Pendiente de Acredita'})[r?.estado]||'';
-const creditoEstado=x=>dictamenCredito[x.dictamen]||revisionTexto(x.revisionDocumental)||'Sin dictamen de crédito';
+const estadosEvaluacion={pendiente_conexion:'Pendiente de Acredita',revision_datos:'Revisión de datos para evaluación'};
+const creditoEstado=x=>dictamenCredito[x.dictamen]||estadosEvaluacion[x.evaluacion?.estado]||(x.revisionDocumental?.estado==='aprobada'&&x.evaluacion===null?'Documentación aprobada · verificar controles':revisionTexto(x.revisionDocumental))||'Sin dictamen de crédito';
 function panelRevision(id,r){
   if(!r||!['pendiente','correccion','aprobada'].includes(r.estado))return '';
-  return `<article class="krow" data-doc-panel><div class="kline"><div><h3>Revisión documental</h3><p class="kmeta">${esc(r.aprobados)} de ${esc(r.total)} archivos aprobados · ${esc(r.rechazados)} por corregir</p></div><span class="ktag ${r.estado==='aprobada'?'aprobado':'adicional'}">${esc(revisionTexto(r))}</span></div>
-    <p class="kmeta">${r.estado==='aprobada'?'Todos los archivos están aprobados. La solicitud está lista para Acredita; la conexión API todavía está pendiente.':'Revisa cada archivo. Si lo rechazas, indica el motivo y qué debe cambiarse. El cliente y el concesionario recibirán el aviso.'}</p>
+  return `<article class="krow" data-doc-panel><div class="kline"><div><h3>Revisión documental</h3><p class="kmeta">${esc(r.aprobados)} de ${esc(r.total)} archivos aprobados · ${esc(r.rechazados)} por corregir</p></div><span class="ktag ${r.estado==='aprobada'?'aprobado':'adicional'}">${esc(r.estado==='aprobada'?'Documentación aprobada':revisionTexto(r))}</span></div>
+    <p class="kmeta">${r.estado==='aprobada'?'Todos los archivos están aprobados. La etapa de evaluación crediticia se habilita cuando los controles de identidad y la solicitud están confirmados.':'Revisa cada archivo. Si lo rechazas, indica el motivo y qué debe cambiarse. El cliente y el concesionario recibirán el aviso.'}</p>
     <p role="status" data-doc-msg></p>
     ${r.docs.map(d=>`<section class="krow"><h4>${esc(d.nombre)}</h4>${d.archivos.length?d.archivos.map(a=>`<div class="kline" style="align-items:flex-start;margin:10px 0;flex-wrap:wrap">
       <div>${a.invalido?esc(a.nombre):`<button type="button" data-doc-download="${esc(d.tipo)}" data-doc-i="${a.i}">${esc(a.nombre)}</button>`}<div class="kmeta">Versión ${esc(a.version)} · ${esc(({pendiente:'Por revisar',aprobado:'Aprobado',rechazado:'Rechazado'})[a.estado])}</div>${a.nota?`<p class="kaviso">${esc(a.nota)}</p>`:''}</div>
       ${a.estado==='pendiente'&&!a.invalido?`<div class="ktools"><button type="button" class="kp" data-doc-action="aprobado" data-doc-tipo="${esc(d.tipo)}" data-doc-i="${a.i}">Aprobar</button><button type="button" data-doc-action="rechazado" data-doc-tipo="${esc(d.tipo)}" data-doc-i="${a.i}">Rechazar</button></div>`:''}</div>`).join(''):'<p class="kmeta">Archivo faltante</p>'}</section>`).join('')}</article>`;
+}
+function panelEvaluacion(x){
+  if(!x.evaluacion)return '';
+  const datos=x.evaluacion.estado==='revision_datos', sim=x.evaluacion.simulacion===true&&x.simulacionEvaluacion?.modo==='simulacion';
+  return `<article class="krow cr-eval"><div class="kline"><div><h3>Evaluación crediticia · Acredita</h3>
+  <p class="kmeta">Documentación aprobada · etapa de análisis</p></div><span class="ktag adicional">${esc(estadosEvaluacion[x.evaluacion.estado]||'Pendiente')}</span></div>
+  <p>${datos?'Crédito debe confirmar los datos o el tipo de documento antes de realizar una consulta.':'La solicitud está lista. La conexión de producción está pendiente de habilitación por Acredita.'}</p>
+  <p class="kmeta">No se ha registrado ningún resultado crediticio ni se ha emitido un dictamen.</p>
+  ${sim?`<div class="cr-sim" data-credit-simulator><div class="kline"><h4>Simulación del flujo</h4><span class="ktag adicional">Modo prueba</span></div>
+  <p class="kmeta">Ejemplos anonimizados. No modifican este expediente, no consultan Acredita ni envían correos.</p>
+  <div class="crswitch" role="group" aria-label="Escenario de prueba"><button type="button" data-eval-route="conHistorial" aria-pressed="false">Con historial</button><button type="button" data-eval-route="sinHistorial" aria-pressed="false">Sin historial</button></div>
+  <div data-eval-preview aria-live="polite"><p class="kmeta">Selecciona un escenario para recorrer sus etapas.</p></div></div>`:''}</article>`;
+}
+function panelPasoEvaluacion(escenario,paso){
+  const e=escenario?.[paso];if(!e)return '';
+  const i=e.informe, p=e.psicometrico, correo=e.correo;
+  const metrics=i?[
+    ['Modelo',i.modelo],['Evaluación',i.evaluacion],['Puntaje del proveedor',i.score],['Resultado del proveedor',i.veredictoProveedor],
+    ['Tarjetas vigentes',i.tarjetasVigentes],['Tarjetas canceladas',i.tarjetasCanceladas],['Créditos vigentes',i.creditosVigentes],
+    ['Mora máxima activa',i.moraAbiertaDias+' días'],['Mora máxima cerrada',i.moraCerradaDias+' días'],['Consultas (18 meses)',i.consultas18Meses]
+  ]:p?[['Puntaje psicométrico',p.score]]:[];
+  return `<div class="cr-eval-progress" aria-label="Etapa ${paso+1} de ${escenario.length}">${escenario.map((_,j)=>`<span class="${j<=paso?'done':''}"></span>`).join('')}</div>
+    <p class="kmeta">Paso ${paso+1} de ${escenario.length}</p><h3>${esc(e.titulo)}</h3><p>${esc(e.detalle)}</p>
+    ${metrics.length?`<dl class="kgrid">${metrics.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`:''}
+    ${correo?`<div class="cr-sim-mail"><p class="kmeta">Vista previa del correo al cliente · no enviado</p><h4>${esc(correo.asunto)}</h4><p>${esc(correo.cuerpo)}</p><span class="ktag">${esc(correo.accion)} (sin enlace real)</span></div>`:''}
+    ${(i||p)?'<p class="kaviso">Resultado simulado · no representa al titular del expediente ni es una decisión de financiamiento.</p>':''}
+    <div class="ktools">${paso>0?`<button type="button" data-eval-step="${paso-1}">Anterior</button>`:''}
+    ${paso<escenario.length-1?`<button class="kp" type="button" data-eval-step="${paso+1}">Siguiente paso</button>`:'<button type="button" data-eval-step="0">Reiniciar escenario</button>'}</div>`;
 }
 async function descargarRecaudo(a){
   const u=firebase.auth().currentUser;if(!u||!a?.path)throw Error('Vuelve a iniciar sesión.');
@@ -487,7 +516,7 @@ function detalleCredito(x,tareas){
     ${x.sesion?informe(x.id):'<p class="kmeta">Sin sesión Didit asociada.</p>'}</article>
     <article class="krow"><h3>Financiamiento solicitado</h3>${f?`<dl class="kgrid">${info.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`:'<p class="kmeta">Este registro directo contiene la información de Didit. Los datos de financiamiento todavía no están integrados en este expediente.</p>'}</article>
     ${x.secciones?.length?`<article class="krow"><h3>Información de la solicitud</h3><ul class="crchecks">${x.secciones.map(s=>`<li><span>${esc(s.nombre)}</span><span class="ktag ${s.completa?'aprobado':'adicional'}">${s.completa?'Completa':'Pendiente'}</span></li>`).join('')}</ul></article>`:''}
-    ${panelRevision(x.id,x.revisionDocumental)}${!revisionTexto(x.revisionDocumental)&&x.documentos?.length?`<article class="krow"><h3>Recaudos</h3><ul class="crchecks">${x.documentos.map(d=>`<li><span>${esc(d.nombre)}</span><span class="ktag ${d.estado==='VALIDADO'?'aprobado':d.estado==='OBSERVADO'||d.estado==='FALTANTE'?'adicional':''}">${esc(({VALIDADO:'Validado',CARGADO:'Cargado',OBSERVADO:'Observado',FALTANTE:'Faltante'})[d.estado]||'Sin estado')}</span></li>`).join('')}</ul></article>`:''}`;
+    ${panelEvaluacion(x)}${panelRevision(x.id,x.revisionDocumental)}${!revisionTexto(x.revisionDocumental)&&x.documentos?.length?`<article class="krow"><h3>Recaudos</h3><ul class="crchecks">${x.documentos.map(d=>`<li><span>${esc(d.nombre)}</span><span class="ktag ${d.estado==='VALIDADO'?'aprobado':d.estado==='OBSERVADO'||d.estado==='FALTANTE'?'adicional':''}">${esc(({VALIDADO:'Validado',CARGADO:'Cargado',OBSERVADO:'Observado',FALTANTE:'Faltante'})[d.estado]||'Sin estado')}</span></li>`).join('')}</ul></article>`:''}`;
 }
 function montarCredito(root,vista,abrirAml){
   if(root.firstElementChild?.dataset.credito===vista)return;
@@ -556,6 +585,9 @@ function montarCredito(root,vista,abrirAml){
       const r=await api('revisarDocumento',id,{tipo,i:file.i,version:file.version,clave:file.clave,estado,nota});
       if(seleccion!==id)return;
       expActual.revisionDocumental=r.revisionDocumental;
+      if(r.revisionDocumental?.estado==='aprobada'){
+        try{const actualizado=await api('creditoExpediente',id);if(seleccion!==id)return;expActual=actualizado;}catch{}
+      } else {expActual.evaluacion=null;delete expActual.simulacionEvaluacion;}
       const fila=rows.find(x=>x.id===id);if(fila&&!tareas)fila.revisionDocumental=r.revisionDocumental;
       panel.innerHTML=detalleCredito(expActual,fila?.tareas);
       panel.querySelector('[data-doc-msg]').textContent=estado==='rechazado'?'Rechazo guardado. Avisos en cola.':'Archivo aprobado.';
@@ -565,6 +597,20 @@ function montarCredito(root,vista,abrirAml){
   search.oninput=filter.onchange=pintar;
   el.onclick=async e=>{
     const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.evalRoute||b.hasAttribute('data-eval-step')){
+      if(!expActual?.evaluacion?.simulacion||!panel.contains(b))return;
+      const wrap=b.closest('[data-credit-simulator]');if(!wrap)return;
+      if(b.dataset.evalRoute){
+        if(!['conHistorial','sinHistorial'].includes(b.dataset.evalRoute))return;
+        wrap.dataset.escenario=b.dataset.evalRoute;
+        wrap.querySelectorAll('[data-eval-route]').forEach(t=>t.setAttribute('aria-pressed',String(t===b)));
+      }
+      const escenario=expActual.simulacionEvaluacion?.[wrap.dataset.escenario];
+      const paso=b.dataset.evalRoute?0:Number(b.dataset.evalStep);
+      if(Array.isArray(escenario)&&Number.isInteger(paso)&&paso>=0&&paso<escenario.length)
+        wrap.querySelector('[data-eval-preview]').innerHTML=panelPasoEvaluacion(escenario,paso);
+      return;
+    }
     if(b.dataset.docDownload||b.dataset.docAction){
       if(docBusy||!expActual||!panel.contains(b))return;
       const tipo=b.dataset.docDownload||b.dataset.docTipo, i=Number(b.dataset.docI);
