@@ -1,3 +1,4 @@
+import {resumenAML} from './aml.mjs';
 import {randomUUID} from 'node:crypto';
 import {normalizarClave} from './logica.mjs';
 
@@ -141,7 +142,7 @@ export async function actualizar(db,key,id,sid,fetchImpl=fetch) {
     const e=(await t.get(ref(db,id))).data(), info=resultado(e,d);
     const huella=JSON.stringify(info),avisos=contieneAvisos(d);
     if (huella!==act.huella) {
-      await publicar(t,db,id,e,info);
+      await publicar(t,db,id,e,{...info,coincidencias:resumenAML(d)?.total??info.coincidencias});
       t.update(priv,{huella,avisos,version:(act.version||0)+1,
         ...(['VERIFICADA','REVISION_AML','VENCIDA'].includes(info.estado)?{url:null}:{})});
     } else if(act.avisos!==avisos) t.update(priv,{avisos});

@@ -1,3 +1,4 @@
+import {atenderAml} from './revision-aml.mjs';
 import {normalizarClave} from './logica.mjs';
 import {combinar,resumenAML,tieneAML} from './aml.mjs';
 import {WORKFLOW,vinculo} from './aliados.mjs';
@@ -108,11 +109,14 @@ const pasos=['Contactado','Sin respuesta','Volver a llamar'];
 export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) {
   if(!u?.email||u.email.includes('/')||typeof equipo!=='string'||!/^[\w-]{1,100}$/.test(equipo)) deny();
   const email=u.email.toLowerCase();
-  const perfil=async()=>{
-    const device=await read(db,'cyc_dispositivos',email+'__'+equipo);
+  const perfil=async(get=async ref=>(await ref.get()).data())=>{
+    const device=await get(db.collection('cyc_dispositivos').doc(email+'__'+equipo));
     if(device?.estado!=='aprobado'||device.email!==email) deny();
-    return permisos(u,await read(db,'cyc_perfiles',email));
+    return permisos(u,await get(db.collection('cyc_perfiles').doc(email)));
   };
+  if(['coincidencias','cotejarAml','revisarAml'].includes(accion)){
+    return atenderAml(db,u,perfil,sid=>pedir(key,sid,false,fetchImpl),{accion,id,paso});
+  }
   const rol=await perfil(),com=accion==='seguimiento'||accion==='gestionar';
   if(com?!rol.comercial:!rol.informes) deny();
   const config=await read(db,'vta_config','general')||{};

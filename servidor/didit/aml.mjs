@@ -29,6 +29,6 @@ export function resumenAML(d,registro){
   const extra=complemento(d,registro),a=extra?.aml||d.aml_screenings?.[0];
   if(!a)return null;
   return {complementario:!!extra,en:extra?.fecha||a.created_at||d.created_at||'',
-    estado:a.status||'Pending',total:a.total_hits??null,riesgo:a.score??null,
+    estado:a.status||'Pending',total:a.hits?.length?Math.max(a.total_hits||0,a.hits.length):a.total_hits??null,riesgo:a.score??null,
     sinNacimiento:!!extra?.sinNacimiento};
 }
