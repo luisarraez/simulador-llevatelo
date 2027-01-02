@@ -12,6 +12,7 @@ const chip = (e, txt) => `<span class="vtc vtc-${esc(String(e).toLowerCase())}">
 const nombreCli = e => { const p = e.comprador || {}; return (e.tipo === 'juridica' ? p.razonSocial : [p.nombres, p.apellidos].filter(Boolean).join(' ')) || 'Cliente sin nombre'; };
 const nombreVeh = e => { const v = e.veh || {}, f = e.financiamiento || {}; return v.marca ? [v.marca, v.modelo, v.anio].filter(Boolean).join(' ') : f.vehiculo || (+f.precio > 0 ? 'Vehículo por definir' : 'Sin vehículo'); };
 const misRoles = () => S.actor.roles || [];
+const vistaAdmin=()=>S.modo==='interno'&&S.actor.modulo==='admin';
 const pruebaAliado=e=>S.modo==='aliado'&&S.uat?.[e.id]||null;
 const admitePrueba=e=>S.modo==='aliado'&&/@llevatelo\.com\.ve$/i.test(S.actor.email||'')&&typeof e.id==='string';
 async function apiPrueba(e,accion='estadoPruebaCredito',vehiculo){
@@ -43,7 +44,7 @@ const fld = (n, l, o = {}) => { const v = o.v == null ? '' : o.v, id = 'vf_' + n
   if (o.t === 'sel') return `<label class="vtf${o.w ? ' w' : ''}" for="${id}"><span>${esc(l)}${o.req ? ' <i>*</i>' : ''}</span><select id="${id}" name="${n}"${o.req ? ' required' : ''}>${o.op.map(x => { const [k, t] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(k)}"${String(k) === String(v) ? ' selected' : ''}>${esc(t)}</option>`; }).join('')}</select>${o.h ? `<small>${esc(o.h)}</small>` : ''}</label>`;
   if (o.t === 'area') return `<label class="vtf w" for="${id}"><span>${esc(l)}${o.req ? ' <i>*</i>' : ''}</span><textarea id="${id}" name="${n}" rows="${o.rows || 3}"${o.req ? ' required' : ''} maxlength="${o.max || 1500}">${esc(v)}</textarea>${o.h ? `<small>${esc(o.h)}</small>` : ''}</label>`;
   if (o.t === 'chk') return `<label class="vtk${o.w === false ? '' : ' w'}"><input type="checkbox" name="${n}"${v ? ' checked' : ''}${o.req ? ' required' : ''}><span>${esc(l)}</span></label>`;
-  if (o.t === 'file') return `<label class="vtf w vtfile" for="${id}"><span>${esc(l)}${o.req ? ' <i>*</i>' : ''}</span><input type="file" id="${id}" name="${n}" accept="${o.video ? 'image/*,video/*' : 'application/pdf,image/*'}"${o.multi ? ' multiple' : ''}${o.req ? ' required' : ''}><small>${esc(o.h || 'PDF o imagen, máximo ' + VT.MAX_MB + ' MB')}</small></label>`;
+  if (o.t === 'file') return `<label class="vtf w vtfile" for="${id}"><span>${esc(l)}${o.req ? ' <i>*</i>' : ''}</span><input type="file" id="${id}" name="${n}" accept="${o.pdf?'application/pdf':o.video ? 'image/*,video/*' : 'application/pdf,image/*'}"${o.multi ? ' multiple' : ''}${o.req ? ' required' : ''}><small>${esc(o.h || 'PDF o imagen, máximo ' + VT.MAX_MB + ' MB')}</small></label>`;
   return `<label class="vtf${o.w ? ' w' : ''}" for="${id}"><span>${esc(l)}${o.req ? ' <i>*</i>' : ''}</span><input id="${id}" name="${n}" type="${o.t || 'text'}" value="${esc(v)}"${o.req ? ' required' : ''}${o.step ? ` step="${o.step}"` : ''}${o.min != null ? ` min="${o.min}"` : ''}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''} maxlength="${o.max || 200}" autocomplete="off">${o.h ? `<small>${esc(o.h)}</small>` : ''}</label>`; };
 const grid = (...x) => `<div class="vtg">${x.join('')}</div>`;
 const sec = (t, ...x) => `<fieldset class="vts"><legend>${esc(t)}</legend>${x.join('')}</fieldset>`;
@@ -177,12 +178,13 @@ function navegacion() {
   let it = [['tareas', 'Mis tareas', contarMias()], ['exps', S.modo === 'aliado' ? 'Mis solicitudes' : 'Expedientes', null], ['inv', S.modo === 'interno' ? 'Vehículos' : 'Inventario', S.modo === 'interno' ? S.veh.filter(v => v.estado === 'EN_REVISION').length : null]];
   if (S.modo === 'interno' && puedeAliados()) it.push(['ali', 'Concesionarios', (S.dealers || []).filter(d => d.estado === 'pendiente').length]);
   if (puedeFirm()) it.push(['firm', 'Firmantes', null]); if (puedeConfig()) it.push(['cfg', 'Configuración', null]);
+  if(vistaAdmin())it=[['tareas','Mis tareas',contarMias()],['exps','Procesos',null]].concat(S.actor.super?[['cfg','Configuración',null]]:[]);
   if (S.vistas) it = it.filter(x => S.vistas.includes(x[0]));
   /* Una sola vista y sin botón de crear (p. ej. Aliados en el Centro): no hace falta barra */
   if (S.vistas && it.length <= 1 && !S.vistas.includes('exps')) return '';
   const act = S.vista === 'exp' ? 'exps' : S.vista;
   return `<nav class="vtnav" aria-label="Ventas">${it.map(([k, t, n]) => `<button class="vtnb${act === k ? ' on' : ''}" data-vtv="${k}" aria-current="${act === k}">${t}${n ? `<b>${n}</b>` : ''}</button>`).join('')}
-    ${(!S.vistas || S.vistas.includes('exps')) && (S.modo === 'aliado' || (S.modo === 'interno' && (S.actor.super || misRoles().includes('COMERCIAL')))) ? `<button class="vtb sm" data-vtnew>${S.modo === 'aliado' ? 'Nueva solicitud' : 'Nueva venta'}</button>` : ''}</nav>`;
+    ${!vistaAdmin() && (!S.vistas || S.vistas.includes('exps')) && (S.modo === 'aliado' || (S.modo === 'interno' && (S.actor.super || misRoles().includes('COMERCIAL')))) ? `<button class="vtb sm" data-vtnew>${S.modo === 'aliado' ? 'Nueva solicitud' : 'Nueva venta'}</button>` : ''}</nav>`;
 }
 const tareasAbiertas = e => pruebaAliado(e)?(pruebaAliado(e).vehiculo?[]:[{code:'UAT_VEH',r:'ALIADO',n:'Vincular vehículo de prueba',e:'PENDIENTE',m:'Crédito aprobado · PRUEBA'}]):Object.entries((e.resumen || {}).tareas || {}).filter(([k, t]) => VT.ABIERTA(t.e)).map(([k, t]) => Object.assign({code: k}, t));
 /* El asesor carga solicitudes y carros y sigue a sus clientes; lo administrativo (pagos, liquidación) lo ve la cuenta titular */
@@ -192,7 +194,7 @@ const tareaAdmin = code => ADMIN_ALI.includes(code) || DOCS_ADMIN.some(d => code
 /* Un solo criterio para «Mis tareas» y para el contador de cada tarjeta */
 const esTareaMia = t => !(esAse() && tareaAdmin(t.code)) && (S.modo === 'aliado' ? t.r === 'ALIADO' : S.modo === 'cliente' ? t.r === 'CLIENTE' : (S.actor.modulo==='admin'?t.r==='ADMIN':esMio(t.r)) && t.r !== 'ALIADO' && t.r !== 'CLIENTE');
 const mias = () => { const out = [];
-  S.lista.forEach(e => { if ((e.resumen || {}).estado === 'CANCELADA') return; tareasAbiertas(e).forEach(t => { if (esTareaMia(t)) out.push({e, t}); }); });
+  S.lista.forEach(e => { if(vistaAdmin()){VT.procesosAdmin(e).filter(x=>x.active).forEach(x=>out.push({e,t:{...x.t,code:x.code,n:x.n}}));return;} if ((e.resumen || {}).estado === 'CANCELADA') return; tareasAbiertas(e).forEach(t => { if (esTareaMia(t)) out.push({e, t}); }); });
   if (S.modo === 'interno' && S.actor.modulo!=='admin' && (esMio('MERCADEO'))) S.veh.filter(v => v.estado === 'EN_REVISION').forEach(v => out.push({v, t: {code: 'A02', r: 'MERCADEO', n: 'Revisar publicación del vehículo', e: 'EN_REVISION'}}));
   return out; };
 const contarMias = () => mias().length;
@@ -206,7 +208,17 @@ function vistaTareas() {
     : `<li><button class="vtrow" data-vtexp="${esc(x.e.id)}" data-vttask="${esc(x.t.code)}"><span class="vtrm"><b>${esc(x.t.n)}</b><small>${esc(x.e.id)} · ${esc(nombreCli(x.e))} · ${esc(nombreVeh(x.e))}${S.modo === 'interno' ? ' · ' + esc((x.e.org || {}).nombre || '') : ''}</small>${x.t.m ? `<small class="vtwhy">${esc(x.t.m)}</small>` : ''}</span>${chip(x.t.e)}</button></li>`).join('')}</ul></section>`).join('');
 }
 
+function vistaProcesosAdmin(){
+  const q=norm(S.q);
+  const items=S.lista.filter(e=>!q||norm([e.id,nombreCli(e),nombreVeh(e),(e.org||{}).nombre].join(' ')).includes(q)).flatMap(e=>VT.procesosAdmin(e).map(p=>({e,...p})));
+  const card=x=>`<button class="vtcard${x.active?' mine':''}" data-vtexp="${esc(x.e.id)}"${x.code?` data-vttask="${esc(x.code)}"`:''}><span class="vtcid">${esc(x.e.id)}</span><b>${esc(nombreCli(x.e))}</b><span>${esc(nombreVeh(x.e))}</span><span class="vtmut">${esc((x.e.org||{}).nombre||'')}</span><span class="vtcf">${chip(x.active?x.t.e:'BLOQUEADA',x.n)}</span></button>`;
+  const grupos=VT.ADMIN_PROCESOS.map(([k,n])=>({k,n,xs:items.filter(x=>x.key===k)})).filter(g=>g.k!=='TABLA'||g.xs.length);
+  const otros=items.filter(x=>!VT.ADMIN_PROCESOS.some(g=>g[0]===x.key));if(otros.length)grupos.push({k:'OTRAS',n:'Otras tareas de Administración',xs:otros});
+  return `<div class="vtbar"><label class="vtsearch"><span class="vh">Buscar</span><input id="vtq" type="search" placeholder="Buscar por cliente, expediente o vehículo" value="${esc(S.q)}" autocomplete="off"></label><div class="vtseg" role="radiogroup" aria-label="Vista"><button role="radio" aria-checked="${S.kan}" data-vtkan="1">Tablero</button><button role="radio" aria-checked="${!S.kan}" data-vtkan="0">Lista</button></div></div>`+
+  (S.kan?`<div class="vtadmin-board">${grupos.map(g=>`<section class="vtcol"><h3>${esc(g.n)} <span>${g.xs.length}</span></h3>${g.xs.map(card).join('')||'<p class="vtmut">Sin expedientes</p>'}</section>`).join('')}</div>`:`<div class="vtcards">${items.map(card).join('')||'<p class="vtmut">Sin procesos de Administración pendientes.</p>'}</div>`);
+}
 function vistaExps() {
+  if(vistaAdmin())return vistaProcesosAdmin();
   let xs = S.lista.slice(); const q = norm(S.q);
   if (q) xs = xs.filter(e => norm([e.id, nombreCli(e), nombreVeh(e), (e.org || {}).nombre, (e.comprador || {}).cedula].join(' ')).includes(q));
   if (S.fOrg) xs = xs.filter(e => e.orgId === S.fOrg);
@@ -227,6 +239,7 @@ const ETAPA_TXT = ['Datos del cliente, solicitud y recaudos que carga el concesi
 function vistaExp() {
   if (S.errExp) return `<div class="vtempty"><b>No se pudo abrir el expediente</b>${esc(S.errExp)}</div>`;
   const c = S.c; if (!c) return '<div class="vtload">Abriendo expediente…</div>';
+  if(vistaAdmin())return vistaExpAdmin(c);
   const e = c.exp, Rr = S.R = VT.evaluar(c), p=pruebaAliado({...e,id:c.id}), est = p?'APROBADA_SIN_VEHICULO':VT.estadoGeneral(c, Rr);
   const tabs = esAse() ? [['sol', 'Solicitud de crédito'], ['proc', 'Proceso del cliente'], ['docs', 'Documentos'], ['datos', 'Datos']]
     : [['sol', 'Solicitud de crédito'], ['resumen', 'Qué falta'], ['tareas', 'Tareas'], ['docs', 'Documentos'], ['datos', 'Datos']];
@@ -257,15 +270,27 @@ function vistaExp() {
   else b = expResumen(c, Rr);
   return head + `<div class="vtbody">${p&&S.tabE!=='sol'&&S.tabE!=='proc'?avancePrueba({...e,id:c.id}):''}${b}</div>`;
 }
+function vistaExpAdmin(c){
+  const e=c.exp,Rr=S.R=VT.evaluar(c),res=VT.resumen(c),ps=VT.procesosAdmin({...e,resumen:res}),ts=Object.values(Rr).filter(t=>t.rol==='ADMIN'&&t.estado==='COMPLETADA');
+  const abiertas=ps.filter(p=>p.active),espera=ps.filter(p=>!p.active);
+  const archivos=['COT_VIDA','COT_VEH','TABLA_DEF','COMP_INICIAL','COMP_SEG','POL_VIDA','POL_VEH','TARJETA_GRUERO','COMP_LIQ'].filter(k=>VT.docCargado(c,k));
+  const doc=k=>{const v=(c.docs[k]?.versiones||[]).slice(-1)[0];return v?`<li><div class="vtrm"><b>${esc(VT.DOC[k]?.nombre||k)}</b>${v.archivos.map((a,i)=>`<button class="vtlink" data-vtdl="${k}" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>`).join('')}</div></li>`:''};
+  return `<nav class="vtcrumb" aria-label="Ruta"><button type="button" data-vtv="exps">${ico.back}<span>Procesos</span></button><span>/</span><span>${esc(c.id)}</span></nav>
+  <div class="vthead"><div class="vtht"><span class="vtcid">Expediente ${esc(c.id)}</span><h2>${esc(nombreCli(e))}</h2><p>${esc(nombreVeh(e))} · ${esc((e.org||{}).nombre||'')}</p></div></div>
+  <section class="vtsec"><h3>Tareas pendientes <span>${abiertas.length}</span></h3>${abiertas.length?`<ul class="vttl">${abiertas.map(p=>filaTarea({...Rr[p.code],nombre:p.n})).join('')}</ul>`:'<p class="vtmut">No hay tareas de Administración pendientes.</p>'}</section>
+  ${espera.length?`<section class="vtsec"><h3>En espera</h3>${espera.map(p=>`<p class="vtmut">${esc(p.n)}</p>`).join('')}</section>`:''}
+  ${archivos.length?`<section class="vtsec"><h3>Archivos de Administración</h3><ul class="vttl">${archivos.map(doc).join('')}</ul></section>`:''}
+  ${ts.length?`<details class="vtsec vtdet"><summary>Procesos completados (${ts.length})</summary><ul class="vttl">${ts.map(filaTarea).join('')}</ul></details>`:''}`;
+}
 const accionable = t => VT.ABIERTA(t.estado) && ACC[accKey(t.code)] && puedeAccion(t);
 const accKey = code => code.startsWith('B03.') ? 'B03' : code.startsWith('R.') ? 'R' : code;
 function puedeAccion(t) { const a = ACC[accKey(t.code)]; if (!a || t.rol==='SISTEMA') return false;
   if (t.code==='B01B' && t.estado==='EN_REVISION') return false;
   if (S.modo === 'aliado') return t.rol === 'ALIADO' && !(esAse() && tareaAdmin(t.code)); if (S.modo === 'cliente') return t.rol === 'CLIENTE';
-  if (t.rol === 'ALIADO' || t.rol === 'CLIENTE') return false;
+  if (t.rol === 'ALIADO' || t.rol === 'CLIENTE' || (vistaAdmin()&&t.rol!=='ADMIN')) return false;
   const roles = a.roles ? a.roles(t) : [t.rol]; return S.actor.super || roles.some(r => misRoles().includes(r)); }
 function filaTarea(t) {
-  const btn = accionable(t) ? `<button class="vtb sm" data-vtacc="${esc(t.code)}">${esc((ACC[accKey(t.code)] || {}).btn || 'Atender')}</button>` : '';
+  const btn = accionable(t) ? `<button class="vtb sm" data-vtacc="${esc(t.code)}">${esc((t.code==='C05'&&vistaAdmin()&&VT.cotizacionesCargadas(S.c)?'Revisar tabla':(ACC[accKey(t.code)] || {}).btn) || 'Atender')}</button>` : '';
   const why = t.estado === 'BLOQUEADA' && t.faltan.length ? `<small class="vtwhy">${ico.lock} Falta: ${t.faltan.map(f => `${esc(f.t)} <em>(${esc(R[f.r] || f.r)})</em>`).join(' · ')}</small>` : t.motivo ? `<small class="vtwhy">${esc(t.motivo)}</small>` : '';
   return `<li class="vtt-${t.estado.toLowerCase()}"><div class="vtrm"><b>${esc(t.nombre)}</b><small>${S.modo === 'aliado' && t.rol === 'ALIADO' ? 'Tú' : esc(R[t.rol] || t.rol)}${t.auto ? ' · automática' : ''}${t.externo ? ' · proveedor externo' : ''}${t.opcional ? ' · opcional' : ''}</small>${why}${t.integracion ? `<small class="vtpend">${esc(t.integracion)}</small>` : ''}</div>${chip(t.estado)}${btn}</li>`;
 }
@@ -604,7 +629,7 @@ const ACC = {
   B08: {btn: 'Decidir', t: 'Análisis de crédito', form: c => formCredito(c), run: (c, o) => guardarCredito(c, o)},
   B03: {btn: 'Cargar', form: (c, t) => formSubir(t.doc), run: (c, o, f, t) => VT.subirDoc(c.id, t.doc, f.arch, {nota: o.nota})},
   R: {btn: 'Revisar', roles: t => [VT.DOC[t.doc].rev], form: (c, t) => formRevisar(c, t.doc), run: (c, o, f, t) => VT.revisarDoc(c.id, t.doc, o.res === 'ok', o.obs)},
-  C05: {btn: 'Cargar seguros', t: 'Seguros definitivos y tabla oficial', form: c => formTabla(c), run: (c, o, f) => publicarTabla(c, o, f), ok: 'Publicar tabla oficial'},
+  C05: {btn: 'Cargar cotizaciones', t: 'Cotizaciones de seguros', form: c => formTabla(c), run: (c, o, f) => publicarTabla(c, o, f), ok: 'Publicar tabla oficial'},
   C06: {btn: 'Aprobación final', t: 'Aprobación final', form: c => formAceptar(c), run: (c, o) => aceptarTabla(c, o), ok: 'Enviar aprobación'},
   C06C: {btn: 'Aprobación final', t: 'Aprobación final de tu crédito', form: c => formAprobCli(c), run: (c, o) => aprobarCli(c, o), ok: 'Enviar'},
   D01: {btn: 'Registrar', t: 'Pago de la inicial', form: c => formInicialPago(c), run: (c, o, f) => pagoInicial(c, o, f), ok: 'Confirmar'},
@@ -750,7 +775,31 @@ async function guardarCot(c, k, o, f) { const ref = VT.expRef(c.id).collection('
   await VT.subirDoc(c.id, k === 'VEH' ? 'COT_VEH' : 'COT_VIDA', f.arch);
   await ref.set({estado: val ? 'VALIDADA' : 'RECIBIDA', aseguradora: o.aseguradora, prima: num(o.prima), por: S.actor.email, en: nowIso(), motivo: ''});
   await VT.evento(c.id, 'COTIZACION_' + k + (val ? '_VALIDADA' : '_RECIBIDA'), o.aseguradora + ' · ' + money(o.prima)); return VT.sincronizar(c.id); }
-/* Administración: cotiza los seguros y carga los montos definitivos. Por defecto, los montos base estándar */
+/* La primera tarea de Administración solo solicita las dos cotizaciones PDF. */
+function formCotSeguros(c){
+  const campo=(key,label)=>{const v=(c.docs[key]?.versiones||[]).slice(-1)[0],ok=VT.docCargado(c,key)&&v?.archivos?.some(a=>a.tipo==='application/pdf');
+    return `<fieldset class="vts"><legend>${esc(label)}</legend>${ok?`<p class="vtmut">PDF cargado: ${esc(v.archivos.find(a=>a.tipo==='application/pdf').nombre)}</p>`:''}${fld(key,label,{t:'file',pdf:true,req:!ok,h:ok?'Puedes sustituirlo por un PDF nuevo.':'PDF, máximo '+VT.MAX_MB+' MB'})}</fieldset>`;};
+  return nota('Solicita las cotizaciones a la aseguradora y carga los dos archivos. No corresponde pagar los seguros todavía.')+campo('COT_VIDA','Cotización del seguro de vida')+campo('COT_VEH','Cotización del seguro del vehículo');
+}
+async function guardarCotSeguros(c,files){
+  const actual=await VT.cargar(c.id),t=VT.evaluar(actual).C05;
+  if(actual.parcial||!VT.ABIERTA(t.estado)||t.rol!=='ADMIN'||!VT.aprobado(actual)||!VT.conVeh(actual))throw Error('El expediente todavía no está listo para cotizar seguros.');
+  const tipos=['COT_VIDA','COT_VEH'];
+  for(const k of tipos){
+    const f=files[k]?.[0],v=(actual.docs[k]?.versiones||[]).slice(-1)[0];
+    if(!f&&!(VT.docCargado(actual,k)&&v?.archivos?.some(a=>a.tipo==='application/pdf')))throw Error('Carga ambos PDF de cotización.');
+    if(f&&(files[k].length!==1||f.type!=='application/pdf'||f.size>=VT.MAX_MB*1048576||new TextDecoder().decode(await f.slice(0,5).arrayBuffer())!=='%PDF-'))throw Error('Selecciona un PDF válido, menor de '+VT.MAX_MB+' MB.');
+  }
+  for(const k of tipos)if(files[k]?.length)await VT.subirDoc(c.id,k,files[k]);
+  await VT.sincronizar(c.id);
+}
+function abrirAccionAdmin(c,code){
+  const t=VT.evaluar(c)[code];if(!t||!accionable(t)){toast('Esta tarea aún no está habilitada.');return;}
+  if(code==='C05'&&!VT.cotizacionesCargadas(c)){modal('Cargar cotizaciones de seguros',formCotSeguros(c),async(o,f)=>{await guardarCotSeguros(c,f);await trasAccion(c.id);},{ok:'Guardar cotizaciones'});return;}
+  if(code==='C05'){modal('Revisar tabla definitiva',nota('Las cotizaciones ya están guardadas. La lectura automática aún no está habilitada; utiliza esta revisión de contingencia solo si necesitas preparar la tabla manualmente.','warn')+formTabla(c),async(o,f)=>{await publicarTabla(c,o,f);await trasAccion(c.id);},{ok:'Publicar tabla oficial'});return;}
+  const a=ACC[accKey(code)];if(!a)return;modal(a.t||t.nombre,a.form(c,t),async(o,f)=>{const actual=await VT.cargar(c.id),t2=VT.evaluar(actual)[code];if(actual.parcial||!t2||!accionable(t2))throw Error('El estado cambió. Actualiza el expediente.');await a.run(actual,o,f,t2);await trasAccion(c.id);},{ok:a.ok});
+}
+/* Revisión de contingencia de la tabla hasta completar la extracción automática. */
 function formTabla(c) { const k = VT.dec(c, 'credito') || {}, t = VT.tablaVigente(c) || {}, v = c.exp.veh || {}, b = VT.config.segurosBase || VT.CONFIG_DEF.segurosBase;
   return `<dl class="vtdl"><div><dt>Crédito aprobado</dt><dd>${money(k.monto)} · ${esc(VT.plazoTxt(k.plazo))}</dd></div><div><dt>Precio del vehículo</dt><dd>${money(v.precio, v.moneda)}</dd></div><div><dt>Vehículo</dt><dd>${esc(nombreVeh(c.exp))} · ${v.condicion === 'NUEVO' ? '0 km' : 'usado'}</dd></div></dl>`
     + nota('Vienen los montos base estándar. Cámbialos por la cotización de la aseguradora y publica la tabla: al concesionario se le actualiza el estado para que la revise con el cliente.')
@@ -758,7 +807,7 @@ function formTabla(c) { const k = VT.dec(c, 'credito') || {}, t = VT.tablaVigent
       fld('monto', 'Monto financiado (USD)', {t: 'number', step: '0.01', req: true, v: t.monto || k.monto}), fld('inicial', 'Inicial (USD)', {t: 'number', step: '0.01', req: true, v: t.inicial}), fld('plazo', 'Plazo (meses)', {t: 'number', req: true, v: t.plazo || k.plazo}), fld('tasa', 'Tasa anual (%)', {t: 'number', step: '0.01', v: t.tasa || k.tasa}),
       fld('cuota', 'Cuota mensual (USD)', {t: 'number', step: '0.01', req: true, v: t.cuota}), fld('gpsAnos', 'Años de servicio GPS', {t: 'number', v: t.gpsAnos}))
     + fld('arch', 'Tabla de amortización (PDF, opcional)', {t: 'file', h: 'Puedes descargarla de la calculadora con los seguros definitivos'}) + fld('nota', 'Nota para el concesionario y el cliente', {t: 'area', v: t.nota}); }
-async function publicarTabla(c, o, f) { const prev = (c.tablas || []).filter(t => t.estado === 'PUBLICADA'); const v = Math.max(0, ...(c.tablas || []).map(t => t.version || 0)) + 1;
+async function publicarTabla(c, o, f) { if(vistaAdmin()){const actual=await VT.cargar(c.id);if(actual.parcial||!accionable(VT.evaluar(actual).C05)||!VT.aprobado(actual)||!VT.conVeh(actual)||!VT.cotizacionesCargadas(actual))throw Error('Se necesitan las dos cotizaciones PDF y una tarea habilitada.');c=actual;} const prev = (c.tablas || []).filter(t => t.estado === 'PUBLICADA'); const v = Math.max(0, ...(c.tablas || []).map(t => t.version || 0)) + 1;
   const k = VT.dec(c, 'credito') || {}; if (k.monto && num(o.monto) > k.monto + 0.005) throw new Error('El monto financiado supera el aprobado por Crédito (' + money(k.monto) + ').');
   if (k.plazo && num(o.plazo) > k.plazo) throw new Error('El plazo supera el aprobado por Crédito (' + VT.plazoTxt(k.plazo) + ').');
   if (f.arch && f.arch.length) await VT.subirDoc(c.id, 'TABLA_DEF', f.arch, {version: v});
@@ -957,7 +1006,7 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   if (d.vtv) { U.ir(d.vtv); return; }
   if (d.vtkan) { S.kan = d.vtkan === '1'; pintar(); return; }
-  if (d.vtexp) { S.tabE = S.modo === 'interno' && !d.vttask ? 'resumen' : S.modo === 'interno' ? 'resumen' : 'sol'; abrirExp(d.vtexp); return; }
+  if (d.vtexp) { S.tabE = S.modo === 'interno' ? 'resumen' : 'sol'; await abrirExp(d.vtexp); if(vistaAdmin()&&d.vttask&&S.c?.id===d.vtexp)abrirAccionAdmin(S.c,d.vttask); return; }
   if (d.vttab) { S.tabE = d.vttab; recordarExp(); pintar(); return; }
   if (d.vtnew !== undefined) { modal(S.modo === 'aliado' ? 'Nueva solicitud' : 'Nueva venta', formNueva(), o => crearNueva(o), {ok: S.modo === 'aliado' ? 'Crear solicitud' : 'Crear expediente'}); return; }
   if (d.vtveh !== undefined) { verVeh(d.vtveh); return; }
@@ -970,6 +1019,7 @@ document.addEventListener('click', async e => {
   if (!S.c && !d.vtdl) return;
   const c = S.c;
   if((d.vtuat!==undefined||d.vtuatmodo!==undefined)&&c&&pruebaAliado({...c.exp,id:c.id})&&!pruebaAliado({...c.exp,id:c.id}).vehiculo){vincPruebaModal(c,d.vtuatmodo||'elegir');return;}
+  if (d.vtacc && vistaAdmin()){abrirAccionAdmin(c,d.vtacc);return;}
   if (d.vtacc) { const t = S.R[d.vtacc]; const a = ACC[accKey(d.vtacc)]; if (!t || !a) return;
     if (['B01B','B02','B07','B08'].includes(d.vtacc) && !accionable(t)) { toast('Revisa el estado actual del expediente.'); return; }
     if (d.vtacc === 'B02' && c.infoDidit?.revision!==c.exp.didit?.revision) { toast('Actualiza el expediente para ver el resultado de Didit.'); return; }
