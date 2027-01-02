@@ -29,7 +29,7 @@ test('Alertas, requisitos y solicitud de corrección',()=>{
   assert.equal(clasificar(c,priv).segmento,'aprobado');
   delete c.docs.RIF_EMP;
   assert.equal(clasificar(c,priv).segmento,'pendiente');
-  c.d.credito.estado='RECHAZADO';assert.equal(clasificar(c,priv).segmento,'rechazado');
+  c.d.credito.estado='RECHAZADO';assert.equal(clasificar(c,priv).segmento,'pendiente');
 });
 test('Métricas, advertencias anidadas sin límite, ceros y confidencialidad',()=>{
   const a=extraer({liveness_checks:[{score:100,face_quality:0.99}],face_matches:[{score:98.12,face_coverage:{eyes:{visibility_score:75}}}],

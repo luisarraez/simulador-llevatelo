@@ -7,15 +7,20 @@ const id='WEB-1', lv='LV-2026-123456', equipo='equipo',email='demo@llevatelo.com
 const sid='00000000-0000-4000-8000-000000000001',request=sid.replace(/1$/,'2');
 const u={uid:'demo',email_verified:true,email};
 const user='cyc_perfiles/'+email;
+const constancia=id=>({id,origen:'https://cliente.llevatelo.com.ve',completa:true,revision:'v1',confirmadoEn:'2027-01-01T01:00:00Z'});
 function ejemplo(){
   const data={
     [user]:{email,activo:true,modulos:['cumplimiento']},
     ['cyc_dispositivos/'+email+'__'+equipo]:{email,estado:'aprobado'},
-    ['didit_centro/'+id]:{sid,vendor:'client_1',origenConfirmado:true,segmento:'adicional',aml:{total:1,en:'fecha',riesgo:0,complementario:true}},
+    ['didit_solicitudes_web/'+id]:constancia(id),
+    ['didit_centro/'+id]:{sid,vendor:'client_1',origenConfirmado:true,segmento:'adicional',incidencias:{AML:['Posibles coincidencias']},aml:{total:1,en:'fecha',riesgo:0,complementario:true}},
     ['didit_centro/'+id+'/aml/'+sid]:{sid,origen:'aml-centro:'+sid,requestId:request,fecha:'fecha',aml:{total_hits:1}},
-    ['vta_didit/'+lv]:{revision:'v1',coincidencias:2},
-    ['vta_exp/'+lv]:{didit:{revision:'v1'},comprador:{nombres:'Demo'}},
-    ['didit_privado/'+lv]:{sid,vendor:'aliados:'+lv+':demo'},
+    ['vta_didit/'+lv]:{revision:'v1',coincidencias:2,incidencias:{AML:['Posibles coincidencias']}},
+    ['vta_exp/'+lv]:{id:lv,tipo:'juridica',didit:{revision:'v1',proveedor:'Didit',estado:'REVISION_MANUAL'},comprador:{razonSocial:'Demo',rif:'demo',email:'test@example.org',telefono:'123',rep:{nombre:'Test'}},financiamiento:{cuota:1,precio:1,plazo:1}},
+    ['vta_exp/'+lv+'/docs/ACTA_CONST']:{versiones:[1]},
+    ['vta_exp/'+lv+'/docs/RIF_EMP']:{versiones:[1]},
+    ['vta_exp/'+lv+'/docs/CED_REP']:{versiones:[1]},
+    ['didit_privado/'+lv]:{sid,vendor:'aliados:'+lv+':demo',avisos:false},
     ['didit_indice/'+sid]:{exp:lv},
     'didit_centro/WEB-2':{sid,vendor:'client_2',origenConfirmado:true,aml:{total:0}},
     'didit_centro/WEB-3':{sid,vendor:'client_3',origenConfirmado:false,aml:{total:1}},
@@ -134,10 +139,11 @@ test('Solicitudes de Crédito no confunde identidad con dictamen, ni muestra pen
   data['didit_centro/'+id].nombre='Demo';
   data['didit_centro/'+id].motivos=['Revisar coincidencias AML'];
   data['didit_centro/WEB-2']={sid,vendor:'client_2',origenConfirmado:true,segmento:'aprobado',estado:'Approved',aml:{total:0}};
+  data['didit_solicitudes_web/WEB-2']=constancia('WEB-2');
   data['didit_centro/WEB-4']={sid,vendor:'client_4',origenConfirmado:true,segmento:'pendiente'};
   const {lista}=await call('creditoSolicitudes');
   assert.deepEqual(lista.map(x=>x.id).sort(),['WEB-1','WEB-2']);
-  assert.equal(lista.find(x=>x.id===id).tarea.estado,'pendiente');
+  assert.equal(lista.find(x=>x.id===id).tareas[0].estado,'pendiente');
   assert.equal(lista.find(x=>x.id==='WEB-2').dictamen,null);
   const d=await call('creditoExpediente');
   assert.equal(d.segmento,'adicional');
@@ -148,4 +154,37 @@ test('Solicitudes de Crédito no confunde identidad con dictamen, ni muestra pen
   data[user].modulos=['comercial'];
   await assert.rejects(call('creditoSolicitudes'),{http:403});
   await assert.rejects(call('creditoExpediente'),{http:403});
+});
+
+test('No se asigna ni se revisa AML si falta la solicitud aunque Didit ya aprobó o encontró coincidencias',async()=>{
+  const {call,data}=ejemplo();
+  delete data['didit_solicitudes_web/'+id];
+  delete data['vta_exp/'+lv+'/docs/RIF_EMP'];
+  assert.equal((await call('coincidencias')).lista.length,0);
+  await assert.rejects(call('cotejarAml'),{http:403});
+  await assert.rejects(call('cotejarAml',{id:lv}),{http:403});
+  assert.equal((await call('cumplimientoTareas')).lista.length,0);
+  data[user].modulos=['credito'];
+  assert.equal((await call('creditoTareas')).lista.length,0);
+  assert.equal((await call('creditoSolicitudes')).lista.length,0);
+  await assert.rejects(call('creditoExpediente'),{http:403});
+  await assert.rejects(call('detalle'),{http:403});
+  data[user].modulos=['comercial'];
+  const seg=await call('seguimiento');
+  assert.ok(seg.lista.some(x=>x.id===id&&x.segmento==='pendiente'));
+  assert.ok(seg.lista.some(x=>x.id===lv&&x.segmento==='pendiente'));
+});
+test('Las incidencias mixtas generan tareas diferentes y solo el dueño las recibe como propias',async()=>{
+  const {call,data}=ejemplo();
+  data['vta_didit/'+lv].incidencias={BIO:['Prueba de vida: advertencia'],KYC:['Documento: advertencia'],AML:['Posibles coincidencias']};
+  data[user].modulos=['credito'];
+  const lista=(await call('creditoTareas')).lista.filter(x=>x.id===lv);
+  assert.equal(lista.length,3);
+  assert.equal(lista.filter(x=>x.propia).length,1);
+  assert.equal(lista.find(x=>x.propia).tipo,'Revisar biometría');
+  assert.ok(lista.filter(x=>!x.propia).every(x=>x.responsable==='Cumplimiento'));
+  data[user].modulos=['cumplimiento'];
+  const cump=(await call('cumplimientoTareas')).lista.filter(x=>x.id===lv);
+  assert.equal(cump.length,2);assert.ok(cump.every(x=>x.propia&&x.responsable==='Cumplimiento'));
+  await assert.rejects(call('creditoTareas'),{http:403});
 });

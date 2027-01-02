@@ -106,8 +106,8 @@ test('Un código futuro conserva el texto original sin ejecutar HTML ni inventar
   assert.doesNotMatch(html,/<img/);
   assert.match(html,/demasiado borrosa/);
 });
-test('La bandeja AML es la entrada de Cumplimiento y permite cotejar, guardar y filtrar',async()=>{
-  assert.match(fuente('centro-gestion/app.js'),/INICIO=.*cumplimiento:'aml'/);
+test('Cumplimiento abre en Tareas y conserva la bandeja AML para cotejar, guardar y filtrar',async()=>{
+  assert.match(fuente('centro-gestion/app.js'),/INICIO=.*cumplimiento:'tareas-credito'/);
   assert.match(fuente('centro-gestion/index.html'),/id="tab-aml"[^>]*data-t="aml"/);
   const nodes={},el={dataset:{},querySelector:k=>nodes[k]??={value:''}};
   const root={replaceChildren(n){this.firstElementChild=n}},window={};

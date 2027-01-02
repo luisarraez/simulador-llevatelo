@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {WORKFLOW} from './aliados.mjs';
 import {referencia} from './aml.mjs';
+import {aptaRevision} from './solicitud.mjs';
 
 // Una revisión es interna y se refiere exclusivamente a una consulta y un expediente.
 const fail=(http,message)=>{throw Object.assign(new Error(message),{http})};
@@ -43,7 +44,7 @@ export async function listarCasos(db){
     const snaps=await db.getAll(...ids.flatMap(x=>[doc(db,'vta_exp',x.id),doc(db,'didit_privado',x.id)]));
     ids.forEach((x,i)=>casos.push(caso(x.id,x.data(),snaps[i*2].data(),snaps[i*2+1].data())));
   }
-  const validos=casos.filter(Boolean);
+  const validos=(await Promise.all(casos.filter(Boolean).map(async c=>await aptaRevision(db,c.fila.id)?c:null))).filter(Boolean);
   if(!validos.length)return [];
   const prev=await db.getAll(...validos.map(x=>doc(db,revisiones,x.fila.id)));
   return validos.map(({fila,clave},i)=>({...fila,revision:resumen(prev[i].data(),clave)}))
@@ -87,6 +88,7 @@ export async function atenderAml(db,u,perfil,pedir,{accion,id,paso}){
   if(typeof id!=='string'||(!web(id)&&!lv(id)))fail(400,'Expediente inválido.');
   const ref=doc(db,revisiones,id);
   const get=async r=>(await r.get()).data();
+  if(!await aptaRevision(db,id))fail(403,'La solicitud todavía no está completa.');
   const c=await leerCaso(db,id,get);
   const d=await pedir(c.request||c.sid);
   if(c.request?d.vendor_data!==referencia(c.sid):d.vendor_data!==c.vendor||d.workflow_id!==WORKFLOW)cambiado();
@@ -101,6 +103,7 @@ export async function atenderAml(db,u,perfil,pedir,{accion,id,paso}){
   const acceso=db.collection('didit_accesos').doc();
   return db.runTransaction(async t=>{
     const leer=async r=>(await t.get(r)).data();
+    if(!await aptaRevision(db,id,{get:leer,getRows:r=>t.get(r)}))cambiado();
     const actual=await leerCaso(db,id,leer);
     if(actual.clave!==c.clave||actual.request!==c.request)cambiado();
     const rol=await perfil(leer);

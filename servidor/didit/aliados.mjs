@@ -1,4 +1,6 @@
 import {resumenAML} from './aml.mjs';
+import {controlAprobado,incidenciasDidit} from './incidencias.mjs';
+export {controlAprobado} from './incidencias.mjs';
 import {randomUUID} from 'node:crypto';
 import {normalizarClave} from './logica.mjs';
 
@@ -30,12 +32,6 @@ function contieneAvisos(x) {
   return !!x&&typeof x==='object'&&Object.entries(x).some(([k,v])=>
     (/^(?:top_)?warnings?$|^alerts?$|^risk_flags$/.test(k)&&!!v&&[].concat(v).some(Boolean))||contieneAvisos(v));
 }
-// Didit puede emitir más de un análisis de IP para la misma sesión.
-export function controlAprobado(d,k) {
-  const items=d[k];
-  return Array.isArray(items) && (k==='ip_analyses'?items.length>0:items.length===1)
-    && items.every(x=>x?.status==='Approved');
-}
 export function resultado(e, d) {
   const p = e.comprador, jur = e.tipo === 'juridica', pass = !jur && p.tipoDoc === 'P';
   const id = d.id_verifications?.[0], a = d.aml_screenings?.[0];
@@ -53,7 +49,7 @@ export function resultado(e, d) {
     else r = hits > 0 ? 'REVISION_AML' : 'VERIFICADA';
   }
   return {estado:r, proveedor:'Didit', numero:d.session_number ?? null, resultado:d.status || 'Sin estado',
-    coincidencias:hits, documento:id ? coincide : null, controles:completa};
+    coincidencias:hits, documento:id ? coincide : null, controles:completa,incidencias:incidenciasDidit(d,{documento:id?coincide:null})};
 }
 async function api(key, path, body, fetchImpl) {
   const r = await fetchImpl(base + path, {method:body?'POST':'GET', redirect:'error', signal:AbortSignal.timeout(12000),
@@ -146,13 +142,19 @@ export async function actualizar(db,key,id,sid,fetchImpl=fetch) {
     if (act?.sid!==sid || act.vendor!==p.vendor) return false;
     if ((act.version || 0)!==(p.version || 0)) throw new Error('Actualización concurrente');
     const e=(await t.get(ref(db,id))).data(), info=resultado(e,d);
-    const huella=JSON.stringify(info),avisos=contieneAvisos(d);
+    const {incidencias,...dictamen}=info;
+    const huella=JSON.stringify(dictamen),avisos=contieneAvisos(d);
+    const anterior=(await t.get(detalle(db,id))).data();
     if (huella!==act.huella) {
       const aml=resumenAML(d);
       await publicar(t,db,id,e,{...info,coincidencias:aml?.total??info.coincidencias,abiertas:aml?.abiertas??null});
       t.update(priv,{huella,avisos,version:(act.version||0)+1,
         ...(['VERIFICADA','REVISION_AML','VENCIDA'].includes(info.estado)?{url:null}:{})});
-    } else if(act.avisos!==avisos) t.update(priv,{avisos});
+    } else {
+      if(anterior?.revision===e.didit?.revision&&JSON.stringify(anterior?.incidencias)!==JSON.stringify(incidencias))
+        t.update(detalle(db,id),{incidencias});
+      if(act.avisos!==avisos)t.update(priv,{avisos});
+    }
     return true;
   });
 }

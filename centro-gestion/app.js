@@ -62,6 +62,7 @@ function calc(c){
 
 function kpis(){
   if(S.tab==='equipo'&&S.super){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Configuración · Gestión de accesos y equipo';return}
+  if(S.role==='cumplimiento'&&S.tab==='tareas-credito'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Cumplimiento · Tareas de KYC y AML';return}
   if(S.role==='credito'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Crédito · Solicitudes y tareas';return}
   if(S.tab==='aml'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Cumplimiento · Revisión AML';return}
   if(S.tab==='solicitudes'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Solicitudes · Registro directo y Aliados';return}
@@ -97,8 +98,8 @@ function who(){
   {const sg=w.querySelector('.seg'),on=sg&&sg.querySelector('[aria-checked=true]');if(on&&sg.scrollWidth>sg.clientWidth)sg.scrollLeft=Math.max(0,on.offsetLeft-sg.offsetLeft-(sg.clientWidth-on.offsetWidth)/2)}
 }
 
-const VIS={cobranza:['dash','intel','cartera','pagos','ventas','reporte'],credito:['solicitudes','tareas-credito'],admin:['dash','intel','cartera','pagos','credito','ventas','alquiler','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','ventas','reporte'],cumplimiento:['aml','solicitudes','cumplimiento'],comercial:['solicitudes','ventas'],legal:['ventas'],mercadeo:['ventas'],operaciones:['ventas'],aliados:['aliados'],alquiler:['alquiler'],tecnologia:['tec']};
-const INICIO={cobranza:'cartera',credito:'solicitudes',admin:'cartera',finanzas:'finanzas',cumplimiento:'aml',comercial:'solicitudes',legal:'ventas',mercadeo:'ventas',operaciones:'ventas',aliados:'aliados',alquiler:'alquiler',tecnologia:'tec'};
+const VIS={cobranza:['dash','intel','cartera','pagos','ventas','reporte'],credito:['solicitudes','tareas-credito'],admin:['dash','intel','cartera','pagos','credito','ventas','alquiler','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','ventas','reporte'],cumplimiento:['tareas-credito','aml','solicitudes','cumplimiento'],comercial:['solicitudes','ventas'],legal:['ventas'],mercadeo:['ventas'],operaciones:['ventas'],aliados:['aliados'],alquiler:['alquiler'],tecnologia:['tec']};
+const INICIO={cobranza:'cartera',credito:'solicitudes',admin:'cartera',finanzas:'finanzas',cumplimiento:'tareas-credito',comercial:'solicitudes',legal:'ventas',mercadeo:'ventas',operaciones:'ventas',aliados:'aliados',alquiler:'alquiler',tecnologia:'tec'};
 const canScore=()=>(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const GRUPOS=[['venc','Vencidos','var(--red)'],['semana','Vencen en los próximos 7 días','#e0a100'],['luego','Al día','var(--green)'],['pagado','Liquidados','var(--green)'],['sin','Sin plan de cuotas','#9aa0b8']];
 const FILTROS=[['todos','Todos',()=>true],['venc','Vencidos',r=>r.k.grp==='venc'],['singes','Vencidos sin gestión',r=>!!(r.sg&&r.sg.alerta)],['prev','Preventiva',r=>!!r.pv],['legal','Para Legal',r=>!!(r.lg&&!r.lg.ref)],['semana','Esta semana',r=>r.k.grp==='semana'],['prom','Con promesa',r=>!!r.k.prom],['val','Pendiente de registro',r=>r.k.porVal>0],['sinplan','Sin plan de cuotas',r=>r.k.grp==='sin'],['liq','Liquidados',r=>r.k.grp==='pagado'],['ce','Cobro especial',r=>r.c.ce],['vegas','Cartera Vegas',r=>r.c.origen==='Vegas'],['llev','Llévatelo',r=>r.c.origen==='Llévatelo']];
@@ -338,7 +339,8 @@ function render(){
   if(S.tab==='alquiler'){alquilerMontar();return}
   if(S.tab==='ventas'){ventasMontar();return}
   if(window.VTUI&&$('vtroot'))VTUI.desmontar();
-  if(S.tab==='aml'&&canCump()){CentroDidit.montarAml($('main'));return}
+  if(S.tab==='aml'&&canCump()){CentroDidit.montarAml($('main'),S.amlAbrir||'');S.amlAbrir='';return}
+  if(S.role==='cumplimiento'&&S.tab==='tareas-credito'&&canCump()){CentroDidit.montarCredito($('main'),'cumplimiento',id=>{S.amlAbrir=id;S.tab='aml';render()});return}
   if(S.role==='credito'&&['solicitudes','tareas-credito'].includes(S.tab)){
     CentroDidit.montarCredito($('main'),S.tab==='tareas-credito'?'tareas':'solicitudes');
     return;

@@ -62,7 +62,7 @@ export const diditEstados = onSchedule({...runtime,schedule:'every 30 minutes',t
       if (!id) return;
       s.exp=id;
       const prev=(await db.collection('vta_didit').doc(id).get()).data();
-      if (prev?.resultado!==s.status || ['INCOMPLETA','EN_REVISION','REVISION_AML'].includes(prev?.estado) ||
+      if (!prev?.incidencias || prev?.resultado!==s.status || ['INCOMPLETA','EN_REVISION','REVISION_AML'].includes(prev?.estado) ||
           (s.additional_details?.aml?.total_hits!=null && s.additional_details.aml.total_hits!==prev?.coincidencias))
         await actualizar(db,api.value(),id,s.session_id);
     } catch { fallos++; }

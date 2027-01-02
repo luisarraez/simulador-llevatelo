@@ -1,3 +1,6 @@
+import {clasificar,solicitudWeb,aptaRuta,contextoAliado,COLECCION_WEB} from './solicitud.mjs';
+import {incidenciasDidit} from './incidencias.mjs';
+export {clasificar} from './solicitud.mjs';
 import {atenderAml,listarCasos} from './revision-aml.mjs';
 import {normalizarClave} from './logica.mjs';
 import {combinar,resumenAML,tieneAML} from './aml.mjs';
@@ -69,42 +72,11 @@ async function pedir(key,sid,pdf,fetchImpl) {
   return d;
 }
 
-// La bandeja no modifica el dictamen de financiamiento ni la decisión de Didit.
-// Se reconstruyen los requisitos desde los datos originales, nunca desde el
-// resumen que los navegadores también pueden actualizar.
-export function clasificar(c,priv) {
-  const VT=globalThis.VT,b=c.exp.didit||{},k=VT.dec(c,'credito')||{};
-  if(VT.dec(c,'cancel')||VT.dec(c,'cobranza')) return null;
-  const resultado=(segmento,...motivos)=>({segmento,motivos});
-  if(b.estado==='RECHAZADA') return resultado('rechazado','Identidad rechazada por Didit');
-  if(k.estado==='RECHAZADO') return resultado('rechazado','Solicitud rechazada por Crédito');
-  const faltan=VT.faltaRegistro(c).filter(f=>f.r!=='CLIENTE').map(f=>f.t);
-  for(const x of VT.secciones(c)) if(!x.ok) faltan.push('Solicitud: '+x.t);
-  if(c.config?.envioCredito?.requiereDeclaraciones && VT.DECL.some(x=>!c.firmas?.[x.id]))
-    faltan.push('Firmar declaraciones');
-  if(k.estado==='OBSERVADO' && (k.obs||[]).some(o=>o.doc?VT.docEstado(c,o.doc)==='OBSERVADO':!o.resuelta))
-    faltan.push('Completar la documentación solicitada');
-  if(!b.estado||['PREPARANDO','SIN_INICIAR','EN_CURSO','VENCIDA','REINTENTAR'].includes(b.estado))
-    faltan.push('Completar la verificación de identidad');
-  if(faltan.length && !VT.aprobado(c)) return resultado('pendiente',...new Set(faltan));
-  if(!priv?.sid||!b.revision||b.proveedor!=='Didit') return resultado('adicional','Revisar vínculo de identidad');
-  if(b.estado==='VERIFICADA'&&priv.avisos===false&&VT.dec(c,'kyc')?.estado!=='FALLIDO')
-    return resultado('aprobado','Identidad verificada sin advertencias');
-  return resultado('adicional',priv.avisos?'Revisar advertencias de Didit':({
-    REVISAR_DOCUMENTO:'Revisar datos del documento',INCOMPLETA:'Faltan resultados de controles',
-    REVISION_MANUAL:'Revisión manual',EN_REVISION:'Didit está revisando el caso'
-  })[b.estado]||'Revisar la verificación');
-}
 const valido=id=>typeof id==='string'&&/^LV-\d{4}-\d{6}$/.test(id);
-async function contexto(db,snap,config) {
-  const id=snap.id,exp=snap.data(),c={id,exp,config};
-  if(!exp||!valido(id)||exp.id!==id) mismatch();
-  const priv=exp.didit?await read(db,'didit_privado',id):null;
-  await Promise.all(['docs','d','firmas'].map(async k=>{
-    const rows=await snap.ref.collection(k).get();
-    c[k]=Object.fromEntries(rows.docs.map(r=>[r.id,r.data()]));
-  }));
-  return {c,priv,ruta:clasificar(c,priv)};
+async function contexto(db,snap,config){
+  const x=await contextoAliado(db,snap.id,{exp:snap.data(),config});
+  if(!x)mismatch();
+  return x;
 }
 // La bandeja de Crédito consume exclusivamente datos ya registrados; no emite dictámenes.
 const dictamenes=new Set(['APROBADO','APROBADO_COND','RECHAZADO','OBSERVADO']);
@@ -112,11 +84,107 @@ export function dictamenRegistrado(c){
   const estado=globalThis.VT.dec(c,'credito')?.estado;
   return dictamenes.has(estado)?estado:null;
 }
+const areas={BIO:['Crédito','Revisar biometría'],KYC:['Cumplimiento','Revisar KYC'],AML:['Cumplimiento','Revisar AML']};
+export function tareasDeSolicitud(row,incidencias={},casoAml=null){
+  if(!aptaRuta(row))return [];
+  const m={};
+  if(row.segmento==='adicional'){
+    for(const k of Object.keys(areas))if(Array.isArray(incidencias[k])&&incidencias[k].length)m[k]=incidencias[k];
+    if(!Object.keys(m).length&&!casoAml)m.KYC=['Confirmar el detalle de la verificación de identidad'];
+  }
+  // Se conserva la política de revisión de coincidencias AML, pero únicamente para solicitudes completas.
+  if(casoAml)m.AML=[...new Set([...(m.AML||[]),'Posibles coincidencias en listas AML'])];
+  return Object.entries(m).map(([k,motivos])=>{
+    const [responsable,tipo]=areas[k],a=k==='AML'?casoAml:null;
+    const estado=a?.revision?.estado==='descartada'?'resuelta':a?.revision?.estado==='escalar'?'escalada':'pendiente';
+    return {clave:k+':'+row.id,id:row.id,nombre:row.nombre,numero:row.numero??a?.numero??null,tipo,responsable,estado,motivos,
+      ...(a?{total:a.aml.total,abiertas:a.aml.abiertas??null,coincidencias:true}:{}),
+      sesion:row.sesion===true,creada:a?.aml.en||row.actualizado||'',actualizada:a?.revision?.en||a?.aml.en||row.actualizado||''};
+  });
+}
 export function seguimientoCumplimiento(x){
-  const estado=x.revision?.estado==='descartada'?'resuelta':x.revision?.estado==='escalar'?'escalada':'pendiente';
-  return {clave:'AML:'+x.id,id:x.id,nombre:x.nombre,numero:x.numero??null,tipo:'Revisar coincidencias AML',
-    responsable:'Cumplimiento',propia:false,estado,total:x.aml.total,abiertas:x.aml.abiertas??null,
-    creada:x.aml.en||'',actualizada:x.revision?.en||x.aml.en||''};
+  return tareasDeSolicitud({...x,segmento:'adicional',sesion:true},{},x)[0];
+}
+async function detalleIncidencias(db,key,c,priv,ruta,fetchImpl){
+  const d=await read(db,'vta_didit',c.id);
+  if(d?.revision===c.exp.didit?.revision&&d?.incidencias){
+    const m={...d.incidencias};
+    if(globalThis.VT.dec(c,'kyc')?.estado==='FALLIDO')m.KYC=[...new Set([...(m.KYC||[]),'KYC requiere revisión'])];
+    return m;
+  }
+  if(c.exp.didit?.estado==='REVISAR_DOCUMENTO')return {KYC:['Los datos del documento no coinciden con la solicitud']};
+  // Recuperar clasificación técnica de expedientes históricos que ya están completos.
+  if(priv?.sid&&priv.vendor&&priv.vendor.startsWith('aliados:'+c.id+':')&&await vinculo(db,priv.sid)===c.id){
+    try{
+      const v=await pedir(key,priv.sid,false,fetchImpl);
+      if(v.workflow_id===WORKFLOW&&v.vendor_data===priv.vendor){
+        const m=incidenciasDidit(v,{documento:d?.documento});
+        if(globalThis.VT.dec(c,'kyc')?.estado==='FALLIDO')m.KYC=[...new Set([...(m.KYC||[]),'KYC requiere revisión'])];
+        return m;
+      }
+    }catch{}
+  }
+  return {};
+}
+async function recopilarSolicitudes(db,key,{com=false,tareas=false}={},fetchImpl=fetch){
+  const config=await read(db,'vta_config','general')||{};
+  const docs=(await db.collection('vta_exp').get()).docs.filter(d=>valido(d.id));
+  const lista=[],inc=new Map();
+  for(let i=0;i<docs.length;i+=8)await Promise.all(docs.slice(i,i+8).map(async snap=>{
+    const {c,priv,ruta}=await contexto(db,snap,config);
+    if(!ruta||com!==(ruta.segmento==='pendiente'))return;
+    const p=c.exp.comprador||{},row={id:c.id,nombre:p.razonSocial||[p.nombres,p.apellidos].filter(Boolean).join(' '),
+      actualizado:c.exp.actualizado||c.exp.creado||'',...ruta};
+    if(com){
+      const ultimo=await read(db,'didit_seguimiento',c.id);
+      Object.assign(row,{telefono:p.telefono||'',correo:p.email||'',paso:ultimo?.paso||'',fecha:ultimo?.en||''});
+    }else{
+      row.sesion=!!c.exp.didit?.revision;row.estado=c.exp.didit?.estado||'';
+      if(tareas){row.dictamen=dictamenRegistrado(c);if(ruta.segmento==='adicional')inc.set(c.id,await detalleIncidencias(db,key,c,priv,ruta,fetchImpl))}
+    }
+    lista.push(row);
+  }));
+  const directas=(await db.collection('didit_centro').get()).docs.filter(x=>x.data().origenConfirmado&&idWeb(x.data().vendor)===x.id);
+  const constancias=directas.length?await db.getAll(...directas.map(x=>db.collection(COLECCION_WEB).doc(x.id))):[];
+  const webRows=[];
+  for(const [i,x] of directas.entries()){
+    const a=x.data(),ruta=solicitudWeb(a,constancias[i]?.data());
+    if(!ruta||com!==(ruta.segmento==='pendiente'))continue;
+    const row={id:x.id,nombre:a.nombre,actualizado:a.actualizado,...ruta};
+    if(com)Object.assign(row,{telefono:a.telefono,correo:a.correo});
+    else{
+      Object.assign(row,{sesion:true,numero:a.numero,estado:a.estado,aml:a.aml||null,...(tareas?{dictamen:null}:{})});
+      if(tareas&&ruta.segmento==='adicional'){
+        let m=a.incidencias;
+        if(!m){
+          try{
+            const d=await pedir(key,a.sid,false,fetchImpl);
+            if(esWeb(d,x.id)&&d.vendor_data===a.vendor){
+              const extra=tieneAML(d)?null:(await db.collection('didit_centro').doc(x.id).collection('aml').doc(a.sid).get()).data();
+              m=incidenciasDidit(combinar(d,extra),{sinNacimiento:a.aml?.sinNacimiento===true});
+            }
+          }catch{}
+        }
+        inc.set(x.id,m||{});
+      }
+    }
+    webRows.push(row);
+  }
+  if(com&&webRows.length){
+    const gestiones=await db.getAll(...webRows.map(x=>db.collection('didit_seguimiento').doc(x.id)));
+    webRows.forEach((x,i)=>{const g=gestiones[i]?.data();Object.assign(x,{paso:g?.paso||'',fecha:g?.en||''})});
+  }
+  lista.push(...webRows);
+  const todas=[];
+  if(tareas){
+    const casos=new Map((await listarCasos(db)).map(x=>[x.id,x]));
+    for(const row of lista){
+      const ts=tareasDeSolicitud(row,inc.get(row.id),casos.get(row.id));
+      row.tareas=ts.map(({tipo,responsable,estado})=>({tipo,responsable,estado}));
+      todas.push(...ts);
+    }
+  }
+  return {lista:lista.sort((a,b)=>String(b.actualizado).localeCompare(String(a.actualizado))),tareas:todas};
 }
 function expedienteCredito(c,ruta){
   const VT=globalThis.VT,e=c.exp,p=e.comprador||{},f=e.financiamiento||{},v=e.veh||{};
@@ -142,51 +210,27 @@ export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) 
   }
   const rol=await perfil(),com=accion==='seguimiento'||accion==='gestionar';
   const credit=['creditoSolicitudes','creditoExpediente','creditoTareas'].includes(accion);
-  if(credit?!rol.credito:com?!rol.comercial:!rol.informes) deny();
-  if(accion==='creditoTareas'){
-    const lista=(await listarCasos(db)).map(seguimientoCumplimiento);
-    if(!(await perfil()).credito)deny();
+  const cump=accion==='cumplimientoTareas';
+  if(credit?!rol.credito:cump?!rol.cumplimiento:com?!rol.comercial:!rol.informes)deny();
+  if(['creditoTareas','cumplimientoTareas','seguimiento','ventas','creditoSolicitudes'].includes(accion)){
+    const {lista,tareas}=await recopilarSolicitudes(db,key,{com,tareas:credit||cump},fetchImpl);
+    const actual=await perfil();
+    if(credit?!actual.credito:cump?!actual.cumplimiento:com?!actual.comercial:!actual.informes)deny();
+    if(accion==='creditoTareas'||cump)return {lista:tareas.filter(t=>!cump||t.responsable==='Cumplimiento')
+      .map(t=>({...t,propia:cump?t.responsable==='Cumplimiento':t.responsable==='Crédito'}))
+      .sort((a,b)=>Number(a.estado==='resuelta')-Number(b.estado==='resuelta')||String(b.actualizada).localeCompare(String(a.actualizada)))};
     return {lista};
   }
   const config=await read(db,'vta_config','general')||{};
   const ventas=db.collection('vta_exp');
-  if(['seguimiento','ventas','creditoSolicitudes'].includes(accion)) {
-    const docs=(await ventas.get()).docs.filter(d=>valido(d.id));
-    const lista=[];
-    for(let i=0;i<docs.length;i+=8) await Promise.all(docs.slice(i,i+8).map(async snap=>{
-      const {c,ruta}=await contexto(db,snap,config);
-      if(!ruta||com!==(ruta.segmento==='pendiente')) return;
-      const p=c.exp.comprador||{},row={id:c.id,nombre:p.razonSocial||[p.nombres,p.apellidos].filter(Boolean).join(' '),
-        actualizado:c.exp.actualizado||c.exp.creado||'',...ruta};
-      if(com) {
-        const ultimo=await read(db,'didit_seguimiento',c.id);
-        Object.assign(row,{telefono:p.telefono||'',correo:p.email||'',paso:ultimo?.paso||'',fecha:ultimo?.en||''});
-      } else {row.sesion=!!c.exp.didit?.revision;row.estado=c.exp.didit?.estado||'';if(credit)row.dictamen=dictamenRegistrado(c);}
-      lista.push(row);
-    }));
-    const directas=await db.collection('didit_centro').where('segmento',com?'==':'in',com?'pendiente':['aprobado','rechazado','adicional']).get();
-    const gestiones=com&&directas.size?await db.getAll(...directas.docs.map(x=>db.collection('didit_seguimiento').doc(x.id))):[];
-    for(const [i,x] of directas.docs.entries()) {
-      const a=x.data(),g=gestiones[i]?.data();
-      if(!a.origenConfirmado)continue;
-      lista.push({id:x.id,nombre:a.nombre,actualizado:a.actualizado,segmento:a.segmento,motivos:a.motivos,
-        ...(com?{telefono:a.telefono,correo:a.correo,paso:g?.paso||'',fecha:g?.en||''}:{sesion:true,numero:a.numero,estado:a.estado,aml:a.aml||null,...(credit?{dictamen:null}:{})})});
-    }
-    if(credit){
-      const tareas=new Map((await listarCasos(db)).map(x=>{const t=seguimientoCumplimiento(x);return [t.id,t]}));
-      for(const row of lista){const t=tareas.get(row.id);if(t)row.tarea={estado:t.estado,responsable:t.responsable};}
-      if(!(await perfil()).credito)deny();
-    }
-    return {lista:lista.sort((a,b)=>String(b.actualizado).localeCompare(String(a.actualizado)))};
-  }
   const web=typeof id==='string'&&/^WEB-\d{1,16}$/.test(id);
   if((!web&&!valido(id))||!['gestionar','detalle','pdf','creditoExpediente'].includes(accion)) fail(400,'Solicitud inválida.');
   const w=web?await read(db,'didit_centro',id):null;
   if(web&&(!w?.origenConfirmado||idWeb(w.vendor)!==id)) mismatch();
-  const {c,priv,ruta}=web?{priv:w,ruta:w}:await contexto(db,await ventas.doc(id).get(),config);
+  const {c,priv,ruta}=web?{priv:w,ruta:solicitudWeb(w,await read(db,COLECCION_WEB,id))}:await contexto(db,await ventas.doc(id).get(),config);
   if(accion==='creditoExpediente'){
     if(!ruta||!['aprobado','rechazado','adicional'].includes(ruta.segmento))deny();
-    let datos=web?{id,nombre:w.nombre,actualizado:w.actualizado,segmento:w.segmento,motivos:w.motivos,estado:w.estado,
+    let datos=web?{id,nombre:w.nombre,actualizado:w.actualizado,segmento:ruta.segmento,motivos:ruta.motivos,estado:w.estado,
       numero:w.numero,sesion:true,aml:w.aml||null,dictamen:null}:expedienteCredito(c,ruta);
     if(!web){
       const d=await read(db,'vta_didit',id);
@@ -205,7 +249,7 @@ export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) 
     batch.set(ref,data);batch.create(ref.collection('historial').doc(),data);await batch.commit();
     return {paso,en};
   }
-  if((web||!rol.cumplimiento)&&(!ruta||ruta.segmento==='pendiente')) deny();
+  if(!aptaRuta(ruta))deny();
   if(!priv?.sid||!priv.vendor||(!web&&(!c.exp.didit?.revision||await vinculo(db,priv.sid)!==id))) mismatch();
   const d=await pedir(key,priv.sid,false,fetchImpl);
   if(d.workflow_id!==WORKFLOW||d.vendor_data!==priv.vendor||(web?!esWeb(d,id):!priv.vendor.startsWith('aliados:'+id+':'))) mismatch();
@@ -217,6 +261,8 @@ export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) 
     {...extraer(combinar(d,extra)),disponible,aml:resumenAML(d,extra)};
   const current=await perfil();
   if(!current.informes || (rol.cumplimiento&&!current.cumplimiento)) deny();
+  if(web&&!aptaRuta(solicitudWeb(await read(db,'didit_centro',id),await read(db,COLECCION_WEB,id))))deny();
+  if(!web&&!aptaRuta((await contextoAliado(db,id))?.ruta))deny();
   if(web) {
     if((await read(db,'didit_centro',id))?.sid!==priv.sid || pendientes.includes(d.status)) mismatch();
   } else if((await read(db,'didit_privado',id))?.sid!==priv.sid||
@@ -257,7 +303,7 @@ export function rutaConAml(d,extra){
     ruta.segmento='adicional';
     ruta.motivos.push('Revisar AML sin fecha de nacimiento');
   }
-  return {...ruta,aml};
+  return {...ruta,aml,incidencias:incidenciasDidit(combinar(d,extra),{sinNacimiento:aml?.sinNacimiento===true})};
 }
 function esWeb(d,id) {
   if(d.workflow_id!==WORKFLOW||idWeb(d.vendor_data)!==id) return false;
@@ -269,7 +315,7 @@ export async function guardarWeb(db,key,x,fetchImpl=fetch,evento=false) {
   const ref=db.collection('didit_centro').doc(id),prev=(await ref.get()).data();
   const sid=x.session_id;
   if(prev?.origenConfirmado && !evento && ((prev.sid!==sid && prev.numero>x.session_number)||
-    (prev.sid===sid && prev.estado===x.status && prev.comprobado &&
+    (prev.sid===sid && prev.estado===x.status && prev.comprobado && prev.incidencias &&
       !(prev.motivos?.includes('Sin resultado AML')&&x.additional_details?.aml?.total_hits!=null) && prev.avisoLista===(x.warnings_count||0)
       && prev.actualizadoMs>Date.now()-24*3600000))) return;
   // El listado comparte referencias entre ambientes. Verificar el dominio
