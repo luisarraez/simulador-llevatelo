@@ -652,7 +652,22 @@ const plant = {
   TAREA: (c, t, url) => ({asunto: '[Llévatelo] Tienes una tarea: ' + t.nombre + ' - ' + c.id, cuerpo: 'Hay una tarea pendiente para ' + (VT.ROLES[t.rol] || t.rol) + ' en el expediente ' + c.id + ' (' + VT.ESTADOS[VT.estadoGeneral(c)] + ').\n\nTarea: ' + t.nombre + '\n\nIngresa para completarla: ' + url}),
   CLIENTE_SOLICITUD_EN_CREDITO: (c, t, url) => ({asunto: '[Llévatelo] Recibimos tu solicitud completa - ' + c.id, cuerpo: '¡Hola! Recibimos tu solicitud y los recaudos. Tu identidad ya fue verificada y el equipo de Crédito revisará la validez de tus documentos antes de la evaluación crediticia.\n\nEsto no significa que el financiamiento esté aprobado. Te avisaremos cuando tengamos novedades o necesitemos información adicional.\n\nConsulta el estado de tu solicitud:\n' + url}),
   CREDITO_NUEVA_SOLICITUD: (c, t, url) => ({asunto: '[Llévatelo] Nueva solicitud para evaluar - ' + c.id, cuerpo: 'Se encuentra lista la solicitud de ' + ((c.exp.org || {}).nombre || 'un aliado') + '. Ingresa al expediente para revisar cada archivo. La evaluación crediticia solo podrá comenzar cuando todos los recaudos estén aprobados.\n\n' + url}),
-  ALIADO_RESULTADO_CREDITO: (c, t, url) => { const k = credito(c); return {asunto: '[Llévatelo] Resultado de solicitud - ' + c.id, cuerpo: 'Estado: ' + ({APROBADO: 'Aprobada', APROBADO_COND: 'Aprobada con condiciones', RECHAZADO: 'Rechazada', OBSERVADO: 'Se solicita más documentación'}[k.estado] || k.estado) + '. ' + (VT.APROBADOS.includes(k.estado) ? 'Monto aprobado ' + money(k.monto, k.moneda) + ', plazo ' + VT.plazoTxt(k.plazo) + '. ' + (k.condiciones ? 'Condiciones: ' + k.condiciones + '. ' : '') + 'Administración cotiza ahora los seguros para emitir la tabla oficial. ' : k.motivo || '') + '\n\nRevisa el detalle en la plataforma.\n\n' + url}; },
+  CLIENTE_CREDITO_APROBADO: (c,t,url) => {
+    const k=credito(c),cond=k.estado==='APROBADO_COND';
+    return {asunto:'[Llévatelo] '+(cond?'Tu solicitud de crédito ha sido aprobada con condiciones':'Tu solicitud de crédito ha sido aprobada')+' - '+c.id,
+      cuerpo:(cond?'Tu solicitud de crédito ha sido aprobada con condiciones. Tu asesor te indicará cómo completarlas. ':'¡Felicitaciones! Tu solicitud de crédito con Llévatelo ha sido aprobada. ')+
+      (conVeh(c)?'El siguiente paso es pagar tu inicial para completar el proceso.':'Escoge el carro que quieras con tu concesionario y coordina el pago de tu inicial para completar el proceso.')+
+      '\n\nTu asesor te confirmará el monto y las instrucciones de pago antes de que realices el abono.'};
+  },
+  ALIADO_RESULTADO_CREDITO: (c, t, url) => { const k = credito(c);
+    if(c.exp.canal==='aliado'&&VT.APROBADOS.includes(k.estado)){
+      const cond=k.estado==='APROBADO_COND';
+      return {asunto:'[Llévatelo] '+(cond?'Solicitud de crédito aprobada con condiciones':'Solicitud de crédito aprobada')+' - '+c.id,
+        cuerpo:(cond?'La solicitud de crédito del cliente ha sido aprobada con condiciones. Revisa las condiciones registradas antes de continuar. ':'La solicitud de crédito del cliente ha sido aprobada. ')+
+        (conVeh(c)?'El vehículo ya está vinculado. Coordina la inicial con el cliente.':'Vincula el vehículo al expediente y coordina la inicial con el cliente.')+
+        '\n\nConfirma las condiciones definitivas y las instrucciones de pago antes de solicitar el abono.\n\n'+url};
+    }
+    return {asunto: '[Llévatelo] Resultado de solicitud - ' + c.id, cuerpo: 'Estado: ' + ({APROBADO: 'Aprobada', APROBADO_COND: 'Aprobada con condiciones', RECHAZADO: 'Rechazada', OBSERVADO: 'Se solicita más documentación'}[k.estado] || k.estado) + '. ' + (VT.APROBADOS.includes(k.estado) ? 'Monto aprobado ' + money(k.monto, k.moneda) + ', plazo ' + VT.plazoTxt(k.plazo) + '. ' + (k.condiciones ? 'Condiciones: ' + k.condiciones + '. ' : '') + 'Administración cotiza ahora los seguros para emitir la tabla oficial. ' : k.motivo || '') + '\n\nRevisa el detalle en la plataforma.\n\n' + url}; },
   TABLA_DISPONIBLE: (c, t, url) => ({asunto: '[Llévatelo] Tabla oficial disponible - ' + c.id, cuerpo: 'Administración cargó los seguros definitivos y la tabla de amortización oficial ya está disponible. Revísala con el cliente y confírmala en la plataforma; después recibe la inicial y confirma que la recibiste.\n\n' + url}),
   ADMIN_SEGUROS: (c, t, url) => ({asunto: '[Llévatelo] Inicial confirmada: pagar los seguros - ' + c.id, cuerpo: 'El concesionario confirmó la inicial. Paga ya los seguros para que la aseguradora emita la póliza y haga el videoperitaje, y carga las pólizas en la plataforma.\n\n' + url}),
   FIRMANTE_FIRMA: (c, t, url) => { const ci = legal(c).cita || {}; return {asunto: '[Llévatelo] Tienes una firma en notaría - ' + c.id, cuerpo: 'Fuiste designado como firmante de Llévatelo.\n\nFecha: ' + dmy(ci.fecha) + '\nHora: ' + (ci.hora || '') + '\nLugar: ' + (ci.lugar || '') + '\nCiudad: ' + (ci.ciudad || '') + '\n' + (ci.instrucciones || '') + '\n\nExpediente: ' + url}; },
@@ -773,6 +788,7 @@ VT.sincronizar = async id => {
       if (primerAviso && inicioCliente.includes(x.code)) continue;
       // El ingreso automático y sus dos correos se registran en la misma transacción del servidor.
       if (['B08','B07D'].includes(x.code) && dec(c2,'envio')?.auto === true) continue;
+      if(x.code==='C04'&&c2.exp.canal==='aliado'&&aprobado(c2))continue; /* el aviso de aprobación al aliado ya incluye el siguiente paso */
       if (x.code === 'B07D' && prev[x.code]) continue; /* una corrección recibida solo reactiva la tarea: sin correo */
       const pl = x.code === 'B08' ? 'CREDITO_NUEVA_SOLICITUD' : x.code === 'C06' ? 'TABLA_DISPONIBLE' : x.code === 'E02' ? 'ADMIN_SEGUROS' : x.code === 'B04' ? 'CLIENTE_DECLARACIONES' : x.code === 'C06C' ? 'CLIENTE_APROBACION_FINAL' : x.code === 'B01B' ? 'CLIENTE_BIOMETRIA' : 'TAREA';
       if (x.externo && x.rol !== x.revisor) continue; /* a los proveedores les llega la orden con su enlace */
@@ -783,7 +799,11 @@ VT.sincronizar = async id => {
       await VT.avisar(c2, pl, x.rol, x.code + '_' + ciclos[x.code]); }
     /* resultados que interesan al aliado */
     const k = credito(c2), kp = (c.exp.resumen || {}).credito;
-    if (k.estado && k.estado !== 'EN_REVISION' && k.estado !== kp) await VT.avisar(c2, 'ALIADO_RESULTADO_CREDITO', 'ALIADO', 'B08R_' + k.estado + '_' + ((k.hist || []).length + 1));
+    if (k.estado && k.estado !== 'EN_REVISION' && k.estado !== kp) {
+      const clave='B08R_' + k.estado + '_' + ((k.hist || []).length + 1);
+      await VT.avisar(c2,'ALIADO_RESULTADO_CREDITO','ALIADO',clave);
+      if(c2.exp.canal==='aliado'&&VT.APROBADOS.includes(k.estado))await VT.avisar(c2,'CLIENTE_CREDITO_APROBADO','CLIENTE',clave);
+    }
     if (R.C06 && R.C06.estado !== 'NO_APLICA' && tablaVigente(c2)) await VT.avisar(c2, 'TABLA_DISPONIBLE', 'ALIADO', 'C05T_' + tablaVigente(c2).version);
     if (liqReg(c2)) await VT.avisar(c2, 'PAGO_CONCESIONARIO', 'ALIADO', 'F03L_1');
     /* fecha y hora de la firma: al concesionario (avisa al comprador y al vendedor), a Operaciones y al firmante de Llévatelo */
