@@ -55,6 +55,9 @@ test('Origen directo delimitado y separado de Aliados',()=>{
   assert.equal(idWeb('client_2_1111111111111'),'WEB-2');
   const ok={status:'Approved'},d={...ok,face_matches:[ok],liveness_checks:[ok],phone_verifications:[ok],ip_analyses:[ok],aml_screenings:[{...ok,total_hits:0}],id_verifications:[ok]};
   assert.equal(rutaWeb(d).segmento,'aprobado');
+  assert.equal(rutaWeb({...d,ip_analyses:[ok,ok]}).segmento,'aprobado');
+  assert.equal(rutaWeb({...d,ip_analyses:[ok,{status:'Declined'}]}).segmento,'adicional');
+  assert.equal(rutaWeb({...d,ip_analyses:[]}).segmento,'adicional');
   assert.equal(rutaWeb({...d,ip_analyses:[{...ok,warnings:['Revisar']}]}).segmento,'adicional');
   assert.equal(rutaWeb({...d,aml_screenings:[]}).segmento,'adicional');
   assert.equal(rutaWeb({status:'Kyc Expired'}).segmento,'adicional');

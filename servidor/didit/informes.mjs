@@ -1,7 +1,7 @@
 import {atenderAml} from './revision-aml.mjs';
 import {normalizarClave} from './logica.mjs';
 import {combinar,resumenAML,tieneAML} from './aml.mjs';
-import {WORKFLOW,vinculo} from './aliados.mjs';
+import {WORKFLOW,vinculo,controlAprobado} from './aliados.mjs';
 
 const fail=(http,msg)=>{throw Object.assign(new Error(msg),{http})};
 const deny=()=>fail(403,'Tu perfil no puede realizar esta consulta.');
@@ -194,7 +194,7 @@ export function rutaWeb(d) {
   if(d.status!=='Approved') motivos.push(/kyc expired/i.test(d.status)?'Documento vencido':'Verificación en revisión');
   if(extraer(d).avisos.length) motivos.push('Advertencias de Didit');
   if(!['id_verifications','face_matches','liveness_checks','phone_verifications','ip_analyses','aml_screenings']
-    .every(k=>(k==='aml_screenings'&&!d[k]?.length)||(d[k]?.length===1 && d[k][0].status==='Approved'))) motivos.push('Controles pendientes de revisión');
+    .every(k=>(k==='aml_screenings'&&!d[k]?.length)||controlAprobado(d,k))) motivos.push('Controles pendientes de revisión');
   const a=d.aml_screenings?.[0];
   if(a?.total_hits==null) motivos.push('Sin resultado AML');
   else if(a.total_hits!==0 || a.hits?.length) motivos.push('Revisar coincidencias AML');

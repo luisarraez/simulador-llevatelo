@@ -122,11 +122,18 @@ U.ir = v => { S.vista = v; S.exp = null; S.c = null; recordarExp(); pintar(); };
 async function abrirExp(id) {
   if(S.actor.modulo==='credito'&&!S.lista.some(x=>x.id===id))return;
   const instancia=S;
-  S.exp = id; S.vista = 'exp'; S.c = null; S.hist = null; S.com = null; S.resp = []; recordarExp(); pintar();
-  try { const c=await cargarConDidit(id);if(instancia!==S||S.exp!==id)return; S.c=c; S.R = VT.evaluar(S.c);
-    if (S.modo === 'interno') { VT.expRef(id).collection('resp').get().then(s => { S.resp = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => {}); }
-  } catch (e) { S.errExp = e.message; } pintar(); }
-async function recargarExp() { if (!S.exp) return; try { S.c = await cargarConDidit(S.exp); S.R = VT.evaluar(S.c); if (S.tabE === 'hist') S.hist = await VT.cargarHistorial(S.exp); } catch (e) {} pintar(); }
+  const vigente=()=>instancia===S&&!S.desmontada&&S.exp===id;
+  S.exp = id; S.vista = 'exp'; S.c = null; S.errExp = null; S.hist = null; S.com = null; S.resp = []; recordarExp(); pintar();
+  try { const c=await cargarConDidit(id);if(!vigente())return; S.c=c; S.errExp=null; S.R = VT.evaluar(S.c);
+    if (S.modo === 'interno') { VT.expRef(id).collection('resp').get().then(s => { if(!vigente())return; S.resp = s.docs.map(d => Object.assign({id: d.id}, d.data())); pintar(); }).catch(() => {}); }
+  } catch (e) { if(!vigente())return; S.errExp = e.message; } if(vigente())pintar(); }
+async function recargarExp() {
+  if (!S.exp) return;
+  const instancia=S,id=S.exp,vigente=()=>instancia===S&&!S.desmontada&&S.exp===id;
+  try { const c=await cargarConDidit(id);if(!vigente())return; S.c=c; S.errExp=null; S.R=VT.evaluar(c);
+    if(S.tabE==='hist') {const hist=await VT.cargarHistorial(id);if(vigente()&&S.tabE==='hist')S.hist=hist;}
+  } catch(e) {} if(vigente())pintar();
+}
 async function trasAccion(id) { await recargarExp(); }
 
 /* ---------- pintado ---------- */

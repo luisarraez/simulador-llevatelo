@@ -167,3 +167,28 @@ test('La lista y el detalle muestran el mismo resumen AML para ambos orígenes',
   assert.doesNotMatch(revision,/Riesgo 0/);
   assert.doesNotMatch(await mostrarInforme({status:'Approved'},null),/Sin coincidencias/);
 });
+
+test('Un error de un expediente anterior no oculta otro expediente válido',async()=>{
+  let rechazar;
+  const VT={evaluar:c=>({id:c.id}),cargar:async id=>{
+    if(id==='borrado') throw new Error('No existe');
+    if(id==='lento') return new Promise((_,reject)=>{rechazar=reject;});
+    return {id,exp:{}};
+  }};
+  const window={VT};
+  runInNewContext(fuente('ventas/vt-ui.js').replace('U.estado = () => S;',
+    'U.estado = () => S; U.qa=()=>{S={modo:"aliado",actor:{}};};'),{window,document:{addEventListener(){}}});
+  const ui=window.VTUI;
+  ui.qa();
+  await ui.abrir('borrado');
+  assert.equal(ui.estado().errExp,'No existe');
+  await ui.abrir('valido');
+  assert.equal(ui.estado().errExp,null);
+  assert.equal(ui.estado().c.id,'valido');
+  const tarde=ui.abrir('lento');
+  await ui.abrir('otro');
+  rechazar(new Error('Tardío'));
+  await tarde;
+  assert.equal(ui.estado().errExp,null);
+  assert.equal(ui.estado().c.id,'otro');
+});

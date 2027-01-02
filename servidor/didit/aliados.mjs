@@ -30,6 +30,12 @@ function contieneAvisos(x) {
   return !!x&&typeof x==='object'&&Object.entries(x).some(([k,v])=>
     (/^(?:top_)?warnings?$|^alerts?$|^risk_flags$/.test(k)&&!!v&&[].concat(v).some(Boolean))||contieneAvisos(v));
 }
+// Didit puede emitir más de un análisis de IP para la misma sesión.
+export function controlAprobado(d,k) {
+  const items=d[k];
+  return Array.isArray(items) && (k==='ip_analyses'?items.length>0:items.length===1)
+    && items.every(x=>x?.status==='Approved');
+}
 export function resultado(e, d) {
   const p = e.comprador, jur = e.tipo === 'juridica', pass = !jur && p.tipoDoc === 'P';
   const id = d.id_verifications?.[0], a = d.aml_screenings?.[0];
@@ -39,7 +45,7 @@ export function resultado(e, d) {
       ced(id.document_number || id.personal_number) === ced(jur ? p.rep.cedula : p.cedula)) &&
       (jur || id.date_of_birth === p.nacimiento);
   const completa = ['id_verifications','liveness_checks','face_matches','phone_verifications','ip_analyses','aml_screenings'].every(k =>
-    d[k]?.length === 1 && d[k][0].status === 'Approved');
+    controlAprobado(d,k));
   let r = estado[d.status] || 'EN_REVISION';
   if (d.status === 'Approved') {
     if (!coincide) r = 'REVISAR_DOCUMENTO';

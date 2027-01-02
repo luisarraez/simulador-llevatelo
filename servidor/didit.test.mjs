@@ -15,6 +15,8 @@ for (const [nombre,cambio,esperado] of [
   ['Fecha distinta',{id_verifications:[{...id,date_of_birth:'2000-01-01'}]},'REVISAR_DOCUMENTO'],
   ['Falta rostro',{face_matches:[]},'INCOMPLETA'],['Sin prueba de vida',{liveness_checks:[]},'INCOMPLETA'],
   ['Falta teléfono',{phone_verifications:[]},'INCOMPLETA'],['Falta IP',{ip_analyses:[]},'INCOMPLETA'],
+  ['Dos IP aprobadas',{ip_analyses:[{status:'Approved'},{status:'Approved'}]},'VERIFICADA'],
+  ['Una IP no aprobada',{ip_analyses:[{status:'Approved'},{status:'Declined'}]},'INCOMPLETA'],
   ['Sin AML',{aml_screenings:[]},'INCOMPLETA'],['Sin conteo',{aml_screenings:[{status:'Approved'}]},'INCOMPLETA'],
   ['Alerta AML',{aml_screenings:[{status:'Approved',total_hits:1}]},'REVISION_AML']
 ]) test(nombre,()=>assert.equal(resultado(e,{...ok,...cambio}).estado,esperado));
