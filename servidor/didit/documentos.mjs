@@ -64,6 +64,20 @@ export async function revisarDocumento(db,u,perfil,id,paso){
           estado:para.length?'PENDIENTE':'SIN_DESTINATARIO',intentos:0,error:para.length?'':'No hay correo configurado para '+rol,creado:en,creadoPor:por}});
       }
     }
+    // Aviso único al completar la revisión, no al recibir ni aprobar archivos individuales.
+    if(paso.estado==='aprobado'&&revision.estado==='aprobada'){
+      const claveOk='DOC_OK_'+hash(JSON.stringify(VT.revisionDocumental(c).docs.flatMap(x=>x.archivos.map(a=>[x.tipo,a.clave])).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))));
+      for(const rol of ['CLIENTE','ALIADO']){
+        const rr=db.collection('vta_outbox').doc(id+'_'+claveOk+'_'+rol);
+        const para=[...new Set(VT.destinatarios(c,rol).filter(mail))];
+        const previo=await t.get(rr);
+        if(!previo.exists)avisos.push({rr,data:{exp:id,plantilla:'DOCUMENTACION_APROBADA',rol,clave:claveOk,para,
+          asunto:'[Llévatelo] Documentación aprobada - '+id,
+          cuerpo:'Todos los documentos de tu solicitud de financiamiento fueron revisados y aprobados por Crédito. La solicitud continúa a la evaluación crediticia con Acredita. Este aviso no significa que el financiamiento haya sido aprobado. Te informaremos cuando haya novedades.\n\n'+
+            (rol==='ALIADO'?'Consulta el expediente en Aliados: https://aliadosllevatelo.com/?exp='+id:'Tu concesionario podrá informarte sobre los próximos pasos.'),
+          estado:para.length?'PENDIENTE':'SIN_DESTINATARIO',intentos:0,error:para.length?'':'No hay correo configurado para '+rol,creado:en,creadoPor:por}});
+      }
+    }
     const nr=db.collection('vta_notif').doc(id+'_'+clave+'_ALIADO');
     const notPrev=paso.estado==='rechazado'&&c.exp.orgId?await t.get(nr):null;
     t.set(e.collection('d').doc('revisionDocumental'),decision);
