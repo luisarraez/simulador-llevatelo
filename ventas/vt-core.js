@@ -167,6 +167,37 @@ VT.docEstado = (c, tipo) => {
   if (meta && !meta.rev) return 'VALIDADO';
   return 'CARGADO';
 };
+/* Revisión de Crédito independiente de las validaciones de Legal y del estado
+   de carga. Solo la función del servidor escribe d/revisionDocumental.
+   Las decisiones se vinculan a cada objeto inmutable de Storage, no a un nombre. */
+VT.esRecaudoInicial = d => !!d && ['comprador','fiador','tercero'].includes(d.grupo);
+VT.archivoClave = a => JSON.stringify([a.path||'', a.sha256||'', a.nombre||'', a.bytes||0, a.tipo||'']);
+VT.archivosRevision = (c,t) => {
+  const vs=c.docs?.[t]?.versiones,v=Array.isArray(vs)?vs.at(-1):null, r=c.d?.revisionDocumental?.docs?.[t]||[];
+  if(!Array.isArray(v?.archivos))return [];
+  const duplicados=new Set();
+  return v.archivos.map((a,i)=>{
+    if(!a||typeof a.path!=='string'||!a.path.startsWith('ventas/'+c.id+'/'+t+'/')||a.path.split('/').length!==4||typeof a.nombre!=='string'||!a.nombre||duplicados.has(a.path)){
+      return {i,version:v.v,clave:'',path:'',nombre:'Archivo inválido',estado:'pendiente',nota:'Debe cargarse un archivo válido.',invalido:true};
+    }
+    duplicados.add(a.path);
+    const k=VT.archivoClave(a), prev=r.find(x=>x.clave===k);
+    return {i,version:v.v,clave:k,path:a.path,nombre:a.nombre,estado:prev?.estado||'pendiente',nota:prev?.nota||'',en:prev?.en||''};
+  });
+};
+VT.revisionDocumental = c => {
+  const k=dec(c,'credito')||{};
+  if(dec(c,'cancel')||dec(c,'cobranza')||['APROBADO','APROBADO_COND','RECHAZADO'].includes(k.estado))return {estado:'no_aplica',docs:[],total:0,aprobados:0,rechazados:0,pendientes:0};
+  const docs=VT.DOCS.filter(d=>VT.esRecaudoInicial(d)&&((c.docs?.[d.tipo]?.versiones||[]).length||c.d?.revisionDocumental?.cantidades?.[d.tipo]||d.aplica(c)&&d.credito))
+    .map(d=>({tipo:d.tipo,nombre:d.nombre,archivos:VT.archivosRevision(c,d.tipo)}));
+  const ar=docs.flatMap(d=>d.archivos), aprobados=ar.filter(a=>a.estado==='aprobado').length, rechazados=ar.filter(a=>a.estado==='rechazado').length, pendientes=ar.length-aprobados-rechazados;
+  const completa=VT.enviado(c)&&!VT.faltaRegistro(c).length&&VT.secciones(c).every(x=>x.ok)&&
+    (!c.config?.envioCredito?.requiereDeclaraciones||VT.DECL.every(x=>c.firmas?.[x.id]));
+  const faltantes=docs.filter(d=>!d.archivos.length||d.archivos.some(a=>a.invalido)||d.archivos.length<(c.d?.revisionDocumental?.cantidades?.[d.tipo]||0)).length;
+  const estado=!completa?'no_iniciada':rechazados?'correccion':(!faltantes&&ar.length&&aprobados===ar.length)?'aprobada':'pendiente';
+  return {estado,docs,total:ar.length,aprobados,rechazados,pendientes,faltantes};
+};
+VT.etiquetaRevision = r=>({pendiente:'Revisión documental',correccion:'Documentos por corregir',aprobada:'Pendiente de Acredita',no_iniciada:'',no_aplica:''})[r?.estado]||'';
 VT.docOk = (c, t) => VT.docEstado(c, t) === 'VALIDADO';
 VT.docCargado = (c, t) => ['CARGADO', 'VALIDADO'].includes(VT.docEstado(c, t));
 VT.reqs = (c, filtro) => VT.DOCS.filter(d => d.aplica(c) && (!filtro || filtro(d)));
@@ -305,9 +336,18 @@ def('B07', {fase: 'B', rol: 'SISTEMA', auto: true, nombre: 'Enviar automáticame
     return f; },
   est: c => enviado(c) ? 'COMPLETADA' : null});
 def('B08', {fase: 'B', rol: 'CREDITO', nombre: 'Análisis de crédito (underwriting) y decisión',
-  deps: c => enviado(c) ? [] : [F('Solicitud enviada a análisis', 'ALIADO')],
+  deps: c => !enviado(c) ? [F('Solicitud enviada a análisis', 'ALIADO')] :
+    VT.revisionDocumental(c).estado !== 'aprobada' ? [F('Revisión documental aprobada', 'CREDITO')] : [F('Resultado de Acredita (integración pendiente)', 'SISTEMA')],
   est: c => { const k = credito(c); if (aprobado(c) || k.estado === 'RECHAZADO') return 'COMPLETADA';
     if (k.estado === 'OBSERVADO') return (k.obs || []).some(o => o.doc ? VT.docEstado(c, o.doc) === 'OBSERVADO' : !o.resuelta) ? 'OBSERVADA' : null; return null; }});
+
+def('B07D', {fase:'B',rol:'CREDITO',nombre:'Revisión documental',
+  aplica:c=>!['no_aplica','no_iniciada'].includes(VT.revisionDocumental(c).estado),
+  deps:c=>VT.revisionDocumental(c).estado==='correccion'&&!VT.revisionDocumental(c).pendientes?[F('Nuevos archivos del concesionario', 'ALIADO')]:[],
+  est:c=>VT.revisionDocumental(c).estado==='aprobada'?'COMPLETADA':null});
+def('B07A',{fase:'B',rol:'SISTEMA',nombre:'Validación crediticia con Acredita',
+  aplica:c=>!['no_aplica','no_iniciada'].includes(VT.revisionDocumental(c).estado),
+  deps:c=>VT.revisionDocumental(c).estado==='aprobada'?[]:[F('Todos los archivos aprobados','CREDITO')]});
 
 /* C · Crédito aprobado: el concesionario vincula el vehículo (del inventario o lo carga); Administración cotiza los seguros y carga los montos definitivos */
 def('C04', {fase: 'C', rol: 'ALIADO', nombre: 'Vincular el vehículo: elegirlo del inventario o cargarlo',
@@ -394,7 +434,7 @@ const tareasDoc = c => { const out = [];
     out.push({code: 'B03.' + d.tipo, fase, rol: 'ALIADO', nombre: 'Cargar: ' + d.nombre, doc: d.tipo, solicita: d.solicita, faltan: espera ? trasAprobFinal(c) : [],
       estado: espera ? 'BLOQUEADA' : e === 'FALTANTE' ? 'PENDIENTE' : e === 'OBSERVADO' ? 'OBSERVADA' : 'COMPLETADA', motivo: e === 'OBSERVADO' ? ((c.docs[d.tipo] || {}).obs || '') : ''});
     /* las revisiones de Crédito ocurren dentro de B08; las demás áreas tienen su tarea de revisión */
-    if (d.rev && d.rev !== 'CREDITO' && e !== 'FALTANTE')
+    if (d.rev && d.rev !== 'CREDITO' && e !== 'FALTANTE' && (!VT.esRecaudoInicial(d)||aprobado(c)))
       out.push({code: 'R.' + d.tipo, fase: d.grupo === 'vehiculo' || d.grupo === 'vendedor' ? 'D' : 'B', rol: d.rev, nombre: 'Revisar: ' + d.nombre, doc: d.tipo,
         estado: e === 'VALIDADO' ? 'COMPLETADA' : e === 'OBSERVADO' ? 'COMPLETADA' : 'EN_REVISION'});
   });
@@ -451,7 +491,7 @@ VT.KANBAN = [['Registro', ['BORRADOR_REGISTRO', 'PENDIENTE_DE_ACTIVACION_O_RECAU
   ['Trámite para firma', ['PENDIENTE_INICIAL', 'INICIAL_CONFIRMADA_PREPARACION', 'EN_LEGAL', 'FIRMA_PROGRAMADA', 'PENDIENTE_LIBERACION_DE_ENTREGA', 'ENTREGADA_CON_EVIDENCIA_PENDIENTE', 'ENTREGADA']],
   ['Cerradas', ['CERRADA_TRASPASO_A_COBRANZA']], ['Rechazadas', ['RECHAZADA', 'CANCELADA']]];
 /* las mismas etapas en el expediente: qué tareas pertenecen a cada una */
-const ANALISIS = ['B02', 'B04', 'B07', 'B08'];
+const ANALISIS = ['B02', 'B04', 'B07', 'B07D', 'B07A', 'B08'];
 VT.ETAPAS = [['Registro', t => t.fase === 'B' && !ANALISIS.includes(t.code)], ['Análisis de crédito', t => ANALISIS.includes(t.code)],
   ['Crédito aprobado', t => t.fase === 'C'], ['Revisión del vehículo', t => t.fase === 'R', c => esUsado(c)], ['Trámite para firma', t => ['D', 'E'].includes(t.fase) || (t.fase === 'H' && t.code !== 'H05')], ['Cerrada', t => t.code === 'H05']];
 
@@ -461,7 +501,8 @@ VT.resumen = c => { const R = VT.evaluar(c), est = VT.estadoGeneral(c, R), t = {
     if (VT.ABIERTA(x.estado) && x.rol !== 'SISTEMA') ab[x.rol] = (ab[x.rol] || 0) + 1; }
   const pl = pagosDe(c, 'LIQUIDACION').find(p => p.estado === 'VALIDADO'), v = c.exp.veh || {};
   const liq = pl ? {estado: 'PAGADO', monto: pl.monto, fecha: pl.fecha, ref: pl.ref} : ventaLista(c) ? {estado: 'POR_PAGAR', monto: v.recibe != null ? v.recibe : v.precio} : null;
-  return {estado: est, tareas: t, abiertas: ab, roles: Object.keys(ab), liq, en: nowIso()}; };
+  const revision=VT.revisionDocumental(c); const {estado,total,aprobados,rechazados,pendientes}=revision;
+  return {estado: est, tareas: t, abiertas: ab, roles: Object.keys(ab), liq, revisionDocumental:{estado,total,aprobados,rechazados,pendientes}, en: nowIso()}; };
 
 /* ---------- acceso a datos (Firestore + Storage) ---------- */
 let fb = null, db = null, st = null, actor = null;
@@ -524,21 +565,30 @@ VT.TIPOS_OK = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif))$/;
 VT.MAX_MB_VIDEO = 200;
 VT.TIPOS_VIDEO = /^(image\/(jpeg|png|webp|heic|heif)|video\/(mp4|quicktime|webm|3gpp))$/;
 const sha256 = async f => { try { const b = await f.arrayBuffer(); const h = await crypto.subtle.digest('SHA-256', b); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } };
-VT.subirDoc = async (id, tipo, files, extra) => {
+VT.subirDoc = async (id, tipo, files, extra, reemplazo) => {
   if (!st) throw new Error('El almacenamiento de documentos todavía no está activado.');
   files = [...files]; if (!files.length) throw new Error('Selecciona un archivo.');
   const vid = !!(VT.DOC[tipo] || {}).video;
   for (const f of files) { const max = vid ? VT.MAX_MB_VIDEO : VT.MAX_MB; if (f.size > max * 1048576) throw new Error(f.name + ' pesa más de ' + max + ' MB.');
     if (vid ? !VT.TIPOS_VIDEO.test(f.type) : !VT.TIPOS_OK.test(f.type)) throw new Error(f.name + (vid ? ': usa foto (JPG, PNG, WEBP o HEIC) o video (MP4 o MOV).' : ': usa PDF o imagen (JPG, PNG, WEBP o HEIC).')); }
   const ref = VT.expRef(id).collection('docs').doc(tipo); let prev = null; try { const s = await ref.get(); prev = s.exists ? s.data() : null; } catch (e) {}
+  const anterior=(prev?.versiones||[]).slice(-1)[0];
+  if(reemplazo && (!VT.esRecaudoInicial(VT.DOC[tipo])||files.length!==1||anterior?.v!==reemplazo.version||
+    VT.archivoClave(anterior?.archivos?.[reemplazo.i]||{})!==reemplazo.clave))throw new Error('El archivo cambió. Actualiza el expediente.');
   const v = ((prev && prev.versiones) || []).length + 1, arch = [];
+  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join('');
   for (let i = 0; i < files.length; i++) { const f = files[i]; const safe = f.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.\-]+/g, '_').slice(-80);
-    const path = 'ventas/' + id + '/' + tipo + '/v' + v + '-' + (i + 1) + '-' + safe;
+    const path = 'ventas/' + id + '/' + tipo + '/v' + v + '-' + (i + 1) + '-' + nonce + '-' + safe;
     await st.ref(path).put(f, {contentType: f.type, customMetadata: {exp: id, tipo, version: String(v), por: actor.email || actor.uid || ''}});
     arch.push({path, nombre: f.name, tipo: f.type, bytes: f.size, sha256: await sha256(f)}); }
-  const ver = Object.assign({v, archivos: arch, por: actor.email || actor.uid || '', rol: actor.rolActivo || actor.tipo, en: nowIso()}, extra || {});
+  const vigentes=reemplazo?anterior.archivos.map((a,i)=>i===reemplazo.i?arch[0]:a):arch;
+  const ver = Object.assign({v, archivos: vigentes, por: actor.email || actor.uid || '', rol: actor.rolActivo || actor.tipo, en: nowIso()}, extra || {});
   const meta = VT.DOC[tipo] || {};
-  await ref.set({tipo, parte: meta.parte || '', versiones: ((prev && prev.versiones) || []).concat([ver]), vigente: v, estado: meta.rev ? 'CARGADO' : 'VALIDADO', obs: '', validadoPor: meta.rev ? '' : 'automático (basta el soporte)', validadoEn: meta.rev ? '' : nowIso(), vis: meta.vis || []}, {merge: true});
+  await db.runTransaction(async tx=>{
+    const actual=(await tx.get(ref)).data();
+    if(JSON.stringify(actual?.versiones||[])!==JSON.stringify(prev?.versiones||[]))throw new Error('El expediente cambió mientras se cargaba. Actualiza e inténtalo de nuevo.');
+    tx.set(ref,{tipo, parte: meta.parte || '', versiones: ((prev && prev.versiones) || []).concat([ver]), vigente: v, estado: meta.rev ? 'CARGADO' : 'VALIDADO', obs: '', validadoPor: meta.rev ? '' : 'automático (basta el soporte)', validadoEn: meta.rev ? '' : nowIso(), vis: meta.vis || []}, {merge: true});
+  });
   await VT.evento(id, prev ? 'DOCUMENTO_SUSTITUIDO' : 'DOCUMENTO_CARGADO', (meta.nombre || tipo) + ' · versión ' + v + ' · ' + arch.map(a => a.nombre).join(', '), 'docs/' + tipo);
   await VT.sincronizar(id); return v;
 };
@@ -561,8 +611,8 @@ VT.descargar = async (id, tipo, a, v) => { if (!st) throw new Error('El almacena
    Se guardan en vta_outbox; un proceso de Apps Script los envía. En modo prueba no salen a destinatarios reales. */
 const plant = {
   TAREA: (c, t, url) => ({asunto: '[Llévatelo] Tienes una tarea: ' + t.nombre + ' - ' + c.id, cuerpo: 'Hay una tarea pendiente para ' + (VT.ROLES[t.rol] || t.rol) + ' en el expediente ' + c.id + ' (' + VT.ESTADOS[VT.estadoGeneral(c)] + ').\n\nTarea: ' + t.nombre + '\n\nIngresa para completarla: ' + url}),
-  CLIENTE_SOLICITUD_EN_CREDITO: (c, t, url) => ({asunto: '[Llévatelo] Recibimos tu solicitud completa - ' + c.id, cuerpo: '¡Hola! Recibimos tu solicitud y los recaudos. Tu identidad ya fue verificada y tu solicitud se encuentra en análisis de crédito.\n\nEsto no significa que el financiamiento esté aprobado. Te avisaremos cuando tengamos novedades o necesitemos información adicional.\n\nConsulta el estado de tu solicitud:\n' + url}),
-  CREDITO_NUEVA_SOLICITUD: (c, t, url) => ({asunto: '[Llévatelo] Nueva solicitud para evaluar - ' + c.id, cuerpo: 'Se encuentra lista la solicitud de ' + ((c.exp.org || {}).nombre || 'un aliado') + '. Ingresa para consultar los recaudos y registrar aprobación, observación o rechazo.\n\n' + url}),
+  CLIENTE_SOLICITUD_EN_CREDITO: (c, t, url) => ({asunto: '[Llévatelo] Recibimos tu solicitud completa - ' + c.id, cuerpo: '¡Hola! Recibimos tu solicitud y los recaudos. Tu identidad ya fue verificada y el equipo de Crédito revisará la validez de tus documentos antes de la evaluación crediticia.\n\nEsto no significa que el financiamiento esté aprobado. Te avisaremos cuando tengamos novedades o necesitemos información adicional.\n\nConsulta el estado de tu solicitud:\n' + url}),
+  CREDITO_NUEVA_SOLICITUD: (c, t, url) => ({asunto: '[Llévatelo] Nueva solicitud para evaluar - ' + c.id, cuerpo: 'Se encuentra lista la solicitud de ' + ((c.exp.org || {}).nombre || 'un aliado') + '. Ingresa al expediente para revisar cada archivo. La evaluación de Acredita solo podrá comenzar cuando todos los recaudos estén aprobados.\n\n' + url}),
   ALIADO_RESULTADO_CREDITO: (c, t, url) => { const k = credito(c); return {asunto: '[Llévatelo] Resultado de solicitud - ' + c.id, cuerpo: 'Estado: ' + ({APROBADO: 'Aprobada', APROBADO_COND: 'Aprobada con condiciones', RECHAZADO: 'Rechazada', OBSERVADO: 'Se solicita más documentación'}[k.estado] || k.estado) + '. ' + (VT.APROBADOS.includes(k.estado) ? 'Monto aprobado ' + money(k.monto, k.moneda) + ', plazo ' + VT.plazoTxt(k.plazo) + '. ' + (k.condiciones ? 'Condiciones: ' + k.condiciones + '. ' : '') + 'Administración cotiza ahora los seguros para emitir la tabla oficial. ' : k.motivo || '') + '\n\nRevisa el detalle en la plataforma.\n\n' + url}; },
   TABLA_DISPONIBLE: (c, t, url) => ({asunto: '[Llévatelo] Tabla oficial disponible - ' + c.id, cuerpo: 'Administración cargó los seguros definitivos y la tabla de amortización oficial ya está disponible. Revísala con el cliente y confírmala en la plataforma; después recibe la inicial y confirma que la recibiste.\n\n' + url}),
   ADMIN_SEGUROS: (c, t, url) => ({asunto: '[Llévatelo] Inicial confirmada: pagar los seguros - ' + c.id, cuerpo: 'El concesionario confirmó la inicial. Paga ya los seguros para que la aseguradora emita la póliza y haga el videoperitaje, y carga las pólizas en la plataforma.\n\n' + url}),
@@ -673,7 +723,7 @@ VT.sincronizar = async id => {
     for (const x of nuevas) { ciclos[x.code] = (ciclos[x.code] || 0) + 1;
       if (primerAviso && inicioCliente.includes(x.code)) continue;
       // El ingreso automático y sus dos correos se registran en la misma transacción del servidor.
-      if (x.code === 'B08' && dec(c2,'envio')?.auto === true) continue;
+      if (['B08','B07D'].includes(x.code) && dec(c2,'envio')?.auto === true) continue;
       const pl = x.code === 'B08' ? 'CREDITO_NUEVA_SOLICITUD' : x.code === 'C06' ? 'TABLA_DISPONIBLE' : x.code === 'E02' ? 'ADMIN_SEGUROS' : x.code === 'B04' ? 'CLIENTE_DECLARACIONES' : x.code === 'C06C' ? 'CLIENTE_APROBACION_FINAL' : x.code === 'B01B' ? 'CLIENTE_BIOMETRIA' : 'TAREA';
       if (x.externo && x.rol !== x.revisor) continue; /* a los proveedores les llega la orden con su enlace */
       if (x.code.startsWith('B03.') && prev[x.code]) { /* reapertura por observación: avisar */ }
