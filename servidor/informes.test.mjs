@@ -64,3 +64,12 @@ test('Origen directo delimitado y separado de Aliados',()=>{
   assert.equal(rutaWeb({status:'Expired'}).segmento,'pendiente');
   assert.equal(rutaWeb({status:'Declined'}).segmento,'rechazado');
 });
+
+test('La identidad aprobada no se convierte en un dictamen de financiamiento',async()=>{
+  const {dictamenRegistrado}=await import('./didit/informes.mjs');
+  const c=caso();
+  assert.equal(clasificar(c,priv).segmento,'aprobado');
+  assert.equal(dictamenRegistrado(c),null);
+  c.d.credito={estado:'APROBADO'};assert.equal(dictamenRegistrado(c),'APROBADO');
+  c.d.credito.estado='ANULADO';assert.equal(dictamenRegistrado(c),null);
+});

@@ -192,3 +192,27 @@ test('Un error de un expediente anterior no oculta otro expediente válido',asyn
   assert.equal(ui.estado().errExp,null);
   assert.equal(ui.estado().c.id,'otro');
 });
+
+test('Crédito solo presenta Solicitudes/Tareas y Equipo está fuera de las pestañas',()=>{
+  const js=fuente('centro-gestion/app.js'),html=fuente('centro-gestion/index.html');
+  assert.match(js,/credito:\['solicitudes','tareas-credito'\]/);
+  assert.match(js,/S\.super\?\x60<button[^>]*id="equipo-admin"/);
+  assert.doesNotMatch(html,/id="tab-equipo"/);
+  assert.match(html,/id="tab-tareas-credito"/);
+  assert.match(js,/CentroDidit\.montarCredito\(/);
+});
+test('Tablero y detalle de Crédito distinguen dictamen de identidad sin controles de revisión manual',()=>{
+  const window={};
+  runInNewContext(fuente('centro-gestion/didit.js').replace('window.CentroDidit={montarAml','window.qa={tarjetaCredito,tablaCredito,detalleCredito}; window.CentroDidit={montarAml'),
+    {window,document:{addEventListener(){}},Intl,Date});
+  const x={id:'WEB-1',nombre:'Prueba',segmento:'aprobado',motivos:['Identidad verificada'],dictamen:null,sesion:true};
+  for(const html of [window.qa.tarjetaCredito(x),window.qa.tablaCredito([x]),window.qa.detalleCredito(x)]){
+    assert.match(html,/Sin dictamen de crédito/);
+    assert.match(html,/Identidad verificada/);
+    assert.doesNotMatch(html,/data-comparar|data-kdo="revisarAml"|Aprobar crédito/);
+  }
+  const doc=window.qa.detalleCredito(x);
+  assert.match(doc,/Descargar PDF de Didit/);
+  assert.match(doc,/Puntuaciones y advertencias/);
+  assert.match(doc,/datos de financiamiento todavía no están integrados/);
+});

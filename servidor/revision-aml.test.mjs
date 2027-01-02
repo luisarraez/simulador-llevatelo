@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import '../ventas/vt-core.js';
 import {gestion} from './didit/informes.mjs';
 import {WORKFLOW} from './didit/aliados.mjs';
 const id='WEB-1', lv='LV-2026-123456', equipo='equipo',email='demo@llevatelo.com.ve';
@@ -21,11 +22,12 @@ function ejemplo(){
     'didit_centro/WEB-4':{sid,vendor:'client_4',origenConfirmado:true,aml:null}
   };
   let seq=0;
-  const ref=path=>({path,id:path.split('/').at(-1),get:async()=>({data:()=>data[path],id:path.split('/').at(-1)}),
-    collection:k=>col(path+'/'+k)});
-  const col=k=>({doc:(id='r'+(++seq))=>ref(k+'/'+id),where:(field,op,n)=>({get:async()=>({docs:Object.keys(data)
-    .filter(p=>p.split('/').length===2&&p.startsWith(k+'/')&&field.split('.').reduce((x,f)=>x?.[f],data[p])>n)
-    .map(p=>({id:p.split('/')[1],data:()=>data[p]}))})})});
+  const ref=path=>({path,id:path.split('/').at(-1),get:async()=>snap(path),collection:k=>col(path+'/'+k)});
+  const snap=path=>({id:path.split('/').at(-1),data:()=>data[path],ref:ref(path)});
+  const query=(k,f=()=>true)=>{const docs=Object.keys(data).filter(p=>p.startsWith(k+'/')&&p.split('/').length===k.split('/').length+1&&f(data[p])).map(snap);return {docs,size:docs.length}};
+  const col=k=>({doc:(id='r'+(++seq))=>ref(k+'/'+id),get:async()=>query(k),where:(field,op,n)=>({get:async()=>query(k,p=>{
+    const v=field.split('.').reduce((x,f)=>x?.[f],p);return op==='>'?v>n:op==='=='?v===n:op==='in'?n.includes(v):false;
+  })})});
   const db={collection:col,getAll:(...rs)=>Promise.all(rs.map(r=>r.get())),
     runTransaction:async fn=>{const writes={};const ret=await fn({get:r=>r.get(),create:(r,v)=>{assert.ok(!data[r.path]);writes[r.path]=v},set:(r,v)=>writes[r.path]=v});Object.assign(data,writes);return ret}};
   const consulta={session_id:request,vendor_data:'aml-centro:'+sid,environment:'live',
@@ -93,4 +95,57 @@ test('Cuenta alertas sin descartar sin confundir ausencia de información con fa
   assert.equal(conteoAml({total_hits:1,hits:[{}]}),null);
   assert.equal(conteoAml({total_hits:2,hits:[fp]}),null);
   assert.equal(conteoAml({total_hits:2,abiertas:1,hits:[{},{}]}),1);
+});
+
+test('Crédito sigue las tareas AML reales en ambos canales sin poder revisar ni cambiar un caso',async()=>{
+  const {call,data}=ejemplo();
+  const {version}=await call('cotejarAml');
+  await call('revisarAml',{paso:{version,estado:'escalar',nota:'Nota privada de cumplimiento'}});
+  data[user].modulos=['credito'];
+  const res=await call('creditoTareas');
+  assert.deepEqual(res.lista.map(x=>x.id).sort(),[lv,id]);
+  const caso=res.lista.find(x=>x.id===id);
+  assert.equal(caso.estado,'escalada');
+  assert.equal(caso.responsable,'Cumplimiento');
+  assert.equal(caso.propia,false);
+  assert.equal(res.lista.find(x=>x.id===lv).estado,'pendiente');
+  assert.doesNotMatch(JSON.stringify(res),/Nota privada|00000000-|evidencia|vendor|complementario/);
+  await assert.rejects(call('revisarAml'),{http:403});
+  await assert.rejects(call('cotejarAml'),{http:403});
+  await assert.rejects(call('creditoTareas',{equipo:'otro'}),{http:403});
+  data[user].modulos=['cumplimiento'];
+  const v=(await call('cotejarAml')).version;
+  await call('revisarAml',{paso:{version:v,estado:'descartada',nota:'Cotejo terminado'}});
+  data[user].modulos=['credito'];
+  assert.equal((await call('creditoTareas')).lista.find(x=>x.id===id).estado,'resuelta');
+  for(const m of ['comercial','cumplimiento','admin','legal']){
+    data[user].modulos=[m];
+    await assert.rejects(call('creditoTareas'),{http:403});
+  }
+});
+test('Solicitudes de Crédito no confunde identidad con dictamen, ni muestra pendientes de Comercial',async()=>{
+  const {call,data}=ejemplo();
+  data[user].modulos=['credito'];
+  // expediente de Aliados real en cuanto a vínculo, incompleto en cuanto a recaudos
+  data['vta_exp/'+lv].id=lv;
+  data['vta_exp/'+lv].tipo='natural';
+  data['vta_exp/'+lv].didit={revision:'v1',proveedor:'Didit',estado:'VERIFICADA'};
+  data['didit_privado/'+lv].avisos=false;
+  data['didit_centro/'+id].nombre='Demo';
+  data['didit_centro/'+id].motivos=['Revisar coincidencias AML'];
+  data['didit_centro/WEB-2']={sid,vendor:'client_2',origenConfirmado:true,segmento:'aprobado',estado:'Approved',aml:{total:0}};
+  data['didit_centro/WEB-4']={sid,vendor:'client_4',origenConfirmado:true,segmento:'pendiente'};
+  const {lista}=await call('creditoSolicitudes');
+  assert.deepEqual(lista.map(x=>x.id).sort(),['WEB-1','WEB-2']);
+  assert.equal(lista.find(x=>x.id===id).tarea.estado,'pendiente');
+  assert.equal(lista.find(x=>x.id==='WEB-2').dictamen,null);
+  const d=await call('creditoExpediente');
+  assert.equal(d.segmento,'adicional');
+  assert.equal(d.dictamen,null);
+  assert.equal(d.sesion,true);
+  await assert.rejects(call('creditoExpediente',{id:lv}),{http:403});
+  await assert.rejects(call('creditoExpediente',{id:'WEB-4'}),{http:403});
+  data[user].modulos=['comercial'];
+  await assert.rejects(call('creditoSolicitudes'),{http:403});
+  await assert.rejects(call('creditoExpediente'),{http:403});
 });

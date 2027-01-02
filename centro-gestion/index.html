@@ -690,7 +690,7 @@ body:has(#kpis:empty) .tabs{margin-top:14px}
 /* Aliados en móvil: las tablas se ven como tarjetas, sin columnas cortadas */
 @media(max-width:700px){:is(#albody,.ccmob) .tbl{overflow:visible}:is(#albody,.ccmob) thead{display:none}:is(#albody,.ccmob) table,:is(#albody,.ccmob) tbody,:is(#albody,.ccmob) tr,:is(#albody,.ccmob) td{display:block;width:100%}:is(#albody,.ccmob) tr{padding:12px 14px;border-bottom:1px solid var(--line)}:is(#albody,.ccmob) td{padding:3px 0!important;text-align:left!important;border:0!important;white-space:normal}:is(#albody,.ccmob) td.r br{display:none}:is(#albody,.ccmob) td.r .meta::before{content:" · "}:is(#albody,.ccmob) select{max-width:100%}}
 </style>
-<link rel="stylesheet" href="../ventas/vt.css?v=4"><link rel="stylesheet" href="didit.css?v=2"><link rel="stylesheet" href="../alquiler/alq.css?v=2">
+<link rel="stylesheet" href="../ventas/vt.css?v=4"><link rel="stylesheet" href="didit.css?v=3"><link rel="stylesheet" href="../alquiler/alq.css?v=2">
 </head>
 <body class="gated">
 <div class="gate" id="gate">
@@ -725,6 +725,7 @@ body:has(#kpis:empty) .tabs{margin-top:14px}
   <div class="tabs"><nav role="tablist" aria-label="Secciones" id="tabs">
     <button class="tab" role="tab" id="tab-aml" data-t="aml" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 7v3m0 3h.01"/></svg>Coincidencias AML</button>
     <button class="tab" role="tab" id="tab-solicitudes" data-t="solicitudes" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8m-8 5 3 3 5-5"/></svg>Solicitudes</button>
+    <button class="tab" role="tab" id="tab-tareas-credito" data-t="tareas-credito" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M8 9l2 2 5-5M8 15h8M8 18h5"/></svg>Tareas</button>
     <button class="tab" role="tab" id="tab-dash" data-t="dash" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</button>
     <button class="tab" role="tab" id="tab-ventas" data-t="ventas" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h-1a1 1 0 0 1-1-1v-4l2-5h11l3 5h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/><path d="M9.5 17.5h5"/></svg>Ventas</button>
     <button class="tab" role="tab" id="tab-aliados" data-t="aliados" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V8l7-4 7 4v13"/><path d="M9 21v-6h6v6"/></svg>Aliados</button>
@@ -736,7 +737,6 @@ body:has(#kpis:empty) .tabs{margin-top:14px}
     <button class="tab" role="tab" id="tab-cumplimiento" data-t="cumplimiento" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Cumplimiento</button>
     <button class="tab" role="tab" id="tab-reporte" data-t="reporte" aria-controls="main" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Reporte</button>
     <button class="tab" role="tab" id="tab-tec" data-t="tec" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>Tecnología</button>
-    <button class="tab" role="tab" id="tab-equipo" data-t="equipo" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg>Equipo</button>
     <button class="tab" role="tab" id="tab-finanzas" data-t="finanzas" aria-controls="main" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Finanzas</button>
   </nav></div>
   <main id="main" role="tabpanel" tabindex="-1" aria-labelledby="tab-cartera">
@@ -757,6 +757,6 @@ body:has(#kpis:empty) .tabs{margin-top:14px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="../ventas/vt-core.js?v=21"></script><script src="../ventas/vt-ui.js?v=27"></script><script src="geo-ve.js?v=1"></script><script src="ve-cat.js?v=1"></script>
 <script src="../alquiler/alq-core.js?v=2"></script><script src="../alquiler/alq-ui.js?v=6"></script>
-<script src="didit.js?v=6"></script><script src="app.js?v=20270101b"></script>
+<script src="didit.js?v=7"></script><script src="app.js?v=20270101c"></script>
 </body>
 </html>

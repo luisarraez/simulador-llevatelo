@@ -1,4 +1,4 @@
-import {atenderAml} from './revision-aml.mjs';
+import {atenderAml,listarCasos} from './revision-aml.mjs';
 import {normalizarClave} from './logica.mjs';
 import {combinar,resumenAML,tieneAML} from './aml.mjs';
 import {WORKFLOW,vinculo,controlAprobado} from './aliados.mjs';
@@ -18,7 +18,8 @@ export function permisos(u,p) {
   const corp=/^[^@]+@llevatelo\.com\.ve$/.test(email), mods=Array.isArray(p.modulos)?p.modulos:[];
   const superadmin=corp&&p.superadmin===true;
   const cumplimiento=superadmin || (mods.includes('cumplimiento') && (corp || (mods.length===1 && p.superadmin===false)));
-  return {informes:superadmin || cumplimiento || (corp && mods.includes('credito')),
+  const credito=superadmin || (corp && mods.includes('credito'));
+  return {informes:credito || cumplimiento,credito,
     cumplimiento, comercial:superadmin || (corp && mods.includes('comercial'))};
 }
 
@@ -105,6 +106,28 @@ async function contexto(db,snap,config) {
   }));
   return {c,priv,ruta:clasificar(c,priv)};
 }
+// La bandeja de Crédito consume exclusivamente datos ya registrados; no emite dictámenes.
+const dictamenes=new Set(['APROBADO','APROBADO_COND','RECHAZADO','OBSERVADO']);
+export function dictamenRegistrado(c){
+  const estado=globalThis.VT.dec(c,'credito')?.estado;
+  return dictamenes.has(estado)?estado:null;
+}
+export function seguimientoCumplimiento(x){
+  const estado=x.revision?.estado==='descartada'?'resuelta':x.revision?.estado==='escalar'?'escalada':'pendiente';
+  return {clave:'AML:'+x.id,id:x.id,nombre:x.nombre,numero:x.numero??null,tipo:'Revisar coincidencias AML',
+    responsable:'Cumplimiento',propia:false,estado,total:x.aml.total,abiertas:x.aml.abiertas??null,
+    creada:x.aml.en||'',actualizada:x.revision?.en||x.aml.en||''};
+}
+function expedienteCredito(c,ruta){
+  const VT=globalThis.VT,e=c.exp,p=e.comprador||{},f=e.financiamiento||{},v=e.veh||{};
+  const n=x=>Number.isFinite(+x)&&+x>0?+x:null;
+  return {id:c.id,nombre:clean(p.razonSocial||[p.nombres,p.apellidos].filter(Boolean).join(' ')),actualizado:e.actualizado||e.creado||'',
+    ...ruta,estado:e.didit?.estado||'',sesion:!!e.didit?.revision,dictamen:dictamenRegistrado(c),
+    concesionario:clean(e.org?.nombre),vehiculo:clean([v.marca,v.modelo,v.anio].filter(Boolean).join(' ')||f.vehiculo),
+    financiamiento:{precio:n(f.precio),inicial:n(f.inicial),financiado:n(f.financiado),cuota:n(f.cuota),plazo:n(f.plazo),moneda:clean(f.moneda)||'USD'},
+    secciones:VT.secciones(c).map(x=>({nombre:x.t,completa:x.ok===true})),
+    documentos:VT.reqs(c,d=>d.credito).map(d=>({nombre:d.nombre,estado:VT.docEstado(c,d.tipo)}))};
+}
 const pasos=['Contactado','Sin respuesta','Volver a llamar'];
 export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) {
   if(!u?.email||u.email.includes('/')||typeof equipo!=='string'||!/^[\w-]{1,100}$/.test(equipo)) deny();
@@ -118,10 +141,16 @@ export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) 
     return atenderAml(db,u,perfil,sid=>pedir(key,sid,false,fetchImpl),{accion,id,paso});
   }
   const rol=await perfil(),com=accion==='seguimiento'||accion==='gestionar';
-  if(com?!rol.comercial:!rol.informes) deny();
+  const credit=['creditoSolicitudes','creditoExpediente','creditoTareas'].includes(accion);
+  if(credit?!rol.credito:com?!rol.comercial:!rol.informes) deny();
+  if(accion==='creditoTareas'){
+    const lista=(await listarCasos(db)).map(seguimientoCumplimiento);
+    if(!(await perfil()).credito)deny();
+    return {lista};
+  }
   const config=await read(db,'vta_config','general')||{};
   const ventas=db.collection('vta_exp');
-  if(['seguimiento','ventas'].includes(accion)) {
+  if(['seguimiento','ventas','creditoSolicitudes'].includes(accion)) {
     const docs=(await ventas.get()).docs.filter(d=>valido(d.id));
     const lista=[];
     for(let i=0;i<docs.length;i+=8) await Promise.all(docs.slice(i,i+8).map(async snap=>{
@@ -132,7 +161,7 @@ export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) 
       if(com) {
         const ultimo=await read(db,'didit_seguimiento',c.id);
         Object.assign(row,{telefono:p.telefono||'',correo:p.email||'',paso:ultimo?.paso||'',fecha:ultimo?.en||''});
-      } else {row.sesion=!!c.exp.didit?.revision;row.estado=c.exp.didit?.estado||'';}
+      } else {row.sesion=!!c.exp.didit?.revision;row.estado=c.exp.didit?.estado||'';if(credit)row.dictamen=dictamenRegistrado(c);}
       lista.push(row);
     }));
     const directas=await db.collection('didit_centro').where('segmento',com?'==':'in',com?'pendiente':['aprobado','rechazado','adicional']).get();
@@ -141,15 +170,34 @@ export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) 
       const a=x.data(),g=gestiones[i]?.data();
       if(!a.origenConfirmado)continue;
       lista.push({id:x.id,nombre:a.nombre,actualizado:a.actualizado,segmento:a.segmento,motivos:a.motivos,
-        ...(com?{telefono:a.telefono,correo:a.correo,paso:g?.paso||'',fecha:g?.en||''}:{sesion:true,numero:a.numero,estado:a.estado,aml:a.aml||null})});
+        ...(com?{telefono:a.telefono,correo:a.correo,paso:g?.paso||'',fecha:g?.en||''}:{sesion:true,numero:a.numero,estado:a.estado,aml:a.aml||null,...(credit?{dictamen:null}:{})})});
+    }
+    if(credit){
+      const tareas=new Map((await listarCasos(db)).map(x=>{const t=seguimientoCumplimiento(x);return [t.id,t]}));
+      for(const row of lista){const t=tareas.get(row.id);if(t)row.tarea={estado:t.estado,responsable:t.responsable};}
+      if(!(await perfil()).credito)deny();
     }
     return {lista:lista.sort((a,b)=>String(b.actualizado).localeCompare(String(a.actualizado)))};
   }
   const web=typeof id==='string'&&/^WEB-\d{1,16}$/.test(id);
-  if((!web&&!valido(id))||!['gestionar','detalle','pdf'].includes(accion)) fail(400,'Solicitud inválida.');
+  if((!web&&!valido(id))||!['gestionar','detalle','pdf','creditoExpediente'].includes(accion)) fail(400,'Solicitud inválida.');
   const w=web?await read(db,'didit_centro',id):null;
   if(web&&(!w?.origenConfirmado||idWeb(w.vendor)!==id)) mismatch();
   const {c,priv,ruta}=web?{priv:w,ruta:w}:await contexto(db,await ventas.doc(id).get(),config);
+  if(accion==='creditoExpediente'){
+    if(!ruta||!['aprobado','rechazado','adicional'].includes(ruta.segmento))deny();
+    let datos=web?{id,nombre:w.nombre,actualizado:w.actualizado,segmento:w.segmento,motivos:w.motivos,estado:w.estado,
+      numero:w.numero,sesion:true,aml:w.aml||null,dictamen:null}:expedienteCredito(c,ruta);
+    if(!web){
+      const d=await read(db,'vta_didit',id);
+      if(d?.revision===c.exp.didit?.revision&&c.exp.didit?.revision){
+        datos.numero=d.numero;
+        if(d.coincidencias!=null)datos.aml={total:d.coincidencias,abiertas:d.abiertas??null,en:d.en};
+      }
+    }
+    if(!(await perfil()).credito)deny();
+    return datos;
+  }
   if(com) {
     if(!pasos.includes(paso)||ruta?.segmento!=='pendiente') fail(409,'Actualiza la bandeja de seguimiento.');
     const en=new Date().toISOString(),data={paso,en,uid:u.uid};

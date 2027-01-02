@@ -196,7 +196,7 @@ const formato=new Intl.DateTimeFormat('es-VE',{timeZone:'America/Caracas',dateSt
 const fecha=x=>x&&!isNaN(Date.parse(x))?formato.format(new Date(x)):'';
 const esWeb=id=>id.startsWith('WEB-');
 async function api(accion,id,paso) {
-  if(!['ventas','seguimiento','coincidencias','cotejarAml'].includes(accion))return consultar(accion,id,paso);
+  if(!['ventas','seguimiento','coincidencias','cotejarAml','creditoSolicitudes','creditoTareas','creditoExpediente'].includes(accion))return consultar(accion,id,paso);
   const control=new AbortController();
   const timer=setTimeout(()=>control.abort(),20000);
   try{return await consultar(accion,id,paso,control.signal)}
@@ -430,5 +430,104 @@ function montarAml(root){
   };
   cargar();
 }
-window.CentroDidit={montarAml,montar,informe,ids:async()=>new Set((await api('ventas')).lista.map(x=>x.id))};
+// Crédito: bandeja independiente del flujo operativo de ventas. No genera dictámenes.
+const gruposCredito=[['aprobado','Identidad verificada'],['adicional','Verificación adicional'],['rechazado','Rechazadas']];
+const dictamenCredito={APROBADO:'Aprobado (registrado)',APROBADO_COND:'Aprobado con condiciones (registrado)',RECHAZADO:'Rechazado (registrado)',OBSERVADO:'Documentación solicitada (registrado)'};
+const tareasEstado={pendiente:'Por revisar',escalada:'Escalada',resuelta:'Resuelta'};
+const etiquetaCredito=x=>gruposCredito.find(g=>g[0]===x.segmento)?.[1]||'Sin estado confirmado';
+const creditoEstado=x=>dictamenCredito[x.dictamen]||'Sin dictamen de crédito';
+const textoTarea=t=>t?t.responsable+' · '+(tareasEstado[t.estado]||'Pendiente'):'Sin tarea asociada';
+const normCredito=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const canalCredito=x=>esWeb(x.id)?'Registro directo':'Aliados';
+const sesionCredito=x=>x.numero?' · S-'+String(x.numero).padStart(4,'0'):'';
+const monedaCredito=(x,m)=>Number.isFinite(x)?new Intl.NumberFormat('es-VE',{style:'currency',currency:/^[A-Z]{3}$/.test(m)?m:'USD'}).format(x):'No registrado';
+function tarjetaCredito(x){
+  return `<article class="crcard"><div class="kmeta">${esc(x.id)}${esc(sesionCredito(x))} · ${esc(canalCredito(x))}</div><h3>${esc(x.nombre||x.id)}</h3>
+    <p class="crreason">${esc((x.motivos||[]).join(' · '))}</p><p class="crdecision"><b>Crédito:</b> ${esc(creditoEstado(x))}</p>
+    ${x.tarea?`<p class="crtask"><span class="ktag ${x.tarea.estado==='resuelta'?'aprobado':'adicional'}">${esc(textoTarea(x.tarea))}</span></p>`:''}
+    <div class="crcardfoot"><span class="kmeta">${esc(fecha(x.actualizado))}</span><button type="button" data-credit-open="${esc(x.id)}">Ver expediente</button></div></article>`;
+}
+function tablaCredito(xs){
+  return `<div class="crtable"><table><thead><tr><th scope="col">Cliente / expediente</th><th scope="col">Canal</th><th scope="col">Identidad / etapa</th><th scope="col">Dictamen de crédito</th><th scope="col">Tareas</th><th scope="col">Actualización</th><th scope="col">Expediente</th></tr></thead><tbody>${xs.map(x=>`<tr>
+    <td><b>${esc(x.nombre||x.id)}</b><div class="kmeta">${esc(x.id)}${esc(sesionCredito(x))}</div></td><td>${esc(canalCredito(x))}</td>
+    <td><span class="ktag ${esc(x.segmento)}">${esc(etiquetaCredito(x))}</span><div class="kmeta">${esc((x.motivos||[]).join(' · '))}</div></td>
+    <td>${esc(creditoEstado(x))}</td><td>${esc(textoTarea(x.tarea))}</td><td class="kmeta">${esc(fecha(x.actualizado))}</td><td><button type="button" data-credit-open="${esc(x.id)}">Ver expediente</button></td></tr>`).join('')}</tbody></table></div>`;
+}
+function detalleCredito(x,tarea){
+  const f=x.financiamiento, info=f?[
+    ['Concesionario',x.concesionario||'No registrado'],['Vehículo',x.vehiculo||'No registrado'],
+    ['Precio',monedaCredito(f.precio,f.moneda)],['Inicial',monedaCredito(f.inicial,f.moneda)],
+    ['Monto a financiar',monedaCredito(f.financiado,f.moneda)],['Cuota solicitada',monedaCredito(f.cuota,f.moneda)],
+    ['Plazo',f.plazo?f.plazo+' meses':'No registrado']]:[];
+  return `<button type="button" data-credit-back>← Volver a solicitudes</button>
+    <article class="krow crdossier"><div class="kline"><div><h2>${esc(x.nombre||x.id)}</h2><p class="kmeta">${esc(canalCredito(x))} · ${esc(x.id)}${esc(sesionCredito(x))} · ${esc(fecha(x.actualizado))}</p></div>
+    <span class="ktag ${esc(x.segmento)}">${esc(etiquetaCredito(x))}</span></div>
+    <div class="crstatus"><div><h3>Estado de identidad</h3><p>${esc((x.motivos||[]).join(' · '))}</p>${estadoAml(x.aml)}</div>
+    <div><h3>Dictamen de crédito</h3><p>${esc(creditoEstado(x))}</p>${!x.dictamen?'<p class="kmeta">Todavía no hay un dictamen de financiamiento registrado.</p>':''}</div>
+    <div><h3>Tareas</h3><p>${esc(textoTarea(tarea))}</p></div></div>
+    ${x.sesion?informe(x.id):'<p class="kmeta">Sin sesión Didit asociada.</p>'}</article>
+    <article class="krow"><h3>Financiamiento solicitado</h3>${f?`<dl class="kgrid">${info.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`:'<p class="kmeta">Este registro directo contiene la información de Didit. Los datos de financiamiento todavía no están integrados en este expediente.</p>'}</article>
+    ${x.secciones?.length?`<article class="krow"><h3>Información de la solicitud</h3><ul class="crchecks">${x.secciones.map(s=>`<li><span>${esc(s.nombre)}</span><span class="ktag ${s.completa?'aprobado':'adicional'}">${s.completa?'Completa':'Pendiente'}</span></li>`).join('')}</ul></article>`:''}
+    ${x.documentos?.length?`<article class="krow"><h3>Recaudos</h3><ul class="crchecks">${x.documentos.map(d=>`<li><span>${esc(d.nombre)}</span><span class="ktag ${d.estado==='VALIDADO'?'aprobado':d.estado==='OBSERVADO'||d.estado==='FALTANTE'?'adicional':''}">${esc(({VALIDADO:'Validado',CARGADO:'Cargado',OBSERVADO:'Observado',FALTANTE:'Faltante'})[d.estado]||'Sin estado')}</span></li>`).join('')}</ul></article>`:''}`;
+}
+function montarCredito(root,vista){
+  if(root.firstElementChild?.dataset.credito===vista)return;
+  const tareas=vista==='tareas',el=document.createElement('section');el.className='ky credit';el.dataset.credito=vista;el.dataset.kyrole='credito';
+  root.replaceChildren(el);
+  el.innerHTML=`<header><div><h2>${tareas?'Tareas':'Solicitudes'}</h2><p class="kmeta">${tareas?'Tareas propias de Crédito y seguimiento de otras áreas.':'Estado de las solicitudes listas para Crédito. La identidad verificada no equivale a aprobación del financiamiento.'}</p></div><button type="button" data-credit-refresh>Actualizar</button></header>
+    <div data-credit-browse><div class="crsummary" data-credit-summary></div>
+    <div class="crtoolbar"><input type="search" aria-label="Buscar expediente" placeholder="Buscar por nombre o expediente">
+      ${tareas?`<select aria-label="Estado de tarea"><option value="abiertas">Pendientes y escaladas</option><option value="">Todos los estados</option><option value="pendiente">Por revisar</option><option value="escalada">Escaladas</option><option value="resuelta">Resueltas</option></select>
+      <div class="crswitch" role="group" aria-label="Responsable"><button type="button" data-credit-scope="todos" aria-pressed="true">Todas</button><button type="button" data-credit-scope="propias" aria-pressed="false">De Crédito</button><button type="button" data-credit-scope="seguimiento" aria-pressed="false">Seguimiento</button></div>`:
+      `<select aria-label="Canal"><option value="">Todos los canales</option><option value="web">Registro directo</option><option value="lv">Aliados</option></select>
+      <div class="crswitch" role="group" aria-label="Vista de solicitudes"><button type="button" data-credit-view="lista" aria-pressed="true">Lista</button><button type="button" data-credit-view="tablero" aria-pressed="false">Tablero</button></div>`}
+    </div><p class="kmeta crstatusline" role="status" data-credit-status></p><div data-credit-results></div></div><div data-credit-detail hidden></div>`;
+  const area=el.querySelector('[data-credit-browse]'), panel=el.querySelector('[data-credit-detail]'),search=el.querySelector('input'),filter=el.querySelector('select'),stats=el.querySelector('[data-credit-summary]'),result=el.querySelector('[data-credit-results]'),status=el.querySelector('[data-credit-status]'), refresh=el.querySelector('[data-credit-refresh]');
+  let rows=[],listo=false,view='lista',scope='todos',segmento='',hora='',seleccion=null,seq=0;
+  const secuencia=()=>++seq;
+  function pintar(){
+    if(!listo||!el.isConnected)return;
+    const q=normCredito(search.value.trim()),base=rows.filter(x=>normCredito([x.nombre,x.id,x.numero,x.tipo,x.responsable].join(' ')).includes(q));
+    const pill=(key,l,n,cls='')=>`<button type="button" class="crstat ${cls}" data-credit-group="${esc(key)}" aria-pressed="${(tareas?scope:segmento)===key}"><small>${esc(l)}</small><b>${n}</b></button>`;
+    if(tareas){
+      stats.innerHTML=pill('todos','Total',rows.length)+pill('propias','De Crédito',rows.filter(x=>x.propia).length)+pill('seguimiento','Seguimiento abierto',rows.filter(x=>!x.propia&&x.estado!=='resuelta').length)+`<div class="crstat"><small>Resueltas</small><b>${rows.filter(x=>x.estado==='resuelta').length}</b></div>`;
+      const xs=base.filter(x=>(scope==='todos'||(scope==='propias'?x.propia:!x.propia))&&(!filter.value||(filter.value==='abiertas'?x.estado!=='resuelta':x.estado===filter.value)));
+      status.textContent=xs.length+' tareas · Actualizado '+hora;
+      result.innerHTML=xs.length?`<div class="crtable"><table><thead><tr><th scope="col">Tarea</th><th scope="col">Cliente / expediente</th><th scope="col">Responsable</th><th scope="col">Estado</th><th scope="col">Última actualización</th></tr></thead><tbody>${xs.map(x=>`<tr><td><b>${esc(x.tipo)}</b><div class="kmeta">${x.propia?'Tarea propia':'Solo seguimiento'}${x.total!=null?' · '+esc(x.total)+' posible(s) coincidencia(s)':''}</div></td><td><b>${esc(x.nombre||x.id)}</b><div class="kmeta">${esc(x.id)}${esc(sesionCredito(x))} · ${esc(canalCredito(x))}</div></td><td>${esc(x.responsable)}</td><td><span class="ktag ${x.estado==='resuelta'?'aprobado':'adicional'}">${esc(tareasEstado[x.estado]||'Pendiente')}</span></td><td class="kmeta">${esc(fecha(x.actualizada)||'Sin fecha')}</td></tr>`).join('')}</tbody></table></div>`:`<div class="crempty"><h3>${scope==='propias'?'No hay tareas propias de Crédito':'No hay tareas en esta vista'}</h3><p class="kmeta">${scope==='propias'?'Las próximas automatizaciones podrán generar tareas propias cuando requieran una intervención.':'Cambia el filtro para consultar otros estados.'}</p></div>`;
+    }else{
+      const filtradas=base.filter(x=>!filter.value||(esWeb(x.id)?'web':'lv')===filter.value);
+      stats.innerHTML=pill('','Todas',filtradas.length)+gruposCredito.map(([k,l])=>pill(k,l,filtradas.filter(x=>x.segmento===k).length,k)).join('');
+      const xs=filtradas.filter(x=>!segmento||x.segmento===segmento);
+      status.textContent=xs.length+' expedientes · Actualizado '+hora;
+      result.innerHTML=view==='tablero'?`<div class="crboard">${gruposCredito.filter(([k])=>!segmento||k===segmento).map(([k,l])=>{const z=xs.filter(x=>x.segmento===k);return `<section class="crlane"><h3><span class="crdot ${k}"></span>${esc(l)} <span class="kmeta">${z.length}</span></h3><div>${z.map(tarjetaCredito).join('')||'<p class="kmeta crempty">Sin solicitudes</p>'}</div></section>`}).join('')}</div>`:xs.length?tablaCredito(xs):'<div class="crempty"><h3>No hay solicitudes en este grupo</h3></div>';
+    }
+    el.querySelectorAll('[data-credit-scope]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.creditScope===scope));
+    el.querySelectorAll('[data-credit-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.creditView===view));
+  }
+  async function cargar(){
+    const token=secuencia();listo=false;refresh.disabled=true;status.textContent='Consultando…';
+    try{const d=await api(tareas?'creditoTareas':'creditoSolicitudes');if(token!==seq||!el.isConnected)return;rows=d.lista||[];listo=true;hora=fecha(new Date().toISOString());pintar()}
+    catch(e){if(token!==seq||!el.isConnected)return;rows=[];stats.replaceChildren();result.replaceChildren();status.textContent=e.message||'Intenta de nuevo.'}
+    finally{if(token===seq)refresh.disabled=false}
+  }
+  async function abrir(id){
+    const fila=rows.find(x=>x.id===id);if(!fila)return;
+    const token=secuencia();seleccion=id;area.hidden=true;panel.hidden=false;refresh.hidden=true;panel.innerHTML='<button type="button" data-credit-back>← Volver a solicitudes</button><p class="krow" role="status">Cargando expediente…</p>';
+    try{const x=await api('creditoExpediente',id);if(token!==seq||!el.isConnected||seleccion!==id)return;panel.innerHTML=detalleCredito(x,fila.tarea)}
+    catch(e){if(token===seq&&el.isConnected)panel.innerHTML=`<button type="button" data-credit-back>← Volver a solicitudes</button><p class="krow kerr" role="alert">${esc(e.message)}</p>`}
+  }
+  search.oninput=filter.onchange=pintar;
+  el.onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b===refresh){cargar();return}
+    if(b.hasAttribute('data-credit-back')){secuencia();seleccion=null;area.hidden=false;panel.hidden=true;panel.replaceChildren();refresh.hidden=false;refresh.disabled=false;return}
+    if(b.dataset.creditOpen){abrir(b.dataset.creditOpen);return}
+    if(b.dataset.creditView){view=b.dataset.creditView;pintar();return}
+    if(b.dataset.creditScope){scope=b.dataset.creditScope;pintar();return}
+    if(b.hasAttribute('data-credit-group')){if(tareas)scope=b.dataset.creditGroup;else segmento=b.dataset.creditGroup;pintar()}
+  };
+  cargar();
+}
+
+window.CentroDidit={montarAml,montar,montarCredito,informe,ids:async()=>new Set((await api('ventas')).lista.map(x=>x.id))};
 })();
