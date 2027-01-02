@@ -93,7 +93,7 @@ function who(){
   if(!(S.tab==='equipo'&&S.super)&&!vis.includes(S.tab))S.tab=vis[0];
   document.querySelectorAll('.tab').forEach(b=>b.hidden=!vis.includes(b.dataset.t));
   $('tabs').parentElement.hidden=S.tab==='equipo';
-  concTab();
+  concTab(); ventasBadge();
   $('fab').hidden=!(isCob()&&S.loaded&&(S.tab==='cartera'||S.tab==='pagos'));
   {const sg=w.querySelector('.seg'),on=sg&&sg.querySelector('[aria-checked=true]');if(on&&sg.scrollWidth>sg.clientWidth)sg.scrollLeft=Math.max(0,on.offsetLeft-sg.offsetLeft-(sg.clientWidth-on.offsetWidth)/2)}
 }
@@ -230,6 +230,18 @@ let concN=0,concUn=null;
 function concTab(){const ad=S.role==='admin',b=$('nconc');$('alqlb').textContent=ad?'Conciliación':'Alquiler';b.hidden=!ad||!concN;b.textContent=concN;b.setAttribute('aria-label',concN+' '+(concN===1?'alquiler':'alquileres')+' por conciliar');
   if(!concUn&&window.ALQC&&fs&&(S.super||S.mods.includes('admin'))){concUn=fs.collection('alq_ord').where('estado','in',['activa','cerrada']).onSnapshot(s=>{concN=s.docs.filter(d=>ALQC.saldo(d.data())>0).length;concTab()},()=>{});unsubs.push(()=>{concUn&&concUn();concUn=null})}}
 
+
+/* Contador en Administración: solo las tareas activas del área, no otros departamentos. */
+let ventaAdminUn=null,ventaAdminN=0;
+function ventaAdminCuenta(rows){return rows.reduce((n,e)=>{const r=e.resumen||{};return n+(r.estado==='CANCELADA'?0:Object.values(r.tareas||{}).filter(t=>t.r==='ADMIN'&&VT.ABIERTA(t.e)).length)},0)}
+function ventasBadge(){
+  const b=$('nventas'),ad=S.role==='admin'&&(S.super||S.mods.includes('admin'));
+  if(!b)return;
+  const pintar=()=>{b.hidden=!(S.role==='admin'&&ventaAdminN);b.textContent=String(ventaAdminN);b.setAttribute('aria-label',ventaAdminN+' '+(ventaAdminN===1?'tarea pendiente':'tareas pendientes')+' de ventas de Administración');};
+  if(!ad){if(ventaAdminUn){ventaAdminUn();ventaAdminUn=null;}ventaAdminN=0;pintar();return;}
+  pintar();
+  if(!ventaAdminUn&&window.VT&&fs&&S.devOk){ventaAdminUn=fs.collection('vta_exp').onSnapshot(s=>{ventaAdminN=ventaAdminCuenta(s.docs.map(d=>d.data()));pintar()},()=>{ventaAdminN=0;pintar()});unsubs.push(()=>{if(ventaAdminUn){ventaAdminUn();ventaAdminUn=null;}ventaAdminN=0;});}
+}
 /* ===== Tecnología: revisión contable en el servidor (función programada de Firebase). Solo lectura: el programa escribe cyc_tec/revision_drive en cada ejecución. ===== */
 const TEC={d:null,un:null,err:''};
 function tecMontar(){if(window.VTUI&&$('vtroot'))VTUI.desmontar();
