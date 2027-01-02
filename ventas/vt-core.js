@@ -639,6 +639,16 @@ const plant = {
       cuerpo: '¡Hola! ' + org + ' registró tu solicitud de financiamiento con Llévatelo. Ya está en marcha.\n\n' + accion + '\n\n' + como + '\n\n' + (pendiente ? 'Entra a tu solicitud y pulsa «Verificar mi identidad»:' : 'Entra a tu solicitud:') + '\n' + url + '\n\nLuego podrás completar lo que falte, firmar tus declaraciones y consultar el estado de tu solicitud.'}; }
 };
 VT.PLANTILLAS = plant;
+/* Identifica al comprador en todo aviso de un expediente dirigido al concesionario.
+   El identificador se mantiene al final del asunto para el formato de correo existente. */
+VT.correoPorRol = (c,rol,texto) => {
+  if(rol!=='ALIADO')return texto;
+  const p=comp(c), nombre=String(jur(c)?p.razonSocial||'':[p.nombres,p.apellidos].filter(Boolean).join(' ')).replace(/[\x00-\x1f\x7f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,180);
+  if(!nombre)return texto;
+  const fin=' - '+c.id, asunto=texto.asunto.endsWith(fin)?texto.asunto.slice(0,-fin.length)+' · '+nombre+fin:texto.asunto+' · '+nombre;
+  return {...texto,asunto,cuerpo:'Cliente: '+nombre+'\n\n'+texto.cuerpo};
+};
+
 const destinatarios = (c, rol) => { const cf = config(c);
   if (rol === 'ALIADO') return [(c.exp.org || {}).email].filter(Boolean);
   if (rol === 'CLIENTE') return [comp(c).email].filter(Boolean);
@@ -653,7 +663,7 @@ const urlPara = (c, rol, extra) => { const b = config(c).urlBase || location.ori
 VT.avisar = async (c, plantilla, rol, clave, extraUrl) => {
   const to = destinatarios(c, rol); const id = (c.id + '_' + clave + '_' + rol).replace(/[^\w.-]/g, '_').slice(0, 300);
   const t = VT.TAREAS[clave.split('_')[0]] || {nombre: clave, rol};
-  const p = (plant[plantilla] || plant.TAREA)(c, Object.assign({}, t, {rol}), urlPara(c, rol, extraUrl));
+  const p = VT.correoPorRol(c, rol, (plant[plantilla] || plant.TAREA)(c, Object.assign({}, t, {rol}), urlPara(c, rol, extraUrl)));
   const ref = col('vta_outbox').doc(id);
   try { await db.runTransaction(async tx => { const s = await tx.get(ref); if (s.exists) return;
     tx.set(ref, {exp: c.id, plantilla, rol, clave, para: to, asunto: p.asunto, cuerpo: p.cuerpo, estado: to.length ? 'PENDIENTE' : 'SIN_DESTINATARIO', intentos: 0, error: to.length ? '' : 'No hay correo configurado para ' + (VT.ROLES[rol] || rol), creado: nowIso(), creadoPor: actor.email || actor.uid || ''}); }); }
