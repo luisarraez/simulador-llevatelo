@@ -67,3 +67,20 @@ test('Las reaperturas posteriores no vuelven a enviar la bienvenida',async()=>{
   assert.equal(cliente()[0].plantilla,'CLIENTE_BIOMETRIA');
   assert.equal(c.exp.resumen.ciclos.B01B,2);
 });
+
+test('Cada correo de expediente dirigido al concesionario identifica al comprador, no los avisos al cliente',async()=>{
+  const {VT,c,cola}=preparar();
+  c.exp.org.email='aliado@example.test';
+  await VT.avisar(c,'TABLA_DISPONIBLE','ALIADO','PRUEBA_1');
+  await VT.avisar(c,'TAREA','ALIADO','PRUEBA_2');
+  await VT.avisar(c,'CLIENTE_BIOMETRIA','CLIENTE','PRUEBA_3');
+  for(const m of [...cola.values()].filter(x=>x.rol==='ALIADO')){
+    assert.match(m.asunto,/Cliente Ejemplo - LV-TEST-1$/);
+    assert.match(m.cuerpo,/^Cliente: Cliente Ejemplo\n\n/);
+  }
+  const cliente=[...cola.values()].find(x=>x.rol==='CLIENTE');
+  assert.doesNotMatch(cliente.asunto,/Cliente Ejemplo/);
+  assert.doesNotMatch(cliente.cuerpo,/^Cliente:/);
+  c.exp.tipo='juridica';c.exp.comprador={razonSocial:'Empresa Ejemplo'};
+  assert.match(VT.correoPorRol(c,'ALIADO',{asunto:'Aviso - '+c.id,cuerpo:'Prueba'}).asunto,/Empresa Ejemplo - LV-TEST-1/);
+});
