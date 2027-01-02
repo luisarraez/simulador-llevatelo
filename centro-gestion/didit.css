@@ -31,3 +31,10 @@
 .ky summary{cursor:pointer;font-weight:650}
 .ky .kpanel:empty{display:none}
 @media(max-width:600px){.ky .krow{padding:14px}.ky .ktools{gap:6px}.ky .ktools button{font-size:13px;padding:8px}.ky .ktools input{width:100%;flex-basis:100%}}
+
+.ky .kveredicto{display:grid;gap:12px;justify-items:start;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.ky .kveredicto label{display:grid;gap:4px;width:100%;font-weight:600}
+.ky .kveredicto :is(textarea,select){width:100%;font:inherit;font-weight:400;color:var(--ink);background:white;border:1px solid var(--line);border-radius:10px;padding:10px}
+.ky .kveredicto textarea{resize:vertical}
+.ky [data-cotejo] details{background:var(--soft);padding:12px;border-radius:10px}
+.ky [data-exp] .ktools>.ky{flex:auto;min-width:0}

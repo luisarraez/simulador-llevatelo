@@ -106,3 +106,39 @@ test('Un código futuro conserva el texto original sin ejecutar HTML ni inventar
   assert.doesNotMatch(html,/<img/);
   assert.match(html,/demasiado borrosa/);
 });
+test('La bandeja AML es la entrada de Cumplimiento y permite cotejar, guardar y filtrar',async()=>{
+  assert.match(fuente('centro-gestion/app.js'),/INICIO=.*cumplimiento:'aml'/);
+  assert.match(fuente('centro-gestion/index.html'),/id="tab-aml"[^>]*data-t="aml"/);
+  const nodes={},el={dataset:{},querySelector:k=>nodes[k]??={value:''}};
+  const root={replaceChildren(n){this.firstElementChild=n}},window={};
+  const registro={nombre:'Persona <b>',fechas:[],paises:[],fuentes:[],cargos:[],estado:'False Positive'};
+  const peticiones=[];
+  const respuestas={
+    coincidencias:{lista:[{id:'WEB-2',nombre:'Demo',aml:{total:2,abiertas:1}},{id:'WEB-3',nombre:'Otro',aml:{total:1,abiertas:0}}]},
+    cotejarAml:{estado:'Approved',version:'v1',persona:{nombre:'Demo'},registros:[registro,{...registro,estado:'Unreviewed'}]},
+    revisarAml:{revision:{por:'demo',estado:'escalar',nota:'Revisar fecha'}}
+  };
+  runInNewContext(fuente('centro-gestion/didit.js'),{window,document:{createElement:()=>el,addEventListener(){}},
+    localStorage:{getItem:()=>'equipo'},firebase:{auth:()=>({currentUser:{uid:'demo',getIdToken:async()=>''}})},
+    setTimeout,clearTimeout,AbortController,fetch:async(url,o)=>{
+      const p=JSON.parse(o.body);peticiones.push(p);return {ok:true,json:async()=>respuestas[p.accion]};
+    }});
+  window.CentroDidit.montarAml(root);
+  await new Promise(r=>setImmediate(r));
+  const lista=nodes['[data-lista]'];
+  assert.match(lista.innerHTML,/1 de 2 sin descartar/);
+  assert.match(lista.innerHTML,/falsos positivos/);
+  nodes.select.value='abiertas';nodes.select.onchange();
+  assert.doesNotMatch(lista.innerHTML,/WEB-3/);
+  const form={elements:{estado:{value:'escalar'},nota:{value:'Revisar fecha'}},querySelector:()=>({})};
+  const box={querySelector:()=>form},row={isConnected:true,dataset:{exp:'WEB-2'},querySelector:()=>box};
+  const btn={dataset:{},hasAttribute:()=>true,closest:()=>row,getAttribute:()=>null,setAttribute(){}};
+  await el.onclick({target:{closest:()=>btn}});
+  assert.match(box.innerHTML,/Persona &lt;b&gt;/);
+  assert.ok(box.innerHTML.indexOf('Sin revisar')<box.innerHTML.indexOf('Falso positivo'));
+  await form.onsubmit({preventDefault(){}});
+  assert.deepEqual(peticiones[2],{accion:'revisarAml',id:'WEB-2',equipo:'equipo',paso:{version:'v1',estado:'escalar',nota:'Revisar fecha'}});
+  assert.doesNotMatch(lista.innerHTML,/WEB-2/);
+  await el.onclick({target:{closest:()=>({dataset:{filtro:'escalar'}})}});
+  assert.match(lista.innerHTML,/Revisar fecha/);
+});

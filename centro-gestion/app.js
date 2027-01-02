@@ -61,6 +61,7 @@ function calc(c){
 }
 
 function kpis(){
+  if(S.tab==='aml'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Cumplimiento · Revisión AML';return}
   if(S.tab==='solicitudes'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Solicitudes · Registro directo y Aliados';return}
   if(S.role==='aliados'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Aliados · concesionarios, cuentas y propuestas del simulador';return}
   if(S.role==='alquiler'){$('kpis').innerHTML='';$('npend').hidden=true;$('sub').textContent='Alquiler · flota, reservas, entregas y cuentas por cobrar';return}
@@ -91,8 +92,8 @@ function who(){
   {const sg=w.querySelector('.seg'),on=sg&&sg.querySelector('[aria-checked=true]');if(on&&sg.scrollWidth>sg.clientWidth)sg.scrollLeft=Math.max(0,on.offsetLeft-sg.offsetLeft-(sg.clientWidth-on.offsetWidth)/2)}
 }
 
-const VIS={cobranza:['dash','intel','cartera','pagos','ventas','reporte'],credito:['solicitudes','credito','ventas','intel','cartera'],admin:['dash','intel','cartera','pagos','credito','ventas','alquiler','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','ventas','reporte'],cumplimiento:['solicitudes','cumplimiento'],comercial:['solicitudes','ventas'],legal:['ventas'],mercadeo:['ventas'],operaciones:['ventas'],aliados:['aliados'],alquiler:['alquiler'],tecnologia:['tec']};
-const INICIO={cobranza:'cartera',credito:'solicitudes',admin:'cartera',finanzas:'finanzas',cumplimiento:'solicitudes',comercial:'solicitudes',legal:'ventas',mercadeo:'ventas',operaciones:'ventas',aliados:'aliados',alquiler:'alquiler',tecnologia:'tec'};
+const VIS={cobranza:['dash','intel','cartera','pagos','ventas','reporte'],credito:['solicitudes','credito','ventas','intel','cartera'],admin:['dash','intel','cartera','pagos','credito','ventas','alquiler','reporte','finanzas'],finanzas:['finanzas','intel','dash','cartera','pagos','ventas','reporte'],cumplimiento:['aml','solicitudes','cumplimiento'],comercial:['solicitudes','ventas'],legal:['ventas'],mercadeo:['ventas'],operaciones:['ventas'],aliados:['aliados'],alquiler:['alquiler'],tecnologia:['tec']};
+const INICIO={cobranza:'cartera',credito:'solicitudes',admin:'cartera',finanzas:'finanzas',cumplimiento:'aml',comercial:'solicitudes',legal:'ventas',mercadeo:'ventas',operaciones:'ventas',aliados:'aliados',alquiler:'alquiler',tecnologia:'tec'};
 const canScore=()=>(S.role==='credito'&&S.mods.includes('credito'))||(S.role==='admin'&&S.mods.includes('admin'));
 const GRUPOS=[['venc','Vencidos','var(--red)'],['semana','Vencen en los próximos 7 días','#e0a100'],['luego','Al día','var(--green)'],['pagado','Liquidados','var(--green)'],['sin','Sin plan de cuotas','#9aa0b8']];
 const FILTROS=[['todos','Todos',()=>true],['venc','Vencidos',r=>r.k.grp==='venc'],['singes','Vencidos sin gestión',r=>!!(r.sg&&r.sg.alerta)],['prev','Preventiva',r=>!!r.pv],['legal','Para Legal',r=>!!(r.lg&&!r.lg.ref)],['semana','Esta semana',r=>r.k.grp==='semana'],['prom','Con promesa',r=>!!r.k.prom],['val','Pendiente de registro',r=>r.k.porVal>0],['sinplan','Sin plan de cuotas',r=>r.k.grp==='sin'],['liq','Liquidados',r=>r.k.grp==='pagado'],['ce','Cobro especial',r=>r.c.ce],['vegas','Cartera Vegas',r=>r.c.origen==='Vegas'],['llev','Llévatelo',r=>r.c.origen==='Llévatelo']];
@@ -319,7 +320,7 @@ function render(){
   // La consulta de identidad solo requiere sesión, perfil y equipo aprobados.
   if(!S.loaded){
     if(!started||!S.devOk)return;
-    if(S.tab!=='solicitudes'){
+    if(S.tab!=='solicitudes'&&S.tab!=='aml'){
       if($('main').querySelector('[data-kyrole]'))$('main').innerHTML='<div class="empty" role="status">Cargando datos…</div>';
       return;
     }
@@ -332,6 +333,7 @@ function render(){
   if(S.tab==='alquiler'){alquilerMontar();return}
   if(S.tab==='ventas'){ventasMontar();return}
   if(window.VTUI&&$('vtroot'))VTUI.desmontar();
+  if(S.tab==='aml'&&canCump()){CentroDidit.montarAml($('main'));return}
   if(S.tab==='solicitudes'){
     CentroDidit.montar($('main'),S.role,id=>{S.abrirLV=id;S.tab='ventas';render()});
     return;
@@ -1476,7 +1478,7 @@ function names(){S.names={};S.perfiles.forEach(p=>S.names[p.id]=p.nombre||p.id);
 async function autoSeed(){if(!S.super||!S.loaded||S.importing||!S.seedJson)return;S.importing=true;try{const sid=S.seedId;await importar(new Blob([S.seedJson]),true);await fs.collection(PFX+'config').doc(sid).delete();S.importing=false}catch(e){S.importing=false}}
 function startData(){
   started=true;
-  const timer=setTimeout(()=>{if(started&&!S.loaded&&S.tab!=='solicitudes')$('main').innerHTML='<div class="empty"><b>Sin conexión todavía</b>No se pudo conectar con la base de datos. La app sigue intentando; revisa tu internet.</div>'},10000);
+  const timer=setTimeout(()=>{if(started&&!S.loaded&&S.tab!=='solicitudes'&&S.tab!=='aml')$('main').innerHTML='<div class="empty"><b>Sin conexión todavía</b>No se pudo conectar con la base de datos. La app sigue intentando; revisa tu internet.</div>'},10000);
   let got=0;const N=soloLim()?(S.mods.includes('cumplimiento')?2:1):S.super?10:8;const done=()=>{if(++got>=N&&!S.loaded){S.loaded=true;clearTimeout(timer)}};
   let rt=0;const sched=()=>{S.ver=(S.ver||0)+1;cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{names();render();if(S.panel==='x'&&S.xid&&$('sheet').classList.contains('on')&&!$('panel').contains(document.activeElement&&document.activeElement.matches('input,textarea,select')?document.activeElement:null))detalle(S.xid,null,true);autoSeed()})};
   const sub=(col,fn)=>{let first=true;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));if(first){first=false;done()}sched()},err=>{if(first){first=false;done()}console.error(col,err);toast('Sin permiso para leer '+col+'.');sched()})};

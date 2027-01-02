@@ -196,7 +196,7 @@ const formato=new Intl.DateTimeFormat('es-VE',{timeZone:'America/Caracas',dateSt
 const fecha=x=>x&&!isNaN(Date.parse(x))?formato.format(new Date(x)):'';
 const esWeb=id=>id.startsWith('WEB-');
 async function api(accion,id,paso) {
-  if(accion!=='ventas'&&accion!=='seguimiento')return consultar(accion,id,paso);
+  if(!['ventas','seguimiento','coincidencias','cotejarAml'].includes(accion))return consultar(accion,id,paso);
   const control=new AbortController();
   const timer=setTimeout(()=>control.abort(),20000);
   try{return await consultar(accion,id,paso,control.signal)}
@@ -329,5 +329,108 @@ function montar(root,role,abrir) {
   };
   cargar();
 }
-window.CentroDidit={montar,informe,ids:async()=>new Set((await api('ventas')).lista.map(x=>x.id))};
+const estadosRevision={pendiente:'Por revisar',escalar:'Escalados',descartada:'Descartados',todos:'Todos'};
+function comparacion(d,total){
+  const estados={'Unreviewed':'Sin revisar','False Positive':'Falso positivo','Confirmed Match':'Coincidencia confirmada','True Positive':'Coincidencia confirmada'};
+  const campos=(nombre,fechaN,pais)=>[nombre,fechaN&&'Nacimiento · '+fechaN,pais&&'País · '+pais].filter(Boolean).map(esc).join(' · ');
+  const persona=d.persona;
+  const orden=[...d.registros].sort((a,b)=>Number(a.estado==='False Positive')-Number(b.estado==='False Positive'));
+  const completo=orden.length===total;
+  return `<div class="kdetalle"><h4>Datos consultados</h4>
+    <p class="kmeta">Control AML · ${esc(traducir(d.estado))}${d.riesgo!=null?' · Riesgo '+esc(d.riesgo)+'/100':''}</p>
+    <p>${campos(persona.nombre,persona.fecha,persona.pais)||'Datos no disponibles'}</p>
+    <p class="kmeta">Una similitud de nombre por sí sola no confirma la identidad. Compara también las fechas, los países y las fuentes.</p>
+    ${orden.map((h,i)=>`<details ${!i?'open':''}><summary>${i+1}. ${esc(h.nombre||'Registro sin nombre')} · ${esc(estados[h.estado]||'Revisar estado')} · Similitud ${esc(h.similitud??'—')}</summary>
+      <p>${campos('',h.fechas.join(', '),h.paises.join(', '))||'Sin fecha ni país en la fuente'}</p>
+      ${h.cargos.length?`<p>${esc(h.cargos.join(' · '))}</p>`:''}
+      <p class="kmeta">Riesgo del registro · ${esc(h.riesgo??'—')} · Fuentes · ${esc(h.fuentes.join(', ')||'Sin identificar')}</p>
+      </details>`).join('')}
+    ${completo?`<form class="kveredicto"><h4>Revisión interna del expediente</h4>
+      <label>Conclusión<select required name="estado">
+        <option value="">Selecciona una opción</option>
+        <option value="descartada">Descartar las coincidencias</option>
+        <option value="escalar">Escalar para análisis adicional</option>
+        ${d.revision?'<option value="pendiente">Volver a dejar por revisar</option>':''}
+      </select></label>
+      <label>Motivo<textarea name="nota" required minlength="5" maxlength="1000" rows="3" placeholder="Indica qué datos comparaste y por qué tomas esta decisión."></textarea></label>
+      <p class="kmeta">Quedarán registrados tu usuario y la fecha. Esta revisión no cambia la decisión de Didit ni el financiamiento.</p>
+      <button type="submit" class="kp">Guardar revisión</button><p role="alert" class="kerr"></p></form>`:'<p class="kaviso">Faltan registros de Didit para completar la revisión. Actualiza y vuelve a intentar.</p>'}
+    </div>`;
+}
+function montarAml(root){
+  if(root.firstElementChild?.dataset.kyrole==='aml')return;
+  const el=document.createElement('section');
+  el.className='ky';el.dataset.kyrole='aml';
+  root.replaceChildren(el);
+  el.innerHTML=`<header><div><h2>Coincidencias AML</h2><p class="kmeta">Cumplimiento · Registro directo y Aliados</p></div>
+    <button type="button" data-refrescar>Actualizar</button></header>
+    <p>Con posibles coincidencias para revisión. Primero se muestran los casos que Didit aún no ha descartado.</p>
+    <div class="ktools" data-filtros></div>
+    <div class="ktools"><input type="search" placeholder="Buscar por nombre, expediente o sesión" aria-label="Buscar expediente">
+      <select aria-label="Estado en Didit"><option value="">Todos los resultados de Didit</option><option value="abiertas">Con alertas sin descartar</option><option value="fp">Solo falsos positivos</option></select></div>
+    <p class="kmeta" role="status" data-resumen></p><div data-lista></div>`;
+  const q=s=>el.querySelector(s),lista=q('[data-lista]'),estado=q('[data-resumen]'),filtros=q('[data-filtros]'),buscar=q('input'),tipo=q('select'),btn=q('[data-refrescar]');
+  let filas=[],filtro='pendiente',guardando=false,disponible=false;
+  const situacion=x=>x.revision?.estado||'pendiente';
+  function pintar(aviso=''){
+    const t=buscar.value.trim().toLowerCase();
+    const grupo=filas.filter(x=>[x.nombre,x.id,x.numero,'S-'+String(x.numero||'').padStart(4,'0')].join(' ').toLowerCase().includes(t)&&
+      (!tipo.value||(tipo.value==='abiertas'?x.aml.abiertas>0:x.aml.abiertas===0)));
+    filtros.innerHTML=Object.entries(estadosRevision).map(([k,v])=>`<button type="button" data-filtro="${k}" aria-pressed="${filtro===k}">${v} · ${grupo.filter(x=>k==='todos'||situacion(x)===k).length}</button>`).join('');
+    const visibles=grupo.filter(x=>filtro==='todos'||situacion(x)===filtro);
+    estado.textContent=aviso+visibles.length+' expedientes · '+visibles.filter(x=>x.aml.abiertas>0).length+' con alertas sin descartar · '+visibles.filter(x=>x.aml.abiertas===0).length+' solo con falsos positivos';
+    lista.innerHTML=visibles.map(x=>{
+      const r=x.revision,a=x.aml;
+      const etiqueta=r?.estado==='escalar'?'Escalado':r?.estado==='descartada'?'Descartado':'Por revisar';
+      return `<article class="krow" data-exp="${esc(x.id)}"><div class="kline"><div><h3>${esc(x.nombre||x.id)}</h3>
+        <div class="kmeta">${esWeb(x.id)?'Registro directo':'Aliados'} · ${esc(x.id)}${x.numero?' · S-'+esc(String(x.numero).padStart(4,'0')):''} · ${esc(fecha(a.en))}</div></div>
+        <span class="ktag ${r?.estado==='descartada'?'aprobado':'adicional'}">${etiqueta}</span></div>
+        <p><b>${a.abiertas===0?'Didit marcó todas las coincidencias como falsos positivos':a.abiertas>0?esc(a.abiertas)+' de '+esc(a.total)+' sin descartar en Didit':'Coincidencias por cotejar'}</b></p>
+        ${a.estado?estadoAml(a):'<p class="kmeta">Registros encontrados · '+esc(a.total)+'</p>'}
+        ${r?`<p>${esc(r.nota)}</p><p class="kmeta">${esc(r.por)} · ${esc(fecha(r.en))}</p>`:''}
+        <div class="ktools"><button type="button" class="kp" data-comparar aria-expanded="false">Revisar coincidencias</button>${informe(x.id)}</div>
+        <div data-cotejo aria-live="polite"></div></article>`;
+    }).join('')||'<p class="krow">No hay expedientes en este grupo.</p>';
+  }
+  async function cargar(){
+    disponible=false;btn.disabled=true;estado.textContent='Consultando coincidencias…';
+    try{filas=(await api('coincidencias')).lista;disponible=true;pintar()}
+    catch(e){filas=[];lista.replaceChildren();filtros.replaceChildren();estado.textContent=e.message}
+    finally{btn.disabled=false}
+  }
+  buscar.oninput=tipo.onchange=()=>{if(disponible&&!guardando&&!btn.disabled)pintar()};
+  el.onclick=async ev=>{
+    const b=ev.target.closest('button');if(!b||guardando||btn.disabled)return;
+    if(b===btn)return cargar();
+    if(b.dataset.filtro){filtro=b.dataset.filtro;pintar();return}
+    if(!b.hasAttribute('data-comparar'))return;
+    const row=b.closest('[data-exp]'),box=row.querySelector('[data-cotejo]'),id=row.dataset.exp,x=filas.find(y=>y.id===id);
+    if(b.getAttribute('aria-expanded')==='true'){
+      box.replaceChildren();b.textContent='Revisar coincidencias';b.setAttribute('aria-expanded','false');return;
+    }
+    b.disabled=true;box.textContent='Consultando los registros de Didit…';
+    try{
+      const d=await api('cotejarAml',id);
+      if(!row.isConnected)return;
+      if((d.revision?.en||'')!==(x.revision?.en||'')){box.textContent='El expediente cambió. Pulsa Actualizar.';return}
+      box.innerHTML=comparacion(d,x.aml.total);b.textContent='Ocultar comparación';b.setAttribute('aria-expanded','true');
+      const form=box.querySelector('form');if(!form)return;
+      form.onsubmit=async e=>{
+        e.preventDefault();if(guardando||btn.disabled)return;
+        const guardar=form.querySelector('button'),err=form.querySelector('[role="alert"]');
+        const paso={version:d.version,estado:form.elements.estado.value,nota:form.elements.nota.value.trim()};
+        if(paso.nota.length<5){err.textContent='Escribe el motivo de la revisión.';return}
+        guardando=guardar.disabled=btn.disabled=true;err.textContent='';
+        try{
+          const result=await api('revisarAml',id,paso);
+          x.revision=result.revision;pintar('Revisión guardada · '+id+' · ');
+        }catch(error){err.textContent=error.message}
+        finally{guardando=guardar.disabled=btn.disabled=false}
+      };
+    }catch(e){box.textContent=e.message}
+    finally{b.disabled=false}
+  };
+  cargar();
+}
+window.CentroDidit={montarAml,montar,informe,ids:async()=>new Set((await api('ventas')).lista.map(x=>x.id))};
 })();
