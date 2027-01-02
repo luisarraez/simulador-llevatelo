@@ -200,7 +200,7 @@ function vistaExps() {
   if (!S.lista.length) return head + `<div class="vtempty"><b>${S.modo === 'cliente' ? 'No tienes solicitudes registradas' : S.modo === 'aliado' ? 'Todavía no hay solicitudes' : 'Todavía no hay ventas'}</b>${S.modo === 'aliado' ? 'Pulsa «Nueva solicitud» para registrar a tu primer cliente.' : S.modo === 'cliente' ? 'Si tu concesionario ya registró tu solicitud, revisa que entraste con el mismo correo que les diste.' : 'Los expedientes aparecerán cuando los concesionarios registren ventas.'}</div>`;
   const card = e => { const r = e.resumen || {}, ab = tareasAbiertas(e), mine = (r.estado === 'CANCELADA') ? [] : ab.filter(esTareaMia);
     return `<button class="vtcard${mine.length ? ' mine' : ''}" data-vtexp="${esc(e.id)}"><span class="vtcid">${esc(e.id)}</span><b>${esc(nombreCli(e))}</b><span>${esc(nombreVeh(e))}</span>${S.modo === 'interno' ? `<span class="vtmut">${esc((e.org || {}).nombre || '')}</span>` : ''}
-      <span class="vtcf">${chip(r.estado || 'BORRADOR_REGISTRO', VT.ESTADOS[r.estado] || 'Borrador')}${mine.length ? `<span class="vtmine">${mine.length} ${mine.length === 1 ? 'tarea tuya' : 'tareas tuyas'}</span>` : ab.length ? `<span class="vtmut">${ab.length} abiertas</span>` : ''}</span></button>`; };
+      <span class="vtcf">${chip(r.estado || 'BORRADOR_REGISTRO', VT.etiquetaRevision(r.revisionDocumental)||VT.ESTADOS[r.estado]||'Borrador')}${mine.length ? `<span class="vtmine">${mine.length} ${mine.length === 1 ? 'tarea tuya' : 'tareas tuyas'}</span>` : ab.length ? `<span class="vtmut">${ab.length} abiertas</span>` : ''}</span></button>`; };
   if (S.kan && S.modo !== 'cliente') return head + `<div class="vtkan">${VT.KANBAN.map(([t, ests]) => { const c = xs.filter(e => ests.includes((e.resumen || {}).estado || 'BORRADOR_REGISTRO')); return `<section class="vtcol"><h3>${esc(t)} <span>${c.length}</span></h3>${c.map(card).join('') || '<p class="vtmut">—</p>'}</section>`; }).join('')}</div>`;
   return head + `<div class="vtcards">${xs.map(card).join('') || '<p class="vtmut">Sin resultados.</p>'}</div>`;
 }
@@ -224,7 +224,7 @@ function vistaExp() {
   const volver = S.modo === 'aliado' ? 'Mis solicitudes' : 'Expedientes';
   const head = `<nav class="vtcrumb" aria-label="Ruta"><button type="button" data-vtv="exps">${ico.back}<span>${volver}</span></button><span aria-hidden="true">/</span><span aria-current="page">${esc(c.id)}</span></nav>
     <div class="vthead"><div class="vtht"><span class="vtcid">Expediente ${esc(c.id)}</span><h2>${esc(nombreCli(e))}</h2><p>${esc(veh)}${S.modo !== 'aliado' ? ' · ' + esc((e.org || {}).nombre || '') : ''}${esc(fecha)}</p></div>
-    <div class="vthe"><div class="vtest"><span>Estado</span>${chip(est, VT.ESTADOS[est])}</div>${S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN')) && est !== 'CANCELADA' && !VT.dec(c, 'entrega') ? '<button class="vtb o sm" data-vtcancel>Cancelar venta</button>' : ''}</div></div>
+    <div class="vthe"><div class="vtest"><span>Estado</span>${chip(est, VT.etiquetaRevision(VT.revisionDocumental(c))||VT.ESTADOS[est])}</div>${S.modo === 'interno' && (S.actor.super || misRoles().includes('ADMIN')) && est !== 'CANCELADA' && !VT.dec(c, 'entrega') ? '<button class="vtb o sm" data-vtcancel>Cancelar venta</button>' : ''}</div></div>
     <ol class="vtstep" aria-label="Etapas del proceso">${fases.map((x, i) => { const done = x.n && x.ok === x.n, now = x.f === cur;
       return `<li class="${x.na ? 'na' : done ? 'done' : now ? 'cur' : ''}"${now ? ' aria-current="step"' : ''}><span class="vtsn" aria-hidden="true">${done ? '✓' : i + 1}</span><div><b>${esc(x.nom)}</b><small>${x.na ? 'No aplica (vehículo nuevo)' : done ? 'Completada' : rech ? '—' : x.n ? x.ok + ' de ' + x.n + ' tareas' : 'Sin tareas'}</small><i style="--p:${x.n ? Math.round(x.ok / x.n * 100) : 0}%"></i></div></li>`; }).join('')}</ol>
     ${c.parcial && S.modo === 'interno' ? nota('Parte del expediente no se pudo leer. Revisa que las reglas de seguridad estén publicadas.', 'warn') : ''}
@@ -274,7 +274,7 @@ function expProceso(c, Rr) { const est = VT.estadoGeneral(c, Rr), quien = r => r
   const mine = ab.filter(t => accionable(t)), otros = ab.filter(t => !mine.includes(t));
   let h = '';
   if (VT.dec(c, 'cancel')) h += nota('Venta cancelada: ' + esc(VT.dec(c, 'cancel').motivo || ''), 'bad');
-  h += `<section class="vtsec"><h3>Estado actual</h3><p>${chip(est, VT.ESTADOS[est])}</p></section>` + creditoBox(c) + cuentasBox(c);
+  h += `<section class="vtsec"><h3>Estado actual</h3><p>${chip(est, VT.etiquetaRevision(VT.revisionDocumental(c))||VT.ESTADOS[est])}</p></section>` + avisoRevision(c) + creditoBox(c) + cuentasBox(c);
   if (mine.length) h += `<section class="vtsec"><h3>Te toca a ti <span>${mine.length}</span></h3><ul class="vttl">${mine.map(filaTarea).join('')}</ul></section>`;
   if (otros.length) h += `<section class="vtsec"><h3>En este momento</h3><ul class="vttl">${otros.map(t => `<li><div class="vtrm"><b>${esc(t.nombre)}</b><small>${esc(quien(t.rol))}</small></div>${chip(t.estado)}</li>`).join('')}</ul></section>`;
   const fs = VT.ETAPAS.map(([nom, en, ap], i) => { if (ap && !ap(c)) return null; const ts = Object.values(Rr).filter(t => en(t) && t.estado !== 'NO_APLICA' && !t.code.startsWith('R.') && !t.opcional); const ok = ts.filter(t => t.estado === 'COMPLETADA').length; return {f: i, nom, ok, n: ts.length, abierta: ts.some(t => VT.ABIERTA(t.estado))}; });
@@ -296,32 +296,57 @@ function cuentasBoxLlv(c) { if (VT.receptor(c) !== 'LLEVATELO' || VT.inicialOk(c
   return `<section class="vtsec"><h3>Cuentas de Llévatelo para la inicial</h3>${t ? `<p class="vtn" style="white-space:pre-line">${esc(t)}</p>` : nota('Administración todavía no cargó las cuentas de Llévatelo en la configuración.', 'warn')}</section>`; }
 
 /* documentos */
+function archivosRevisionHtml(c,t,cur){
+  if(!cur)return '';
+  const r=VT.revisionDocumental(c), activos=['pendiente','correccion','aprobada'].includes(r.estado)&&VT.esRecaudoInicial(VT.DOC[t]);
+  const rev=activos?VT.archivosRevision(c,t):[];
+  return `<span class="vtfiles">${cur.archivos.map((a,i)=>{
+    const x=rev[i];
+    return `<span style="display:block;margin:4px 0"><button type="button" class="vtlink" data-vtdl="${esc(t)}" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>${x?' '+chip(x.estado==='aprobado'?'VALIDADO':x.estado==='rechazado'?'OBSERVADO':'CARGADO',({aprobado:'Aprobado por Crédito',rechazado:'Rechazado por Crédito',pendiente:'Por revisar'})[x.estado]):''}
+      ${x?.nota?`<small class="vtwhy">Corregir: ${esc(x.nota)}</small>`:''}
+      ${x?.estado==='rechazado'&&S.modo==='aliado'&&!VT.dec(c,'cancel')?`<button type="button" class="vtb o sm" data-vtreplace="${esc(t)}" data-vti="${i}">${ico.up}Sustituir este archivo</button>`:''}</span>`;
+  }).join('')}</span>`;
+}
+function avisoRevision(c){
+  const r=VT.revisionDocumental(c), label=VT.etiquetaRevision(r);
+  if(!label)return '';
+  return nota('<b>'+esc(label)+'</b> · '+r.aprobados+' de '+r.total+' archivos aprobados.'+
+    (r.rechazados?' Revisa los motivos y sustituye los archivos rechazados en Documentos.':r.estado==='aprobada'?' La solicitud está lista para la evaluación de Acredita.':' Crédito está revisando los recaudos.'),r.rechazados?'warn':r.estado==='aprobada'?'ok':'');
+}
 function puedeSubir(d) { if (S.modo === 'cliente') return (d.vis || []).includes('CLIENTE') && ['comprador', 'fiador'].includes(d.grupo) && !(S.c && VT.dec(S.c, 'envio') && VT.docEstado(S.c, d.tipo) !== 'OBSERVADO');
+  if (S.modo === 'aliado' && S.c && VT.esRecaudoInicial(d) && VT.enviado(S.c) && (S.c.docs[d.tipo]?.versiones||[]).length && !VT.aprobado(S.c)) return false;
   if (S.modo === 'aliado') return (d.vis || []).includes('ALIADO') && (['comprador', 'fiador', 'tercero', 'vehiculo', 'vendedor'].includes(d.grupo) || d.tipo === 'FOTO_ENTREGA');
   return true; }
 function expDocs(c) {
-  const reqs = VT.reqs(c, d => d.grupo !== 'proceso'), proc = VT.DOCS.filter(d => d.grupo === 'proceso' && c.docs[d.tipo] && !(esAse() && DOCS_ADMIN.includes(d.tipo)) && (S.modo === 'interno' || (d.vis || []).includes(S.modo === 'aliado' ? 'ALIADO' : 'CLIENTE')));
+  const base = VT.reqs(c, d => d.grupo !== 'proceso');
+  const reqs = [...base, ...VT.DOCS.filter(d => VT.esRecaudoInicial(d) && !base.some(x => x.tipo === d.tipo) && (c.docs[d.tipo]?.versiones || []).length && (S.modo === 'interno' || (d.vis || []).includes(S.modo === 'aliado' ? 'ALIADO' : 'CLIENTE')))];
+  const proc = VT.DOCS.filter(d => d.grupo === 'proceso' && c.docs[d.tipo] && !(esAse() && DOCS_ADMIN.includes(d.tipo)) && (S.modo === 'interno' || (d.vis || []).includes(S.modo === 'aliado' ? 'ALIADO' : 'CLIENTE')));
   const porParte = {}; reqs.forEach(d => (porParte[d.parte] = porParte[d.parte] || []).push(d));
-  const fila = d => { const e = VT.docEstado(c, d.tipo), x = c.docs[d.tipo] || {}, vs = x.versiones || [], cur = vs[vs.length - 1];
+  const fila = d => { const e0 = VT.docEstado(c, d.tipo), x = c.docs[d.tipo] || {}, vs = x.versiones || [], cur = vs[vs.length - 1];
+    const rr=VT.revisionDocumental(c), activa=VT.esRecaudoInicial(d)&&['pendiente','correccion','aprobada'].includes(rr.estado);
+    const archivos=activa?VT.archivosRevision(c,d.tipo):[];
+    const e=activa&&archivos.length?(archivos.some(a=>a.estado==='rechazado')?'OBSERVADO':archivos.every(a=>a.estado==='aprobado')?'VALIDADO':'CARGADO'):e0;
     const ver = S.modo === 'interno' || (d.vis || []).includes(S.modo === 'aliado' ? 'ALIADO' : 'CLIENTE');
-    const rev = S.modo === 'interno' && e === 'CARGADO' && d.rev && (S.actor.super || misRoles().includes(d.rev));
+    const rev = !activa && S.modo === 'interno' && e === 'CARGADO' && d.rev && (S.actor.super || misRoles().includes(d.rev));
     return `<li><div class="vtrm"><b>${esc(d.nombre)}</b><small>Lo solicita: ${esc(d.solicita)}${d.rev ? ' · valida ' + esc(R[d.rev] || d.rev) : ''}${d.vence ? ' · debe estar vigente' : ''}${d.periodo ? ' · últimos 3 meses' : ''}</small>
       ${x.obs && e === 'OBSERVADO' ? `<small class="vtwhy">Corregir: ${esc(x.obs)}</small>` : ''}
-      ${cur && ver ? `<span class="vtfiles">${cur.archivos.map((a, i) => `<button class="vtlink" data-vtdl="${esc(d.tipo)}" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>`).join('')}<small class="vtmut">v${cur.v} · ${esc(fh(cur.en))}${vs.length > 1 ? ` · <button class="vtlink" data-vtvers="${esc(d.tipo)}">${vs.length} versiones</button>` : ''}</small></span>` : ''}</div>
+      ${cur && ver ? archivosRevisionHtml(c,d.tipo,cur)+`<small class="vtmut">v${cur.v} · ${esc(fh(cur.en))}${vs.length > 1 ? ` · <button class="vtlink" data-vtvers="${esc(d.tipo)}">${vs.length} versiones</button>` : ''}</small>` : ''}</div>
       ${chip(e)}<span class="vtacts">${puedeSubir(d) && !VT.dec(c, 'cancel') ? `<button class="vtb o sm" data-vtup="${esc(d.tipo)}">${ico.up}${cur ? 'Sustituir' : 'Cargar'}</button>` : ''}${rev ? `<button class="vtb sm" data-vtrev="${esc(d.tipo)}">Revisar</button>` : ''}</span></li>`; };
   let h = Object.entries(porParte).map(([p, ds]) => `<section class="vtsec"><h3>${esc(VT.PARTES[p] || p)}</h3><ul class="vttl vtdocs">${ds.map(fila).join('')}</ul></section>`).join('');
   if (proc.length) h += `<section class="vtsec"><h3>Documentos del proceso</h3><ul class="vttl vtdocs">${proc.map(fila).join('')}</ul></section>`;
   if (!VT.conVeh(c)) h += nota('Cuando se vincule el vehículo aparecerán los documentos del vehículo y del vendedor.');
-  return h;
+  return avisoRevision(c)+h;
 }
 /* ---------- solicitud de crédito (lo mismo que el cliente completa en la plataforma de Llévatelo) ---------- */
 const SIN = v => v === true ? 'Sí' : v === false ? 'No' : '';
 const lab = (arr, v) => (arr.find(x => x[0] === v) || [])[1] || '';
 const ECIV2 = [['soltero', 'Soltero(a)'], ['casado', 'Casado(a)'], ['divorciado', 'Divorciado(a)'], ['viudo', 'Viudo(a)'], ['concubinato', 'Unión estable de hecho']];
 const puedeSol = c => !VT.dec(c, 'cancel') && (S.modo !== 'cliente' || !VT.dec(c, 'envio'));
-function docMini(c, t) { const d = VT.DOC[t], e = VT.docEstado(c, t), x = c.docs[t] || {}, cur = (x.versiones || []).slice(-1)[0];
+function docMini(c, t) { const d = VT.DOC[t], x = c.docs[t] || {}, cur = (x.versiones || []).slice(-1)[0];
+  const rr = VT.revisionDocumental(c), a = VT.esRecaudoInicial(d) && ['pendiente','correccion','aprobada'].includes(rr.estado) ? VT.archivosRevision(c,t) : [];
+  const e = a.length ? (a.some(x=>x.estado==='rechazado')?'OBSERVADO':a.every(x=>x.estado==='aprobado')?'VALIDADO':'CARGADO') : VT.docEstado(c,t);
   return `<li><div class="vtrm"><b>${esc(d.nombre)}</b><small>${d.vence ? 'Vigente y legible · ' : ''}${d.periodo ? 'Últimos 3 meses, puedes subir varios archivos · ' : ''}PDF o imagen, máximo ${VT.MAX_MB} MB</small>${x.obs && e === 'OBSERVADO' ? `<small class="vtwhy">Corregir: ${esc(x.obs)}</small>` : ''}
-    ${cur ? `<span class="vtfiles">${cur.archivos.map((a, i) => `<button class="vtlink" data-vtdl="${esc(t)}" data-vti="${i}">${ico.dl}${esc(a.nombre)}</button>`).join('')}</span>` : ''}</div>${chip(e)}<span class="vtacts">${puedeSubir(d) && puedeSol(c) || (puedeSubir(d) && e === 'OBSERVADO') ? `<button class="vtb o sm" data-vtup="${esc(t)}">${ico.up}${cur ? 'Sustituir' : 'Cargar'}</button>` : ''}</span></li>`; }
+    ${archivosRevisionHtml(c,t,cur)}</div>${chip(e)}<span class="vtacts">${puedeSubir(d) && puedeSol(c) || (puedeSubir(d) && e === 'OBSERVADO') ? `<button class="vtb o sm" data-vtup="${esc(t)}">${ico.up}${cur ? 'Sustituir' : 'Cargar'}</button>` : ''}</span></li>`; }
 const dlS = arr => { const xs = arr.filter(x => x[1] != null && x[1] !== ''); return xs.length ? `<dl class="vtdl">${xs.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''; };
 function solDatos(c, id) { const p = c.exp.comprador || {}, r = p.ref || {}, f = c.exp.fiador || {}, cap = VT.capacidad(p);
   if (id === 'basicos') return dlS([['Nombre y apellido', [p.nombres, p.apellidos].filter(Boolean).join(' ')], ['Documento', p.cedula ? (p.tipoDoc || 'V') + '-' + String(p.cedula).replace(/^[VEP]-?/i, '') : ''], ['Fecha de nacimiento', dmy(p.nacimiento) + (VT.edad(p.nacimiento) != null ? ' · ' + VT.edad(p.nacimiento) + ' años' : '')], ['Correo', p.email], ['Teléfono', p.telefono], ['Ciudad', p.ciudad], ['Empresa donde trabaja', p.empresa], ['Ingreso mensual', p.ingreso ? money(p.ingreso) : ''], ['Egresos mensuales', p.egreso ? money(p.egreso) : ''], ['Capacidad de pago estimada', cap != null ? money(cap) + ' al mes' : '']])
@@ -359,7 +384,7 @@ function expSolicitud(c, Rr) { const e = c.exp;
   if (otros.length) h += `<section class="vtscard"><header><span class="vtsn">+</span><h3>Otros recaudos del expediente</h3>${puedeSol(c) ? '<button class="vtb o sm" data-vtsol="islr">ISLR</button>' : ''}</header><p class="vtmut">Los piden Seguros y Legal más adelante; puedes cargarlos desde ya.</p><ul class="vttl vtdocs">${otros.map(d => docMini(c, d.tipo)).join('')}</ul></section>`;
   if (S.modo!=='cliente') h += cardBio(c);
   const b7 = Rr.B07;
-  if (env) h += nota('Solicitud enviada a evaluación el ' + esc(fh(env.en)) + '.', 'ok');
+  if (env) h += avisoRevision(c)+nota('Solicitud enviada a evaluación el ' + esc(fh(env.en)) + '.', 'ok');
   else if (b7 && !b7.faltan.length) h += nota('La solicitud se enviará automáticamente a Crédito cuando se confirmen todos los controles.');
   else if (b7 && b7.faltan && b7.faltan.length && S.modo !== 'cliente') h += `<section class="vtsec"><h3>Para enviar a revisión falta</h3><ul class="vtchk">${b7.faltan.map(f => `<li><i></i><span>${esc(f.t)}</span><small>${esc(R[f.r] || f.r)}</small></li>`).join('')}</ul></section>`;
   else if (S.modo === 'cliente') h += nota('Cuando todo esté completo y la identidad esté verificada, tu solicitud pasa automáticamente a evaluación.');
@@ -871,6 +896,11 @@ document.addEventListener('click', async e => {
     if (d.vtacc === 'B02' && c.infoDidit?.revision!==c.exp.didit?.revision) { toast('Actualiza el expediente para ver el resultado de Didit.'); return; }
     if (d.vtacc === 'D02' || d.vtacc === 'B05') S.metodos = await metodosOrg(c.exp.orgId);
     modal(a.t || t.nombre, a.form(c, t), async (o, f) => { await a.run(c, o, f, t); await trasAccion(c.id); }, {ok: a.ok}); return; }
+  if(d.vtreplace){
+    const tipo=d.vtreplace,i=Number(d.vti),r=VT.archivosRevision(c,tipo)[i];
+    if(S.modo!=='aliado'||r?.estado!=='rechazado'){toast('Actualiza el expediente.');return;}
+    modal('Sustituir archivo',nota('<b>'+esc(r.nombre)+'</b><br>Corrección solicitada: '+esc(r.nota),'warn')+fileReq('arch','Archivo corregido')+fld('nota','Comentario (opcional)',{t:'area'}),async(o,f)=>{await VT.subirDoc(c.id,tipo,f.arch,{nota:o.nota},r);await trasAccion(c.id);},{ok:'Cargar corrección'});return;
+  }
   if (d.vtup) { const tipo = d.vtup; modal(VT.DOC[tipo].nombre, formSubir(tipo), async (o, f) => { await VT.subirDoc(c.id, tipo, f.arch, {nota: o.nota}); await trasAccion(c.id); }, {ok: 'Cargar'}); return; }
   if (d.vtrev) { const tipo = d.vtrev; modal('Revisar documento', formRevisar(c, tipo), async o => { await VT.revisarDoc(c.id, tipo, o.res === 'ok', o.obs); await trasAccion(c.id); }); return; }
   if (d.vtdl) { const x = (S.c.docs[d.vtdl] || {}), cur = (x.versiones || []).slice(-1)[0]; if (!cur) return; try { await VT.descargar(c.id, d.vtdl, cur.archivos[+d.vti], cur.v); } catch (x2) { toast(x2.message); } return; }

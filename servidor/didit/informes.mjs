@@ -1,4 +1,5 @@
 import {clasificar,solicitudWeb,aptaRuta,contextoAliado,COLECCION_WEB} from './solicitud.mjs';
+import {estadoDocumental,tareaDocumental,revisarDocumento} from './documentos.mjs';
 import {incidenciasDidit} from './incidencias.mjs';
 export {clasificar} from './solicitud.mjs';
 import {atenderAml,listarCasos} from './revision-aml.mjs';
@@ -140,6 +141,7 @@ async function recopilarSolicitudes(db,key,{com=false,tareas=false}={},fetchImpl
       Object.assign(row,{telefono:p.telefono||'',correo:p.email||'',paso:ultimo?.paso||'',fecha:ultimo?.en||''});
     }else{
       row.sesion=!!c.exp.didit?.revision;row.estado=c.exp.didit?.estado||'';
+      row.revisionDocumental=estadoDocumental(c);
       if(tareas){row.dictamen=dictamenRegistrado(c);if(ruta.segmento==='adicional')inc.set(c.id,await detalleIncidencias(db,key,c,priv,ruta,fetchImpl))}
     }
     lista.push(row);
@@ -180,6 +182,7 @@ async function recopilarSolicitudes(db,key,{com=false,tareas=false}={},fetchImpl
     const casos=new Map((await listarCasos(db)).map(x=>[x.id,x]));
     for(const row of lista){
       const ts=tareasDeSolicitud(row,inc.get(row.id),casos.get(row.id));
+      const documental=tareaDocumental(row);if(documental)ts.push(documental);
       row.tareas=ts.map(({tipo,responsable,estado})=>({tipo,responsable,estado}));
       todas.push(...ts);
     }
@@ -194,6 +197,7 @@ function expedienteCredito(c,ruta){
     concesionario:clean(e.org?.nombre),vehiculo:clean([v.marca,v.modelo,v.anio].filter(Boolean).join(' ')||f.vehiculo),
     financiamiento:{precio:n(f.precio),inicial:n(f.inicial),financiado:n(f.financiado),cuota:n(f.cuota),plazo:n(f.plazo),moneda:clean(f.moneda)||'USD'},
     secciones:VT.secciones(c).map(x=>({nombre:x.t,completa:x.ok===true})),
+    revisionDocumental:VT.revisionDocumental(c),
     documentos:VT.reqs(c,d=>d.credito).map(d=>({nombre:d.nombre,estado:VT.docEstado(c,d.tipo)}))};
 }
 const pasos=['Contactado','Sin respuesta','Volver a llamar'];
@@ -208,6 +212,7 @@ export async function gestion(db,key,u,{accion,id,equipo,paso},fetchImpl=fetch) 
   if(['coincidencias','cotejarAml','revisarAml'].includes(accion)){
     return atenderAml(db,u,perfil,sid=>pedir(key,sid,false,fetchImpl),{accion,id,paso});
   }
+  if(accion==='revisarDocumento')return revisarDocumento(db,u,perfil,id,paso);
   const rol=await perfil(),com=accion==='seguimiento'||accion==='gestionar';
   const credit=['creditoSolicitudes','creditoExpediente','creditoTareas'].includes(accion);
   const cump=accion==='cumplimientoTareas';

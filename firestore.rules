@@ -358,7 +358,7 @@ service cloud.firestore {
         allow read: if vtaParte(id);
         allow create, update: if n in ['kyc','envio','credito'] && validarDecision(id,n)
           && (!(n in ['kyc','envio']) || (!request.resource.data.get('auto',false) && (resource == null || !resource.data.get('auto',false))));
-        allow write: if !(n in ['kyc','envio','credito']) && (vtaInt()
+        allow write: if !(n in ['kyc','envio','credito','revisionDocumental']) && (vtaInt()
           || (vtaAli(vtaExp(id)) && (n in ['liqacuse', 'aceptacion'] || (n in ['valaseg', 'segsol', 'gpsorden', 'finval'] && request.resource.data.estado == 'ANULADO')
               // el concesionario confirma la inicial que recibió él (si se paga a Llévatelo, la confirma Administración)
               || (n == 'inicial' && vtaExp(id).get('receptorInicial', 'ALIADO') != 'LLEVATELO' && request.resource.data.estado == 'CONFIRMADA')))
