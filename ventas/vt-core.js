@@ -654,21 +654,22 @@ const plant = {
   CREDITO_NUEVA_SOLICITUD: (c, t, url) => ({asunto: '[Llévatelo] Nueva solicitud para evaluar - ' + c.id, cuerpo: 'Se encuentra lista la solicitud de ' + ((c.exp.org || {}).nombre || 'un aliado') + '. Ingresa al expediente para revisar cada archivo. La evaluación crediticia solo podrá comenzar cuando todos los recaudos estén aprobados.\n\n' + url}),
   CLIENTE_CREDITO_APROBADO: (c,t,url) => {
     const k=credito(c),cond=k.estado==='APROBADO_COND';
-    return {asunto:'[Llévatelo] '+(cond?'Tu solicitud de crédito ha sido aprobada con condiciones':'Tu solicitud de crédito ha sido aprobada')+' - '+c.id,
-      cuerpo:(cond?'Tu solicitud de crédito ha sido aprobada con condiciones. Tu asesor te indicará cómo completarlas. ':'¡Felicitaciones! Tu solicitud de crédito con Llévatelo ha sido aprobada. ')+
-      (conVeh(c)?'El siguiente paso es pagar tu inicial para completar el proceso.':'Escoge el carro que quieras con tu concesionario y coordina el pago de tu inicial para completar el proceso.')+
-      '\n\nTu asesor te confirmará el monto y las instrucciones de pago antes de que realices el abono.'};
+    return {asunto:'[Llévatelo] '+(cond?'Tu solicitud ha sido aprobada con condiciones':'Tu solicitud ha sido aprobada')+' - '+c.id,
+      cuerpo:(cond?'Tu solicitud ha sido aprobada con condiciones. Tu asesor te indicará cómo completarlas. ':'¡Felicitaciones! Tu solicitud de crédito con Llévatelo ha sido aprobada. ')+
+      (conVeh(c)?'En breve recibirás la tabla definitiva de tu financiamiento para que puedas revisarla y aprobarla.':'Selecciona el vehículo que deseas con tu concesionario. Una vez seleccionado, recibirás la tabla definitiva de tu financiamiento para que puedas revisarla y aprobarla.')+
+      '\n\nUna vez que apruebes las condiciones definitivas, te indicaremos los siguientes pasos para completar tu financiamiento.'};
   },
   ALIADO_RESULTADO_CREDITO: (c, t, url) => { const k = credito(c);
     if(c.exp.canal==='aliado'&&VT.APROBADOS.includes(k.estado)){
       const cond=k.estado==='APROBADO_COND';
       return {asunto:'[Llévatelo] '+(cond?'Solicitud de crédito aprobada con condiciones':'Solicitud de crédito aprobada')+' - '+c.id,
         cuerpo:(cond?'La solicitud de crédito del cliente ha sido aprobada con condiciones. Revisa las condiciones registradas antes de continuar. ':'La solicitud de crédito del cliente ha sido aprobada. ')+
-        (conVeh(c)?'El vehículo ya está vinculado. Coordina la inicial con el cliente.':'Vincula el vehículo al expediente y coordina la inicial con el cliente.')+
-        '\n\nConfirma las condiciones definitivas y las instrucciones de pago antes de solicitar el abono.\n\n'+url};
+        (conVeh(c)?'El vehículo ya está vinculado. Espera la tabla definitiva con los seguros cotizados y preséntala al cliente para su aprobación.':'Vincula el vehículo al expediente para que Administración pueda cotizar los seguros y preparar la tabla definitiva.')+
+        '\n\nSolicita el pago de la inicial únicamente después de que el cliente acepte la tabla definitiva.\n\n'+url};
     }
     return {asunto: '[Llévatelo] Resultado de solicitud - ' + c.id, cuerpo: 'Estado: ' + ({APROBADO: 'Aprobada', APROBADO_COND: 'Aprobada con condiciones', RECHAZADO: 'Rechazada', OBSERVADO: 'Se solicita más documentación'}[k.estado] || k.estado) + '. ' + (VT.APROBADOS.includes(k.estado) ? 'Monto aprobado ' + money(k.monto, k.moneda) + ', plazo ' + VT.plazoTxt(k.plazo) + '. ' + (k.condiciones ? 'Condiciones: ' + k.condiciones + '. ' : '') + 'Administración cotiza ahora los seguros para emitir la tabla oficial. ' : k.motivo || '') + '\n\nRevisa el detalle en la plataforma.\n\n' + url}; },
   TABLA_DISPONIBLE: (c, t, url) => ({asunto: '[Llévatelo] Tabla oficial disponible - ' + c.id, cuerpo: 'Administración cargó los seguros definitivos y la tabla de amortización oficial ya está disponible. Revísala con el cliente y confírmala en la plataforma; después recibe la inicial y confirma que la recibiste.\n\n' + url}),
+  ADMIN_COTIZAR_SEGUROS: (c,t,url) => ({asunto: '[Llévatelo] Cotizar seguros de vida y vehículo - ' + c.id, cuerpo: 'El vehículo fue seleccionado y la solicitud está aprobada. Cotiza el seguro de vida y el seguro del vehículo. Registra las cotizaciones definitivas en el expediente para preparar la tabla oficial y enviarla al concesionario y al cliente para su aprobación. No corresponde solicitar el pago de la inicial antes de la aprobación final.\n\n'+url}),
   ADMIN_SEGUROS: (c, t, url) => ({asunto: '[Llévatelo] Inicial confirmada: pagar los seguros - ' + c.id, cuerpo: 'El concesionario confirmó la inicial. Paga ya los seguros para que la aseguradora emita la póliza y haga el videoperitaje, y carga las pólizas en la plataforma.\n\n' + url}),
   FIRMANTE_FIRMA: (c, t, url) => { const ci = legal(c).cita || {}; return {asunto: '[Llévatelo] Tienes una firma en notaría - ' + c.id, cuerpo: 'Fuiste designado como firmante de Llévatelo.\n\nFecha: ' + dmy(ci.fecha) + '\nHora: ' + (ci.hora || '') + '\nLugar: ' + (ci.lugar || '') + '\nCiudad: ' + (ci.ciudad || '') + '\n' + (ci.instrucciones || '') + '\n\nExpediente: ' + url}; },
   PAGO_CONCESIONARIO: (c, t, url) => ({asunto: '[Llévatelo] Liquidación registrada - ' + c.id, cuerpo: 'Administración registró el pago correspondiente a tu vehículo. Consulta el detalle y descarga el comprobante en la plataforma. Si hay alguna diferencia, regístrala allí.\n\n' + url}),
@@ -790,7 +791,7 @@ VT.sincronizar = async id => {
       if (['B08','B07D'].includes(x.code) && dec(c2,'envio')?.auto === true) continue;
       if(x.code==='C04'&&c2.exp.canal==='aliado'&&aprobado(c2))continue; /* el aviso de aprobación al aliado ya incluye el siguiente paso */
       if (x.code === 'B07D' && prev[x.code]) continue; /* una corrección recibida solo reactiva la tarea: sin correo */
-      const pl = x.code === 'B08' ? 'CREDITO_NUEVA_SOLICITUD' : x.code === 'C06' ? 'TABLA_DISPONIBLE' : x.code === 'E02' ? 'ADMIN_SEGUROS' : x.code === 'B04' ? 'CLIENTE_DECLARACIONES' : x.code === 'C06C' ? 'CLIENTE_APROBACION_FINAL' : x.code === 'B01B' ? 'CLIENTE_BIOMETRIA' : 'TAREA';
+      const pl = x.code === 'B08' ? 'CREDITO_NUEVA_SOLICITUD' : x.code === 'C06' ? 'TABLA_DISPONIBLE' : x.code === 'C05' && c2.exp.canal==='aliado' ? 'ADMIN_COTIZAR_SEGUROS' : x.code === 'E02' ? 'ADMIN_SEGUROS' : x.code === 'B04' ? 'CLIENTE_DECLARACIONES' : x.code === 'C06C' ? 'CLIENTE_APROBACION_FINAL' : x.code === 'B01B' ? 'CLIENTE_BIOMETRIA' : 'TAREA';
       if (x.externo && x.rol !== x.revisor) continue; /* a los proveedores les llega la orden con su enlace */
       if (x.code.startsWith('B03.') && prev[x.code]) { /* reapertura por observación: avisar */ }
       else if (x.code.startsWith('B03.')) continue; /* los recaudos iniciales no generan un correo por documento */
