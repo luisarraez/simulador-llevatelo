@@ -87,8 +87,54 @@ function monto(s){
   return null;
 }
 const importeRE='(?:\\$\\s*)?(?:\\d{1,3}(?:[.,]\\d{3})+|\\d+)[.,]\\d{2}(?!\\d)';
-export function extraerPrima({pages,tipo}={}){
+// MAPFRE vida riesgo: exige correspondencia entre cuadro póliza y recibo.
+// El IGTF indicado como condicional se aplica únicamente con modalidad confirmada.
+function extraerVidaMapfre(pages,pagoDivisa){
+  const a=pages.map(p=>lines(typeof p==='string'?p:p.text).map(norm));
+  if(!a.some(p=>p.some(l=>l.includes('MAPFRE LA SEGURIDAD')))||!a.some(p=>p.includes('PRIMAS ANUALES'))||!a.some(p=>p.some(l=>l.includes('VIDA RIESGOS'))))return null;
+  const polizas=new Set(),recibos=new Set(),primas=new Set(),netos=new Set();
+  let anualUSD=false,ig=false,otrosImpuestos=false,reciboUSD=false,idCaratula=false,idCuadro=false,idRecibo=false;
+  for(const p of a){
+    const t=p.join(' ');
+    if(p.some(l=>l.includes('FRECUENCIA DE PAGO')&&l.includes('TIPO DE MONEDA'))){
+      if(p.some(l=>/^ANUAL(?: PRORROGABLE)? USD$/.test(l)))anualUSD=true;
+      else return fail('Frecuencia o moneda de la póliza de vida no confirmada.');
+      for(let i=0;i<p.length-1;i++)if(/^POLIZA CAPITAL MUERTE$/.test(p[i])){
+        const m=p[i+1].match(/^(\d{8,24})\s+/);if(m){polizas.add(m[1]);idCaratula=true;}
+      }
+    }
+    if(p.includes('PRIMAS ANUALES')){
+      for(let i=0;i<p.length-1;i++)if(/^POLIZA SUMA ASEGURADA MUERTE$/.test(p[i])){
+        const m=p[i+1].match(/^(\d{8,24})\s+/);if(m){polizas.add(m[1]);idCuadro=true;}
+      }
+      for(const l of p){const m=l.match(new RegExp('^TOTAL PRIMA\\s*('+importeRE+')$'));if(m)primas.add(monto(m[1]));}
+    }
+    if(!t.includes('RECIBO DE PAGO')||!t.includes('VIDA RIESGOS')||!t.includes('DE PRIMA'))continue;
+    for(let i=0;i<p.length;i++){
+      const row=p[i];
+      const receipt=row.match(/^RECIBO DE PAGO\s+(\d{5,24})\s+\d{2}\/\d{2}\/\d{4}$/);
+      if(receipt)recibos.add(receipt[1]);
+      if(/^N[°ºO] POLIZA\b.*\bMONEDA\b/.test(row)){
+        const id=(p[i+1]||'').match(/^(\d{8,24})\s+/);if(id){polizas.add(id[1]);idRecibo=true;}
+        if(/\bUSD\b/.test(p[i+1]||''))reciboUSD=true;
+        else return fail('El recibo de prima no confirma moneda USD.');
+      }
+      if(row.includes('NOTA: SI PAGA EL RECIBO EN DIVISA CONVERTIBLE')&&row.includes('ADICIONAR EL 3% POR IGTF'))ig=true;
+      else if(/\bIGTF\b/.test(row))otrosImpuestos=true;
+      const net=row.match(new RegExp('MONTO NETO A PAGAR\\s*('+importeRE+')$'));
+      if(net)netos.add(monto(net[1]));
+    }
+  }
+  if(!anualUSD||!reciboUSD||!idCaratula||!idCuadro||!idRecibo||polizas.size!==1||recibos.size!==1||primas.size!==1||netos.size!==1||![...primas,...netos].every(positive)||[...primas][0]!==[...netos][0]||otrosImpuestos)return fail('Cuadro y recibo de vida no coinciden o el impuesto no es inequívoco.');
+  const base=[...netos][0],impuesto=ig?r2(base*0.03):0;
+  const extra={moneda:'USD',periodicidad:'ANUAL',primaBase:base,igtfCondicional:ig,importeConIGTF:r2(base+impuesto),etiqueta:'MONTO NETO A PAGAR',identidadCotizacion:'PENDIENTE'};
+  if(ig&&typeof pagoDivisa!=='boolean')return {...fail('Confirmar modalidad de pago para aplicar IGTF condicional.'),...extra};
+  const aplicado=ig&&pagoDivisa===true?impuesto:0;
+  return {estado:'EXTRAIDO',...extra,igtfAplicado:aplicado,importe:r2(base+aplicado)};
+}
+export function extraerPrima({pages,tipo,pagoDivisa}={}){
   if(!['vida','vehiculo'].includes(tipo)||!Array.isArray(pages)||!pages.length)return fail('Faltan páginas o tipo de póliza.');
+  if(tipo==='vida'){const mapfre=extraerVidaMapfre(pages,pagoDivisa);if(mapfre)return mapfre;}
   const candidates=[];
   for(const pg of pages){
     const ls=lines(typeof pg==='string'?pg:pg.text);
